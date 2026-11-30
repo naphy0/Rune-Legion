@@ -119,6 +119,8 @@ func _inspect(slot: int) -> void:
 	var id: String = screen.run.shop.state.slots[slot].get("id", "")
 	selected_id = "" if selected_id == id else id
 	_update_detail()
+	if not id.is_empty():
+		screen._tutorial_event("inspect_relic")
 
 func _update_detail() -> void:
 	var shop: Run.Shop = screen.run.shop
@@ -207,7 +209,13 @@ func _compare(card: Panel, pos: Vector2, action: String, id: String, level: int)
 	screen.place(tile, ability, 20, 136, 565, 65)
 
 func _buy(index: int, replacement := -1) -> void:
+	var shop: Run.Shop = screen.run.shop
+	if not shop.can_buy(index):
+		return
+	var upgrade := shop.level(shop.state.stock[index].id) > 0
 	if screen.run.buy_relic(index, replacement):
+		if upgrade:
+			screen._tutorial_event("upgrade")
 		screen.refresh()
 		show_shop()
 	else:

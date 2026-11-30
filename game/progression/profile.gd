@@ -8,6 +8,7 @@ const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
 
 var core_unlocks: Array = []
+var tutorial := {}
 var crystals := 0
 var stage := 1
 var levels: Dictionary = {}
@@ -122,16 +123,22 @@ func unlock_core(id: String) -> bool:
 	core_unlocks.append(id)
 	return _commit(previous)
 
+func save_tutorial(state: Dictionary) -> bool:
+	var previous := _snapshot()
+	tutorial = state.duplicate(true)
+	return _commit(previous)
+
 func reset() -> bool:
 	var previous := _snapshot()
 	_apply({"crystals": 0, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
 	core_unlocks = data.get("core_unlocks", []).duplicate()
+	tutorial = data.get("tutorial", {}).duplicate(true)
 	crystals = int(data.crystals)
 	stage = int(data.stage)
 	levels = data.levels.duplicate()
@@ -156,6 +163,15 @@ func _read(file_path: String) -> Dictionary:
 		return {}
 	if not data.get("levels") is Dictionary or not data.get("milestones") is Array:
 		return {}
+	var tutorial_data: Variant = data.get("tutorial", {})
+	if not tutorial_data is Dictionary:
+		data.erase("tutorial")
+	elif not tutorial_data.is_empty():
+		for key in ["completed", "skipped", "encountered"]:
+			var entries: Variant = tutorial_data.get(key)
+			if not entries is Array or entries.any(func(id): return not id is String):
+				data.erase("tutorial")
+				break
 	var unlocks: Variant = data.get("core_unlocks", [])
 	if not unlocks is Array or unlocks.any(func(id): return not id is String or not CORE_DATA.cores.has(id)):
 		return {}

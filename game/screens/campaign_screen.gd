@@ -18,6 +18,11 @@ var core_debug: RefCounted
 const RelicShopPanel := preload("res://game/screens/relic_shop_panel.gd")
 var relic_shop_panel: RelicShopPanel
 var shop_button: Button
+const Tutorial := preload("res://game/progression/tutorial.gd")
+const TutorialGuide := preload("res://game/screens/tutorial_guide.gd")
+var tutorial: Tutorial
+var guide: TutorialGuide
+var help_button: Button
 var core_panel: CorePanel
 var cascade_label: Label
 var summon_scroll: ScrollContainer
@@ -103,7 +108,12 @@ func _ready() -> void:
 	background.color = Color("#100c1c")
 	place(ui, background, 0, 0, 1920, 1080)
 	var header := panel(ui, 24, 18, 1872, 112)
-	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 84)
+	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 58)
+	help_button = UI.button("Help & Tutorials")
+	help_button.custom_minimum_size.y = 31
+	help_button.add_theme_font_size_override("font_size", 17)
+	help_button.pressed.connect(_help)
+	place(header, help_button, 24, 74, 217, 31)
 	hud = UI.label("", 21)
 	place(header, hud, 300, 12, 951, 32)
 	relic_shop_panel = RelicShopPanel.new(self, header)
@@ -210,6 +220,9 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_release_absorb)
 	stop_button = button(stage_panel, "Stop / Cancel", _stop_absorption, 480, 812, 219)
 	move_button = button(stage_panel, "Move formation", _choose_move, 480, 812, 219)
+	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
+	guide = TutorialGuide.new(self, tutorial)
+	place(ui, guide, 0, 0, 1920, 1080)
 	status("Summon heroes and choose their formation." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
 	if run.unreadable_checkpoint:
@@ -275,6 +288,7 @@ func refresh() -> void:
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
 	shop_button.disabled = not ready or absorbing
+	help_button.disabled = battle != null or rolling or absorbing or not _tutorial_enabled()
 	relic_shop_panel.refresh_bar()
 	pause_button.disabled = battle == null and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
@@ -336,6 +350,72 @@ func refresh() -> void:
 	field.queue_redraw()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
+	_update_tutorial()
+
+func _tutorial_enabled() -> bool:
+	return tutorial != null and tutorial.profile == profile
+
+func _update_tutorial() -> void:
+	if guide == null:
+		return
+	if not _tutorial_enabled():
+		guide.show_lesson({}, null)
+		return
+	var preparation := run.active
+	var clear := run.can_manage_cores() and not run.has_core_offer()
+	var safe := clear and battle == null and not rolling and not is_instance_valid(overlay) and absorb_target.is_empty() and not run.unreadable_checkpoint
+	var owned: bool = run.shop.state.slots.any(func(item): return not item.is_empty())
+	var duplicate := false
+	if preparation and not tutorial.is_done("upgrade"):
+		for index in run.shop.state.stock.size():
+			if run.shop.can_buy(index) and run.shop.level(run.shop.state.stock[index].id) > 0:
+				duplicate = true
+				break
+	var promotion_ready := run.next_promotion() >= 0
+	var facts := {
+		"safe": safe, "preparation": preparation, "hero": run.army_count() > 0,
+		"nudge": not run.grid.is_empty() and run.nudges_remaining() > 0 and run.overflow() == 0,
+		"battle": run.army_count() > 0 and run.overflow() == 0 and not promotion_ready,
+		"absorb": safe and not tutorial.is_done("absorb") and _has_absorption_pair(),
+		"overflow": run.overflow() > 0, "core": run.has_core_offer() or not run.cores.state.receipts.is_empty(),
+		"duplicate": duplicate, "relic": owned, "promotion": promotion_ready,
+		"crystals": run.earned + run.bonuses > 0 or profile.crystals > 0
+	}
+	tutorial.observe(facts)
+	var lesson := tutorial.next_lesson(facts)
+	var anchors := {"hud": hud, "spin": spin_button if machine.visible else return_button,
+		"formation": formation_row.get_parent(), "nudge": nudge_buttons[1], "battle": wave_button,
+		"absorb": absorb_button if selected >= 0 else formation_row.get_parent(), "shop": shop_button,
+		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() else formation_row.get_parent()}
+	for socket in core_panel.sockets:
+		if not socket.disabled:
+			anchors.cores = socket
+			break
+	for socket in relic_shop_panel.relic_buttons:
+		if not socket.disabled:
+			anchors.relics = socket
+			break
+	guide.show_lesson(lesson, anchors.get(lesson.get("target", "")))
+
+func _has_absorption_pair() -> bool:
+	if run.army_count() < 2:
+		return false
+	for source in run.army.size():
+		if run.unit_key(source).is_empty() or run.army[source].locked or not run.promotion_options(source).is_empty():
+			continue
+		for target in run.army.size():
+			if run.absorb_value(source, target) > 0:
+				return true
+	return false
+
+func _tutorial_event(action: String) -> void:
+	if _tutorial_enabled():
+		tutorial.event(action)
+		_update_tutorial()
+
+func _help() -> void:
+	if _tutorial_enabled() and not help_button.disabled and not is_instance_valid(overlay):
+		guide.help()
 
 func _show_machine() -> void:
 	imprint_decision = {}
@@ -358,6 +438,7 @@ func _show_odds() -> void:
 	hero_panel.hide()
 	odds_panel.show()
 	_update_odds()
+	_update_tutorial()
 
 func _update_odds() -> void:
 	var lines := PackedStringArray(["[b]Class symbols · per cell[/b]"])
@@ -429,10 +510,13 @@ func _pick(slot: int) -> void:
 		return
 	if selected >= 0 and (moving or run.hero_at(slot).is_empty()):
 		var key := run.unit_key(selected)
+		var previous := selected
 		run.arrange(selected, slot)
 		moving = false
 		selected = run.slot_for(key)
 		status("Formation updated.")
+		if selected != previous:
+			_tutorial_event("arrange")
 	else:
 		selected = slot if not run.hero_at(slot).is_empty() else -1
 	refresh()
@@ -607,6 +691,7 @@ func _growth_card(title: String, subtitle: String, height: float) -> Panel:
 	overlay = shade
 	growth_dialog = true
 	place(ui, shade, 0, 0, 1920, 1080)
+	_update_tutorial()
 	var card := panel(shade, 1080, 176, 795, height)
 	place(card, UI.label(title, 40, UI.GOLD, true), 25, 14, 740, 62)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 25, 76, 740, 48)
@@ -657,6 +742,9 @@ func _show_absorb_preview(key: String) -> void:
 	place(card, description, 25, 347, 745, 70)
 	choice.item_selected.connect(func(index: int):
 		description.text = Growth.effect_text(Growth.DATA.imprints[choices[index].id]) if index > 0 else "")
+	if choices.size() > 1 and _tutorial_enabled() and not tutorial.is_done("imprint"):
+		tutorial.observe({"imprint": true})
+		place(card, UI.label("Imprints change combat. Inheriting one is optional.", 19, UI.GOLD), 25, 420, 745, 33)
 	var target := absorb_target
 	button(card, "Cancel", _cancel_preview, 25, 468, 216).grab_focus()
 	button(card, "Apply choice" if continuous else "Absorb source", func():
@@ -685,6 +773,8 @@ func _cancel_preview() -> void:
 func _commit_absorption(target: String, donor: String, imprint: String, replace: int, gain: int) -> void:
 	if target != absorb_target or (not continuous and not growth_dialog) or (growth_dialog and donor != source_key):
 		return
+	var had_overflow := run.overflow() > 0
+	var preview := run.preview_absorption(target, donor)
 	if not run.confirm_absorption(target, donor, imprint, replace, continuous):
 		if continuous and not growth_dialog:
 			_finish_automatic("Absorption could not be saved. Both heroes are still available.")
@@ -697,6 +787,11 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	selected = run.slot_for(target)
 	if not continuous:
 		absorb_target = ""
+	_tutorial_event("absorb")
+	if preview.get("slots", 0) > 0 and not preview.get("imprints", []).is_empty():
+		_tutorial_event("imprint")
+	if had_overflow and run.overflow() == 0:
+		_tutorial_event("clear_overflow")
 	core_panel.notify(run.cores.notices)
 	_show_harvest(run.last_harvest)
 	status(("Source absorbed. %d XP gained. Release Absorb to stop." if continuous else "Source absorbed. %d XP gained.") % gain)
@@ -717,6 +812,8 @@ func _show_promotion() -> void:
 	var hero := run.hero_at(selected)
 	var card := _growth_card("Choose a promotion", "%s · %s · Level %d decision" % [
 		Display.unit_name(hero), Display.rarity_label(hero.rarity), Growth.DATA.promotion_levels[tier]], 592)
+	if _tutorial_enabled() and not tutorial.is_done("promotion"):
+		place(card, UI.label("Compare each path’s role and combat effect before choosing.", 17, UI.GOLD), 25, 121, 740, 24)
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
@@ -738,6 +835,7 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	growth_dialog = false
 	selected = run.slot_for(key)
 	status("Promoted to %s." % run.hero_at(selected).subclass)
+	_tutorial_event("promotion")
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
@@ -778,6 +876,7 @@ func _play_spin(final_grid: Array) -> void:
 		refresh()
 		return
 	run.preparation_locked = true
+	_tutorial_event("spin")
 	refresh()
 	var initial_notices: Array = outcome.notices.filter(func(entry):
 		return run.cores.definition(entry.id).trigger in ["before_paid_spin", "after_initial_symbols_generated", "initial_board_transformed", "absorption_completed"])
@@ -829,7 +928,10 @@ func _animate_reels(final_grid: Array, frames: int, locked_cell := -1) -> void:
 func _nudge(reel: int, reverse := false) -> void:
 	if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 		cascade_label.text = ""
-		_show_recruits(run.nudge(reel, reverse))
+		var outcome := run.nudge(reel, reverse)
+		if not outcome.is_empty():
+			_tutorial_event("nudge")
+		_show_recruits(outcome)
 
 func _show_recruits(outcome: Dictionary, announce := true) -> void:
 	if outcome.is_empty():
@@ -890,6 +992,7 @@ func _start_battle() -> void:
 	battle = Battle.new(run)
 	field.battle = battle
 	status("Automatic battle in progress.")
+	_tutorial_event("battle")
 	refresh()
 
 func _pause() -> void:
@@ -972,6 +1075,7 @@ func _open_skill_shop() -> void:
 		if not run.acknowledge_shop_stock():
 			status("New stock could not be marked as seen.")
 		relic_shop_panel.show_shop()
+		_tutorial_event("shop")
 		relic_shop_panel.refresh_bar()
 
 func _modal(title: String, subtitle: String, modal_focus := false, back := Callable()) -> Panel:
@@ -982,6 +1086,7 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	shade.color = Color("#090712ed")
 	overlay = shade
 	place(ui, shade, 0, 0, 1920, 1080)
+	_update_tutorial()
 	var card := panel(shade, 46, 40, 1828, 1000)
 	place(card, UI.label(title, 50, UI.GOLD, true), 28, 17, 1470, 65)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
@@ -997,6 +1102,7 @@ func _close() -> void:
 		if is_instance_valid(item):
 			item.focus_mode = Control.FOCUS_ALL
 	covered_focus.clear()
+	_update_tutorial.call_deferred()
 
 func _campaign() -> void:
 	var card := _modal("Campaign", "A new run resets Gold, heroes, and wave progress. Permanent research carries over.")
@@ -1038,6 +1144,8 @@ func _new_run(stage: int, difficulty: String) -> void:
 
 func _research(focus := "rare") -> void:
 	var card := _modal("Permanent Research", "◆ %d Rune Crystals" % profile.crystals)
+	if run.earned + run.bonuses > 0 or profile.crystals > 0:
+		_tutorial_event("research")
 	var tree := Research.new()
 	tree.benefit_overrides = {"awakening": "+%d XP per absorption at each research level" % Growth.DATA.experience.awakening_bonus}
 	tree.profile = profile
