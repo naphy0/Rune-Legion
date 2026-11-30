@@ -3,6 +3,42 @@ extends RefCounted
 const ROOT := "res://assets/visuals/"
 const SANCTUM := preload("res://assets/art/hollow_sanctum.webp")
 
+const PREMIUM_ROOT := ROOT + "premium/"
+const PREMIUM_BATTLEFIELDS := {
+	"whispering_forest": [
+		"01_whispering_forest/01_forest_entrance", "01_whispering_forest/02_waterfall_ruins",
+		"01_whispering_forest/03_sacred_grove", "01_whispering_forest/04_guardian_sanctuary",
+	],
+	"fallen_kingdom": [
+		"02_fallen_kingdom/01_abandoned_village", "02_fallen_kingdom/02_ruined_city",
+		"02_fallen_kingdom/03_castle_courtyard", "02_fallen_kingdom/04_cursed_throne_room",
+	],
+	"crimson_desert": ["desert_dunes", "desert_oasis", "desert_temple", "desert_boss"],
+	"frozen_citadel": ["frozen_forest", "frozen_lake", "frozen_fortress", "frozen_sanctuary"],
+	"abyssal_realm": ["abyss_wasteland", "abyss_bridge", "abyss_citadel", "abyss_boss"],
+	"endless": ["endless_astral", "endless_rift", "endless_inferno", "endless_celestial_ruins"],
+}
+const PREMIUM_BOSS_PORTRAITS := {
+	"forest_guardian": "ancient_forest_guardian",
+	"cursed_king": "cursed_king",
+	"eternal_pharaoh": "eternal_pharaoh",
+	"frost_dragon": "frost_dragon",
+	"abyssal_emperor": "abyssal_emperor",
+}
+const PREMIUM_REWARD_ICONS := {
+	"gold": "gold",
+	"essence": "essence",
+	"crystals": "crystals",
+	"rune_core": "rune_core",
+	"combat_relic": "combat_relic",
+	"character_xp": "character_xp",
+	"promotion": "evolution",
+	"awakening": "awakening",
+	"starting_lives": "extra_life",
+	"research": "research",
+	"nudge": "nudge",
+}
+
 static var cache := {}
 
 static func texture(group: String, id: String, fallback: Texture2D = null) -> Texture2D:
@@ -22,3 +58,26 @@ static func image(texture_asset: Texture2D, cover := false) -> TextureRect:
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return view
+
+# Art slot order follows the supplied collection. Wave selection belongs to the caller.
+static func premium_battlefield(chapter: String, slot: int) -> Texture2D:
+	var variants: Array = PREMIUM_BATTLEFIELDS.get(chapter, [])
+	if slot < 0 or slot >= variants.size():
+		return null
+	return premium_texture("battlefields/%s.webp" % variants[slot])
+
+static func premium_boss_portrait(boss: String) -> Texture2D:
+	if not PREMIUM_BOSS_PORTRAITS.has(boss):
+		return null
+	return premium_texture("boss_portraits/%s.png" % PREMIUM_BOSS_PORTRAITS[boss])
+
+static func premium_reward_icon(reward: String) -> Texture2D:
+	if not PREMIUM_REWARD_ICONS.has(reward):
+		return null
+	return premium_texture("reward_icons/%s.png" % PREMIUM_REWARD_ICONS[reward])
+
+static func premium_texture(relative_path: String) -> Texture2D:
+	var path := PREMIUM_ROOT + relative_path
+	if ResourceLoader.exists(path, "Texture2D"):
+		return load(path) as Texture2D
+	return null
