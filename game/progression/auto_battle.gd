@@ -1,0 +1,132 @@
+extends RefCounted
+
+const Run := preload("res://game/progression/campaign_run.gd")
+const FIELD := Vector2(1240, 670)
+const LIMIT := 75.0
+
+var units: Array[Dictionary] = []
+var effects: Array[Dictionary] = []
+var elapsed := 0.0
+var finished := false
+var victory := false
+var kills := 0
+var rng := RandomNumberGenerator.new()
+
+static func formation(slot: int) -> Vector2:
+	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
+
+func _init(run: Run) -> void:
+	for slot in run.capacity:
+		var hero := run.hero_at(slot)
+		if hero.is_empty():
+			continue
+		var role: Dictionary = Run.BALANCE.roles[hero["class"]]
+		units.append({
+			"slot": slot, "friendly": true, "position": formation(slot),
+			"max_hp": float(hero.hp), "hp": float(hero.hp) * hero.hp_ratio,
+			"attack": float(hero.attack), "defense": float(hero.defense),
+			"range": float(role.range), "period": float(role.period) * 100.0 / clampf(hero.speed, 55, 190),
+			"motion": float(role.motion), "kind": hero["class"], "critical": hero.critical,
+			"cooldown": 0.25, "boss": false
+		})
+	var milestone := run.wave_kind() != "Wave"
+	var count := mini(5, 1 + floori((run.wave - 1) / 3.0))
+	var scale := (1.0 + (run.wave - 1) * 0.12 + (run.stage - 1) * 0.30) * float(Run.CONFIG.difficulties[run.difficulty].power)
+	for index in count + int(milestone):
+		var leader := milestone and index == count
+		var boss := leader and run.wave_kind() == "Boss"
+		var ranged := not leader and index % 3 == 2
+		var hp := (190.0 if not leader else (690.0 if boss else 460.0)) * scale
+		units.append({
+			"slot": index, "friendly": false,
+			"position": Vector2(955 + (index % 2) * 105, 340 + (index - (count - 1) * 0.5) * 81),
+			"max_hp": hp, "hp": hp, "attack": (26.0 if not leader else 48.0) * scale,
+			"defense": 19.0 * scale, "range": 280.0 if ranged else 66.0,
+			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
+			"critical": 0, "cooldown": 0.32, "boss": leader
+		})
+
+func advance(dt: float) -> void:
+	if finished:
+		return
+	elapsed += dt
+	for index in range(effects.size() - 1, -1, -1):
+		effects[index].age += dt
+		if effects[index].age >= 0.7:
+			effects.remove_at(index)
+	for unit in units:
+		if unit.hp <= 0:
+			continue
+		unit.cooldown -= dt
+		_act(unit, dt)
+	var allies := units.any(func(unit): return unit.friendly and unit.hp > 0)
+	var foes := units.any(func(unit): return not unit.friendly and unit.hp > 0)
+	finished = not allies or not foes or elapsed >= LIMIT
+	victory = allies and not foes
+
+func _act(unit: Dictionary, dt: float) -> void:
+	var target := {}
+	var healing := false
+	if unit.kind == "Healer":
+		target = _target(unit, true)
+		healing = not target.is_empty()
+	if target.is_empty():
+		target = _target(unit, false)
+	if target.is_empty():
+		return
+	var origin: Vector2 = unit.position
+	var end: Vector2 = target.position
+	if origin.distance_to(end) > float(unit.range):
+		var movement := origin.direction_to(end)
+		for ally in units:
+			if ally == unit or ally.friendly != unit.friendly or ally.hp <= 0:
+				continue
+			var offset := origin - Vector2(ally.position)
+			var distance := offset.length()
+			if distance > 0.01 and distance < 66:
+				movement += offset.normalized() * ((66 - distance) / 66.0) * 0.8
+		unit.position = (origin + movement.limit_length() * float(unit.motion) * dt).clamp(
+			Vector2(70, 92), FIELD - Vector2(70, 74))
+		return
+	if unit.cooldown > 0:
+		return
+	unit.cooldown = unit.period
+	var amount := 0.0
+	if healing:
+		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70)
+		target.hp += amount
+	else:
+		var critical := rng.randf() * 100.0 < float(unit.critical)
+		var attack: float = float(unit.attack) * (1.5 if critical else 1.0)
+		if unit.kind == "Healer":
+			attack *= 0.58
+		var armor := float(target.defense) * (0.45 if unit.kind == "Mage" else 1.0)
+		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
+		target.hp = maxf(0.0, float(target.hp) - amount)
+		if target.hp == 0 and not target.friendly:
+			kills += 1
+	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
+		"ranged": unit.range > 100, "age": 0.0})
+
+func _target(unit: Dictionary, healing: bool) -> Dictionary:
+	var closest := {}
+	var best := INF
+	for other in units:
+		if other.hp <= 0 or (other.friendly == unit.friendly) != healing:
+			continue
+		if healing and other.hp >= other.max_hp * 0.85:
+			continue
+		var distance: float = unit.position.distance_to(other.position)
+		if not healing and other.kind == "Tank":
+			distance *= 0.78
+		if distance < best:
+			best = distance
+			closest = other
+	return closest
+
+func survivors() -> Dictionary:
+	var ratios := {}
+	for unit in units:
+		if unit.friendly and unit.hp > 0:
+			ratios[unit.slot] = float(unit.hp) / float(unit.max_hp)
+	return ratios

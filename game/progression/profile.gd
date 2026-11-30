@@ -10,6 +10,7 @@ var crystals := 0
 var stage := 1
 var levels: Dictionary = {}
 var milestones: Array = []
+var wave_receipts: Dictionary = {}
 var path: String
 var notice := ""
 
@@ -88,19 +89,38 @@ func grant(amount: int, unlocked_stage := 1, milestone := "") -> bool:
 		crystals += 3
 	return _commit(previous)
 
+# Credit and its receipt share one atomic profile replacement. Replaying an
+# older run checkpoint can advance the run without issuing the reward again.
+func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
+		milestone: String, first_clear: int) -> Dictionary:
+	var receipt: Dictionary = wave_receipts.get(run_id, {})
+	if int(receipt.get("wave", 0)) >= wave:
+		return receipt if int(receipt.wave) == wave else {"amount": 0, "bonus": 0}
+	var previous := _snapshot()
+	var bonus := 0
+	if not milestone.is_empty() and not milestones.has(milestone):
+		milestones.append(milestone)
+		bonus = first_clear
+	crystals += amount + bonus
+	stage = maxi(stage, unlocked_stage)
+	receipt = {"wave": wave, "amount": amount, "bonus": bonus}
+	wave_receipts[run_id] = receipt
+	return receipt if _commit(previous) else {}
+
 func reset() -> bool:
 	var previous := _snapshot()
 	_apply({"crystals": 0, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate()}
+	return {"version": VERSION, "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
 	crystals = int(data.crystals)
 	stage = int(data.stage)
 	levels = data.levels.duplicate()
 	milestones = data.milestones.duplicate()
+	wave_receipts = data.get("wave_receipts", {}).duplicate(true)
 
 static func _integer(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floorf(float(value))
@@ -120,6 +140,15 @@ func _read(file_path: String) -> Dictionary:
 		return {}
 	if not data.get("levels") is Dictionary or not data.get("milestones") is Array:
 		return {}
+	var receipts: Variant = data.get("wave_receipts", {})
+	if not receipts is Dictionary:
+		return {}
+	for receipt: Variant in receipts.values():
+		if not receipt is Dictionary:
+			return {}
+		for field in ["wave", "amount", "bonus"]:
+			if not _integer(receipt.get(field)) or receipt[field] < 0:
+				return {}
 	var seen := {}
 	for milestone: Variant in data.milestones:
 		if not milestone is String or not milestone in _valid_milestones() or seen.has(milestone):
@@ -140,6 +169,9 @@ static func _valid_milestones() -> Array:
 	var keys := []
 	for index in range(1, CONFIG.stages.size() + 1):
 		keys.append("stage_%d" % index)
+		for mode in ["Easy", "Normal", "Hard"]:
+			for wave in range(5, 31, 5):
+				keys.append("phase4_%d_%s_%d" % [index, mode, wave])
 	return keys
 
 func _load_profile() -> void:
