@@ -224,29 +224,40 @@ func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	return false
 
 func absorb_value(source: int, target: int) -> int:
+	return int(_absorption_experience(source, target).get("total", 0))
+
+func _absorption_experience(source: int, target: int) -> Dictionary:
 	if not active or not pending.is_empty() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
-		return 0
+		return {}
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
-		return 0
-	return Growth.experience_from(army[source]) + int(Growth.DATA.experience.awakening_bonus) * profile.level("awakening")
+		return {}
+	var donor := army[source]
+	var rarity: String = CATALOG.heroes[donor.id].rarity
+	var balance: Dictionary = Growth.DATA.experience
+	var base := int(balance.source_base_by_rarity[rarity])
+	@warning_ignore("integer_division")
+	var transferred := int(donor.xp) * int(balance.source_transfer_percent) / 100
+	var awakening := int(balance.awakening_bonus) * profile.level("awakening")
+	return {"rarity": rarity, "base": base, "accumulated": transferred,
+		"awakening": awakening, "total": base + transferred + awakening}
 
 # The UI and scripted tutorial both use stable instance keys and this preview/commit pair.
 func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var target := slot_for(target_key)
 	var source := slot_for(source_key)
-	var gain := absorb_value(source, target)
-	if gain <= 0:
+	var experience := _absorption_experience(source, target)
+	if experience.is_empty() or experience.total <= 0:
 		return {}
 	var recipient := army[target]
 	var donor := army[source]
 	var projected := recipient.duplicate()
-	projected.xp += gain
+	projected.xp += experience.total
 	var candidates: Array = donor.imprints.duplicate()
 	var native := native_imprint(donor)
 	if not native.is_empty():
 		candidates.append(native)
 	candidates = candidates.filter(func(id): return id != native_imprint(recipient) and id not in recipient.imprints)
-	return {"gain": gain, "level": Growth.level(projected), "imprints": candidates,
+	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected), "imprints": candidates,
 		"slots": Growth.unlocked_slots(Growth.level(projected))}
 
 func confirm_absorption(target_key: String, source_key: String, imprint := "", replace := -1) -> bool:

@@ -35,10 +35,6 @@ static func unlocked_slots(level_value: int) -> int:
 		count += int(level_value >= threshold)
 	return count
 
-static func experience_from(source: Dictionary) -> int:
-	# Only earned XP transfers. The legacy level floor and subclass bonuses add no XP.
-	return int(DATA.experience.source_base) + floori(float(source.xp) * float(DATA.experience.source_transfer))
-
 static func effect_text(effect: Dictionary) -> String:
 	var value := float(effect.value)
 	match effect.effect:

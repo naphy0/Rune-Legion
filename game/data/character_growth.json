@@ -2,8 +2,8 @@
   "experience": {
     "base_cost": 4,
     "cost_increase": 1,
-    "source_base": 4,
-    "source_transfer": 0.75,
+    "source_base_by_rarity": {"N": 4, "R": 8, "SR": 16, "SSR": 32, "UR": 64},
+    "source_transfer_percent": 100,
     "awakening_bonus": 1
   },
   "growth_per_level": {

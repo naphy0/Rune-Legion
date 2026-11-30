@@ -26,7 +26,7 @@ func _run() -> void:
 	profile.grant(1000)
 	profile.buy("capacity")
 	var run := Run.new(profile, CHECKPOINT)
-	for id in [15, 12, 28, 19, 21, 25, 14, 29]:
+	for id in [15, 12, 28, 19, 21, 25, 12, 29]:
 		var member := Run.new_recruit(id)
 		var empty := run.army.find({})
 		if empty < 0:
@@ -39,13 +39,13 @@ func _run() -> void:
 	root.add_child(screen)
 	await process_frame
 	var target := run.unit_key(0)
-	var spearman := run.unit_key(6)
+	var knight := run.unit_key(6)
 	var tank := run.unit_key(7)
 	run.army[0].stars = 2
 	var original := run.hero_at(0)
 	screen.refresh()
 	check(run.army_count() == 8 and run.capacity == 6 and not run.can_spin() and screen.wave_button.disabled, "8/6 blocks spinning and battle")
-	check(run.hero_at(6).role == "Spearman", "Scripted tutorial fixture uses the Rune Legion Spearman")
+	check(Run.CATALOG.heroes[14].role == "Spearman", "Scripted tutorial fixture uses the Rune Legion Spearman")
 	check(screen.absorb_button.disabled and run.preview_absorption(target, target).is_empty(), "A target is required and self-absorption is rejected")
 
 	await mouse(screen.field, Battle.formation(0))
@@ -53,25 +53,25 @@ func _run() -> void:
 	await capture("01-absorption-selection.png")
 	check(screen.absorb_target == target and not screen.continuous and run.army_count() == 8, "Mouse selects the target and starts single absorption")
 	await mouse(screen.formation_row.get_child(6))
-	check(screen.growth_dialog and screen.source_key == spearman and run.army_count() == 8, "Reserve source is highlighted and must be confirmed")
+	check(screen.growth_dialog and screen.source_key == knight and run.army_count() == 8, "Reserve source is highlighted and must be confirmed")
 	var choice := screen.overlay.find_children("*", "OptionButton", true, false)[0] as OptionButton
-	check(choice.item_count == 2 and choice.get_item_text(1).contains("Forge Edge"), "Spearman offers its attack imprint")
+	check(choice.item_count == 2 and choice.get_item_text(1).contains("Forge Edge"), "Knight offers its attack imprint")
 	choice.select(1)
 	choice.item_selected.emit(1)
 	await capture("02-imprint-inheritance.png")
 	await mouse(find_button(screen.overlay, "Absorb source"))
-	check(run.army_count() == 7 and run.slot_for(spearman) == -1 and run.unit_key(0) == target, "Single cross-class absorb consumes the source and preserves target")
+	check(run.army_count() == 7 and run.slot_for(knight) == -1 and run.unit_key(0) == target, "Single cross-class absorb consumes the source and preserves target")
 	check(run.hero_at(0).attack > original.attack and run.hero_at(0).level == 2 and run.army[0].imprints == ["forge_edge"], "XP grows attack and stores inherited imprint")
 	var recipient := run.hero_at(0)
 	check(recipient.id == original.id and recipient["class"] == original["class"] and recipient.rarity == original.rarity
 		and recipient.stars == original.stars and recipient.ability == original.ability, "Absorption preserves identity, rarity, class, stars, and base skill")
-	check(not run.confirm_absorption(target, spearman), "Repeated confirmation does not consume a replacement unit")
+	check(not run.confirm_absorption(target, knight), "Repeated confirmation does not consume a replacement unit")
 
 	await touch(screen.absorb_button, 0.60)
 	check(screen.growth_dialog and find_button(screen.overlay, "Enable") != null and run.army_count() == 7,
 		"Touch hold opens a single warning before consuming anything")
 	await mouse(find_button(screen.overlay, "Enable"))
-	await touch(screen.absorb_button, 0.60)
+	await touch(screen.absorb_button, 0.90)
 	check(screen.continuous and screen.source_key == tank and run.army_count() == 7,
 		"Automatic absorption pauses for the reserve's imprint decision")
 	await capture("03-continuous-absorption.png")
@@ -82,7 +82,7 @@ func _run() -> void:
 	choice.item_selected.emit(1)
 	await mouse(find_button(screen.overlay, "Apply choice"))
 	check(run.army_count() == 7 and not screen.continuous, "An imprint choice after release waits for another hold")
-	await touch(screen.absorb_button, 0.60)
+	await touch(screen.absorb_button, 0.90)
 	check(run.army_count() == 6 and run.can_spin() and run.army[0].imprints == ["stone_rebuff"],
 		"Next touch hold applies the chosen imprint without repeating the warning")
 	screen._show_machine()
@@ -93,7 +93,7 @@ func _run() -> void:
 	var donor := run.unit_key(1)
 	run.army[1].xp = Growth.xp_at(23)
 	run.army[1].promotions = [0, 0]
-	check(run.preview_absorption(target, donor).gain == Growth.experience_from(run.army[1]), "Preview transfers configured source growth")
+	check(run.preview_absorption(target, donor).gain == int(run.army[1].xp) + 4, "Preview transfers configured source growth")
 	await mouse(screen.absorb_button)
 	await mouse(screen.formation_row.get_child(1))
 	await mouse(find_button(screen.overlay, "Absorb source"))
@@ -119,6 +119,7 @@ func _run() -> void:
 	screen.queue_free()
 	await appearance_checks()
 	await automatic_hold_checks()
+	await rarity_experience_checks()
 	await battle_recovery_checks()
 	DirAccess.remove_absolute(CHECKPOINT)
 	print("Phase 4A.2 smoke test: %d checks, %d failure(s)" % [checks, failures])
@@ -243,10 +244,80 @@ func automatic_hold_checks() -> void:
 		and not run.promotion_options(0).is_empty(), "Keyboard hold resumes without a second warning and pauses for promotion")
 	await mouse(find_button(screen.overlay, "Choose Oathwarden"))
 	check(run.army_count() == 4 and not screen.continuous, "Making a promotion choice after release does not restart consumption")
-	await mouse(screen.absorb_button, Vector2.ZERO, 0.85)
+	await mouse(screen.absorb_button, Vector2.ZERO, 1.20)
 	check(run.army_count() == 2 and run.slot_for(locked) == 2 and run.slot_for(target) == 0, "Automatic absorption exhausts only eligible units")
 	root.remove_child(screen)
 	screen.queue_free()
+
+func rarity_experience_checks() -> void:
+	const PATH := "user://phase_4a2_rarity_experience.json"
+	DirAccess.remove_absolute(PATH)
+	var profile := Profile.new("")
+	profile.levels.awakening = 2
+	var run := Run.new(profile, PATH)
+	run.army[0] = Run.new_recruit(run.pools["Knight:SR"][0])
+	run.army[0].xp = Growth.xp_at(12)
+	run.army[0].promotions = [0, 1]
+	run.army[0].imprints = ["stone_rebuff"]
+	var target := run.unit_key(0)
+	var original := run.hero_at(0)
+	var base_by_rarity := {"N": 4, "R": 8, "SR": 16, "SSR": 32, "UR": 64}
+	for rarity: String in base_by_rarity:
+		run.army[1] = Run.new_recruit(run.pools["Knight:" + rarity][0])
+		var source := run.unit_key(1)
+		var base: int = base_by_rarity[rarity]
+		check(run.preview_absorption(target, source).gain == base + 2, "%s base XP plus Awakening" % rarity)
+		run.army[1].xp = 29
+		run.army[1].promotions = [1]
+		var before: int = run.army[0].xp
+		var preview := run.preview_absorption(target, source)
+		check(preview.experience == {"rarity": rarity, "base": base, "accumulated": 29, "awakening": 2, "total": base + 31},
+			"%s previews the exact rarity, upgraded source XP and research components" % rarity)
+		check(run.confirm_absorption(target, source) and run.army[0].xp == before + base + 31,
+			"%s grants the full preview once" % rarity)
+		var reopened := Run.new(profile, PATH)
+		check(not run.confirm_absorption(target, source) and not reopened.confirm_absorption(target, source)
+			and reopened.army[0].xp == run.army[0].xp, "%s cannot grant XP again, even after reloading" % rarity)
+	var recipient := run.hero_at(0)
+	check(recipient.rarity == original.rarity and recipient.ability == original.ability
+		and recipient.imprints == original.imprints and recipient.promotions == original.promotions,
+		"Target retains rarity, skills, imprints and promotions across all five rarities")
+
+	run.army[1] = Run.new_recruit(run.pools["Knight:UR"][0])
+	run.army[1].xp = 29
+	run.army[1].promotions = [0]
+	var before: int = run.army[0].xp
+	var screen := Screen.instantiate()
+	screen.profile = profile
+	screen.run = run
+	root.add_child(screen)
+	await process_frame
+	await mouse(screen.field, Battle.formation(0))
+	await mouse(screen.absorb_button)
+	await mouse(screen.formation_row.get_child(1))
+	check(screen.overlay.find_children("*", "Label", true, false).any(
+		func(label): return label.text.contains("64 UR base + 29 accumulated + 2 Awakening")),
+		"Single absorption displays the exact XP breakdown")
+	await capture("10-rarity-experience-preview.png")
+	await mouse(find_button(screen.overlay, "Cancel"))
+	await key(KEY_ESCAPE)
+	await mouse(screen.absorb_button, Vector2.ZERO, 0.60)
+	await mouse(find_button(screen.overlay, "Enable"))
+	var point: Vector2 = screen.absorb_button.get_global_transform_with_canvas() * (screen.absorb_button.size * 0.5)
+	push_mouse(point, true)
+	var deadline := Time.get_ticks_msec() + 2500
+	while screen.source_key.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(run.army[0].xp == before and screen.status_label.text.contains("+95 XP (64 UR base + 29 accumulated + 2 Awakening)"),
+		"Automatic mode shows the exact breakdown before granting XP")
+	push_mouse(point, false)
+	await create_timer(0.38).timeout
+	check(run.army[0].xp == before and run.army_count() == 2, "Release during the automatic preview prevents the XP grant")
+	await mouse(screen.absorb_button, Vector2.ZERO, 1.0)
+	check(run.army[0].xp == before + 95 and run.army_count() == 1, "A complete hold grants the same formula exactly once")
+	root.remove_child(screen)
+	screen.queue_free()
+	DirAccess.remove_absolute(PATH)
 
 func battle_recovery_checks() -> void:
 	const PATH := "user://phase_4a2_revival.json"

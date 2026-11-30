@@ -438,6 +438,7 @@ func _release_absorb() -> void:
 func _choose_absorption() -> void:
 	if long_press or absorb_button.disabled or run.unit_key(selected).is_empty():
 		return
+	imprint_decision = {}
 	absorb_target = run.unit_key(selected)
 	_absorption_status()
 	refresh()
@@ -478,24 +479,37 @@ func _finish_automatic(message: String) -> void:
 	status(message)
 
 func _advance_automatic() -> void:
+	if not source_key.is_empty():
+		var preview := run.preview_absorption(absorb_target, source_key)
+		if preview.is_empty():
+			source_key = ""
+		elif imprint_decision.get("target") == absorb_target and imprint_decision.get("source") == source_key:
+			var decision := imprint_decision
+			imprint_decision = {}
+			_commit_absorption(absorb_target, source_key, decision.id, decision.replace, preview.gain)
+		elif preview.slots > 0 and not preview.imprints.is_empty():
+			_show_absorb_preview(source_key)
+		else:
+			_commit_absorption(absorb_target, source_key, "", -1, preview.gain)
+		if not continuous or growth_dialog:
+			return
+
 	# Consume reserves first, then work backward through deployed slots.
 	for slot in range(run.army.size() - 1, -1, -1):
 		var key := run.unit_key(slot)
 		var preview := run.preview_absorption(absorb_target, key)
 		if preview.is_empty():
 			continue
-		if imprint_decision.get("target") == absorb_target and imprint_decision.get("source") == key:
-			var decision := imprint_decision
-			imprint_decision = {}
-			_commit_absorption(absorb_target, key, decision.id, decision.replace, preview.gain)
-			return
-		imprint_decision = {}
-		if preview.slots > 0 and not preview.imprints.is_empty():
-			_show_absorb_preview(key)
-			return
-		_commit_absorption(absorb_target, key, "", -1, preview.gain)
+		source_key = key
+		refresh()
+		status("Next: %s · +%d XP (%s) · Release Absorb to stop." % [
+			_unit_location(run.hero_at(slot), slot), preview.gain, _experience_text(preview.experience)])
 		return
 	_finish_automatic("No eligible allies remain for automatic absorption.")
+
+func _experience_text(experience: Dictionary) -> String:
+	return "%d %s base + %d accumulated + %d Awakening" % [
+		experience.base, experience.rarity, experience.accumulated, experience.awakening]
 
 func _focus_formation() -> void:
 	for item: Button in formation_row.get_children():
@@ -558,7 +572,8 @@ func _show_absorb_preview(key: String) -> void:
 	var card := _growth_card("Choose an imprint" if continuous else "Confirm absorption", "%s gains %d XP · Level %d" % [
 		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
 	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
-	place(card, warning, 25, 129, 740, 48)
+	place(card, warning, 25, 125, 740, 42)
+	place(card, UI.label(_experience_text(preview.experience), 22, UI.MUTED), 25, 173, 740, 42)
 	var choice := OptionButton.new()
 	choice.add_theme_font_size_override("font_size", 21)
 	choice.add_item("Continue without inheriting an imprint")
@@ -579,11 +594,11 @@ func _show_absorb_preview(key: String) -> void:
 	var heading := "Choose an imprint to inherit" if choices.size() > 1 else "No eligible imprint to inherit"
 	if full and choices.size() > 1:
 		heading = "Imprint slots full · Choose a replacement"
-	place(card, UI.label(heading, 23, UI.GOLD), 25, 193, 730, 42)
-	place(card, choice, 25, 246, 745, 60)
+	place(card, UI.label(heading, 23, UI.GOLD), 25, 228, 730, 42)
+	place(card, choice, 25, 275, 745, 60)
 	var description := UI.label("", 22, UI.MUTED)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(card, description, 25, 322, 745, 70)
+	place(card, description, 25, 347, 745, 70)
 	choice.item_selected.connect(func(index: int):
 		description.text = Growth.effect_text(Growth.DATA.imprints[choices[index].id]) if index > 0 else "")
 	var target := absorb_target
