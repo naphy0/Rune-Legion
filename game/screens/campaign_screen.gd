@@ -11,6 +11,7 @@ const Grid := preload("res://game/screens/rune_grid.gd")
 const ResearchPanel := preload("res://game/screens/permanent_research_panel.gd")
 var permanent_research: ResearchPanel
 const Growth := Run.Growth
+const Campaign := Run.Campaign
 const CorePanel := preload("res://game/screens/rune_core_panel.gd")
 
 signal spin_visual_stage(kind: String, frame: Dictionary)
@@ -122,7 +123,7 @@ func _ready() -> void:
 	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
 	permanent_research = ResearchPanel.new(self)
 	research_button = button(header, "Research", _research, 1445, 27, 165)
-	campaign_button = button(header, "Campaign", _campaign, 1625, 27, 218)
+	campaign_button = button(header, "Main Menu", _main_menu, 1625, 27, 218)
 
 	var console := panel(ui, 24, 148, 544, 884)
 	machine = Control.new()
@@ -143,7 +144,7 @@ func _ready() -> void:
 		reverse_buttons[reel].tooltip_text = "Nudge up"
 	spin_button = button(machine, "Spin", _spin, 38, 483, 469, "gold")
 	briefing = UI.label("", 23, UI.MUTED)
-	place(machine, briefing, 38, 551, 469, 72)
+	place(machine, briefing, 38, 545, 469, 72)
 	starter_button = button(machine, "Call a starter knight", _call_starter, 38, 618, 469)
 	starter_button.tooltip_text = "An opening recruit when you have no heroes and cannot spin."
 	cascade_label = UI.label("", 20, UI.GOLD)
@@ -228,19 +229,17 @@ func _ready() -> void:
 	place(ui, guide, 0, 0, 1920, 1080)
 	status("Summon heroes and choose their formation." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
-	if run.unreadable_checkpoint:
-		status("Active checkpoint could not be read. The existing file has been preserved.")
-	elif run.active and run.has_core_offer():
-		core_panel.show_offer()
-	elif run.active and run.next_promotion() >= 0:
-		selected = run.next_promotion()
-		refresh()
-		_show_promotion()
-	if not run.active:
-		if launch and not run.resumed_checkpoint:
-			_main_menu()
-		else:
-			_results()
+	if launch:
+		_main_menu()
+	elif run.active:
+		_resume_campaign()
+	elif not run.result.is_empty():
+		_results()
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		if run != null and run.active and not run.unreadable_checkpoint:
+			run.save()
 
 func _fit() -> void:
 	var ratio := minf(size.x / DESIGN.x, size.y / DESIGN.y)
@@ -269,16 +268,22 @@ func status(message: String) -> void:
 		status_label.text += "  •  Active checkpoint could not be saved."
 
 func refresh() -> void:
-	var ready := run.active and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
+	var ready := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
 	var overflow := run.overflow()
 	var absorbing := not absorb_target.is_empty()
 	var pending_promotion := run.next_promotion() >= 0
-	hud.text = "Gold %d   Essence %d   Lives %d   Army %d/%d   Wave %d/%d   Stage %d   Crystals +%d" % [
-		run.gold, int(run.shop.state.essence), run.lives, run.army_count(), run.capacity, run.wave, run.wave_limit(),
-		run.stage, run.earned + run.bonuses]
+	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
+	hud.text = "Gold %d   Essence %d   Lives %d   Army %d/%d   Wave %s   Crystals +%d" % [
+		run.gold, int(run.shop.state.essence), run.lives, run.army_count(), run.capacity, wave_text, run.earned + run.bonuses]
 	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
 		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
 		run.difficulty, run.wave_kind()]
+	if not run.modifier_id.is_empty():
+		var modifier: Dictionary = Campaign.DATA.modifiers[run.modifier_id]
+		briefing.text += "\n" + str(modifier.name)
+		briefing.tooltip_text = modifier.description
+	else:
+		briefing.tooltip_text = ""
 	starter_button.visible = ready and not absorbing and run.can_call_starter()
 	overflow_label.text = "ARMY %d/%d  ·  Spin and battle paused. Select a recipient first to absorb reserve heroes." % [
 		run.army_count(), run.capacity] if overflow > 0 else ""
@@ -854,7 +859,9 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 func _lock() -> void:
 	if selected >= 0 and not run.army[selected].is_empty():
 		run.army[selected].locked = not run.army[selected].locked
-		run.save()
+		if not run.save():
+			run.army[selected].locked = not run.army[selected].locked
+			status("Formation lock could not be saved.")
 		refresh()
 
 func _can_open_core_ui() -> bool:
@@ -986,7 +993,7 @@ func _start_battle() -> void:
 		return
 	if not run.active or run.overflow() > 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
 		return
-	if not run.save():
+	if not run.begin_battle():
 		status("Resolve the save error before fighting.")
 		return
 	summon_panel.hide()
@@ -1021,7 +1028,7 @@ func _pause() -> void:
 		pause_button.text = "Resume" if paused else "Pause"
 
 func _speed() -> void:
-	speed = speed * 2 if speed < 4 else 1
+	speed = speed % 3 + 1
 	speed_button.text = "Speed ×%d" % speed
 
 func _process(delta: float) -> void:
@@ -1072,7 +1079,7 @@ func _finish_battle() -> void:
 	battle = null
 	run.preparation_locked = false
 	field.battle = null
-	status("Wave cleared. Gold and Rune Crystals earned." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
+	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
 	refresh()
 	cascade_label.text = ""
 	core_panel.notify(run.cores.notices)
@@ -1114,40 +1121,124 @@ func _close() -> void:
 	_update_tutorial.call_deferred()
 
 func _main_menu() -> void:
-	var card := _modal("Rune Legion", "Prepare your legion and defeat the campaign bosses.", true)
-	button(card, "Campaign", _campaign, 40, 175, 345, "gold")
-	button(card, "Permanent Research", _research, 40, 250, 345)
-	button(card, "Help & Tutorials", guide.help, 40, 325, 345)
+	var notice := profile.notice
+	if run.unreadable_checkpoint:
+		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
+	elif run.recovered_checkpoint:
+		notice = "Recovered the campaign from a backup."
+	if notice.is_empty():
+		notice = "Prepare your legion, explore five chapters and challenge their guardians."
+	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
+	var card := _modal("Rune Legion", notice, true, _resume_campaign if can_resume else _main_menu)
+	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
+	resume.disabled = not can_resume
+	var checkpoint := "%s   ·   %s   ·   Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if not resume.disabled else "No resumable campaign"
+	place(card, UI.label(checkpoint, 26, UI.IVORY), 410, 175, 1180, 58)
+	button(card, "Campaign", _campaign, 40, 250, 345)
+	button(card, "Permanent Research", _research, 40, 325, 345)
+	button(card, "Help & Tutorials", guide.help, 40, 400, 345)
+	if not run.result.is_empty():
+		button(card, "Run Results", _results, 40, 475, 345)
+	if not can_resume:
+		for item in card.get_children():
+			if item is Button and item.text == "Back":
+				item.hide()
 
-func _campaign() -> void:
-	var card := _modal("Campaign", "A new run resets Gold, heroes, and wave progress. Permanent research carries over.")
-	var stages := OptionButton.new()
-	var modes := OptionButton.new()
-	for index in Run.CONFIG.stages.size():
-		stages.add_item("Stage %d  ·  %s" % [index + 1, Run.CONFIG.stages[index].name])
-		stages.set_item_disabled(index, index + 1 > profile.stage)
-	stages.select(run.stage - 1)
-	var choices := Run.BALANCE.waves.keys()
-	for mode: String in choices:
-		modes.add_item("%s  ·  %d waves" % [mode, Run.BALANCE.waves[mode]])
-	modes.select(choices.find(run.difficulty))
-	for item in [stages, modes]:
-		item.add_theme_font_size_override("font_size", 24)
-	place(card, stages, 40, 174, 500, 64)
-	place(card, modes, 40, 262, 500, 64)
-	button(card, "Start New Run", func(): _new_run(stages.selected + 1, choices[modes.selected]), 40, 356, 300, "gold")
+func _resume_campaign() -> void:
+	if not run.active or run.unreadable_checkpoint or profile.unreadable:
+		return
+	_close()
+	if not run.pending.is_empty() and not run.settle_pending():
+		status("The previous battle is waiting to be saved.")
 	if not run.active:
-		button(card, "Permanent Research", _research, 350, 356, 270)
-		if not run.result.is_empty():
-			button(card, "Run Results", _results, 635, 356, 190)
+		refresh()
+		_results()
+	elif not run.battle_id.is_empty() and run.pending.is_empty():
+		_start_battle()
+	elif run.has_core_offer():
+		core_panel.show_offer()
+	elif run.next_promotion() >= 0:
+		selected = run.next_promotion()
+		refresh()
+		_show_promotion()
+	else:
+		refresh()
 
-func _new_run(stage: int, difficulty: String) -> void:
+func _campaign(mode_index := 0) -> void:
+	var mode: String = Campaign.MODES[mode_index]
+	var card := _modal("Campaign Map", "Choose a chapter and difficulty. Permanent research carries into each campaign.", false, _main_menu)
+	var modes := OptionButton.new()
+	for difficulty: String in Campaign.MODES:
+		modes.add_item(difficulty)
+	modes.select(mode_index)
+	modes.add_theme_font_size_override("font_size", 24)
+	modes.item_selected.connect(_campaign)
+	place(card, modes, 30, 144, 288, 55)
+	var scale: Dictionary = Campaign.DATA.difficulties[mode]
+	place(card, UI.label("Enemy health %d%%   ·   Damage %d%%   ·   Crystal rewards ×%s" % [
+		roundi(scale.hp * 100), roundi(scale.damage * 100), scale.crystals], 24, UI.IVORY), 343, 145, 1350, 55)
+	for index in Campaign.CHAPTERS.size():
+		_chapter_card(card, index, Campaign.CHAPTERS[index], mode)
+	_chapter_card(card, Campaign.CHAPTERS.size(), Campaign.ENDLESS, "Normal")
+
+func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> void:
+	var card := panel(parent, 30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351)
+	var endless := chapter == Campaign.ENDLESS
+	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+	var tint := Color(definition.get("color", "#bf9df1"))
+	var name_text: String = definition.get("name", "Endless Mode")
+	var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
+	var available := Campaign.available(profile.campaign_records, chapter, mode)
+	var line := ColorRect.new()
+	line.color = tint
+	place(card, line, 14, 14, 4, 319)
+	place(card, UI.label(name_text, 32, tint, true), 31, 20, 510, 48)
+	if endless:
+		place(card, UI.label("Unlimited waves  ·  Judgment every 10", 22), 31, 78, 510, 38)
+		place(card, UI.label("New boss milestones award Rune Crystals.", 22), 31, 122, 520, 38)
+		place(card, UI.label("Personal best  ·  Wave %d" % int(record.get("highest", 0)), 22, UI.GOLD), 31, 181, 510, 38)
+	else:
+		var boss: Dictionary = Campaign.DATA.bosses[definition.boss]
+		place(card, UI.label("%d waves  ·  %s" % [definition.waves, mode], 22), 31, 72, 510, 33)
+		place(card, UI.label(boss.name, 23, UI.IVORY, true), 31, 108, 510, 32)
+		place(card, UI.label(boss.hint, 19, UI.MUTED), 31, 140, 510, 30)
+		var first := Campaign.clear_reward(chapter, mode, true)
+		var repeat := Campaign.clear_reward(chapter, mode, false)
+		place(card, UI.label("Clear bonus  ·  %d first / %d repeat Crystals" % [first, repeat], 20, UI.GOLD), 31, 177, 510, 34)
+		place(card, UI.label("Highest wave %d   ·   Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 21), 31, 214, 510, 32)
+	var caption := "Start campaign" if not endless else "Start Endless"
+	if not available:
+		if endless:
+			caption = "Clear Abyssal Realm on Normal"
+		elif mode == "Normal":
+			caption = "Clear %s on Normal" % Campaign.DATA.chapters[Campaign.CHAPTERS[index - 1]].name
+		else:
+			caption = "Clear this chapter on " + Campaign.MODES[Campaign.MODES.find(mode) - 1]
+	var start := button(card, caption, _request_new_run.bind(chapter, mode), 31, 275, 510, "gold")
+	start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
+
+func _request_new_run(chapter: String, difficulty: String) -> void:
+	if run.active:
+		var card := _modal("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(),
+			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))))
+		button(card, "Replace and Start", _new_run.bind(chapter, difficulty), 40, 175, 345, "gold")
+		button(card, "Keep Current Campaign", _resume_campaign, 40, 250, 345)
+		return
+	_new_run(chapter, difficulty)
+
+func _new_run(chapter: Variant, difficulty: String) -> void:
+	var started := false
+	if chapter is int:
+		started = run.start(chapter, difficulty) and run.save()
+	else:
+		started = run.start_campaign(chapter, difficulty)
+	if not started:
+		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
+		button(card, "Campaign Map", _campaign, 40, 175, 345)
+		return
 	authorized_target = ""
 	imprint_decision = {}
 	summon_panel.hide()
-	if not run.start(stage, difficulty):
-		return
-	run.save()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -1156,7 +1247,7 @@ func _new_run(stage: int, difficulty: String) -> void:
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()
-	status("New run started.")
+	status("%s · %s campaign started." % [run.chapter_name(), difficulty])
 	_show_machine()
 
 func _research(_focus := "rare") -> void:
@@ -1165,9 +1256,10 @@ func _research(_focus := "rare") -> void:
 	permanent_research.open()
 
 func _results() -> void:
-	var card := _modal(run.result, "%s  ·  Stage %d" % [run.difficulty, run.stage])
+	var card := _modal(run.result, "%s  ·  %s" % [run.chapter_name(), run.difficulty], true, _main_menu)
+	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
-		"Highest wave reached   %d / %d" % [run.highest, run.wave_limit()],
+		"Highest wave reached   %s" % peak,
 		"Enemies defeated   %d" % run.defeated,
 		"Bosses defeated   %d" % run.bosses,
 		"Rune Crystals earned   %d" % run.earned,
@@ -1177,5 +1269,6 @@ func _results() -> void:
 	for index in lines.size():
 		place(card, UI.label(lines[index], 34, UI.GOLD if index == 5 else UI.IVORY), 48, 165 + index * 72, 1200, 64)
 	button(card, "Research", _research, 48, 680, 250)
-	button(card, "Retry", func(): _new_run(run.stage, run.difficulty), 317, 680, 250, "gold")
-	button(card, "Campaign selection", _campaign, 586, 680, 300)
+	if not run.chapter_id.is_empty():
+		button(card, "Retry", _request_new_run.bind(run.chapter_id, run.difficulty), 317, 680, 250, "gold")
+	button(card, "Campaign selection", _campaign, 586 if not run.chapter_id.is_empty() else 317, 680, 300)

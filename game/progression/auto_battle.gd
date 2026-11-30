@@ -20,6 +20,11 @@ var relics: Relics
 var army_guard := 0.0
 var army_speed := 0.0
 var army_healing := 0.0
+var enemy_speed := 0.0
+var enemy_magic := 0.0
+var healing_factor := 1.0
+var ability_events: Array[Dictionary] = []
+var reinforcements: Array[Dictionary] = []
 
 static func formation(slot: int) -> Vector2:
 	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
@@ -32,6 +37,13 @@ func _init(run: Run, preview := false) -> void:
 	army_guard = run.bonus("army_guard")
 	army_speed = run.bonus("army_speed")
 	army_healing = run.bonus("army_healing")
+	healing_factor = 1.0 + run.modifier("healing")
+	enemy_speed = run.modifier("speed")
+	enemy_magic = run.modifier("magic")
+	if not run.battle_id.is_empty():
+		attempt_id = run.battle_id
+		rng.seed = int(run.battle_seed)
+		relic_rng.seed = hash(run.battle_seed + ":relic")
 	for slot in run.capacity:
 		var hero := run.hero_at(slot)
 		if hero.is_empty():
@@ -47,6 +59,13 @@ func _init(run: Run, preview := false) -> void:
 			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
 			"cooldown": 0.25, "boss": false, "modifiers": modifiers
 		})
+	if not run.chapter_id.is_empty():
+		_build_encounter(run)
+	else:
+		_build_legacy_encounter(run)
+	relics.start(self)
+
+func _build_legacy_encounter(run: Run) -> void:
 	var milestone := run.wave_kind() != "Wave"
 	var count := mini(5, 1 + floori((run.wave - 1) / 3.0))
 	var scale := (1.0 + (run.wave - 1) * 0.12 + (run.stage - 1) * 0.30) * float(Run.CONFIG.difficulties[run.difficulty].power)
@@ -66,12 +85,143 @@ func _init(run: Run, preview := false) -> void:
 			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {},
 			"elite": elite, "essence_reward": run.enemy_essence(leader, elite)
 		})
-	relics.start(self)
+
+func _build_encounter(run: Run) -> void:
+	var data := Run.Campaign.DATA
+	var endless := run.chapter_id == Run.Campaign.ENDLESS
+	var chapter: Dictionary = data.chapters[Run.Campaign.CHAPTERS[-1] if endless else run.chapter_id]
+	var mode: Dictionary = data.difficulties[run.difficulty]
+	var growth: float = data.endless_growth if endless else data.wave_growth
+	var scale := float(chapter.power) * (1.0 + (run.wave - 1) * growth)
+	var roster: Array = chapter.enemies
+	if endless:
+		roster = data.archetypes.keys()
+	var kind := run.wave_kind()
+	var boss := kind in ["Judgment", "Final Boss"]
+	var count := mini(6, 1 + floori((run.wave - 1) / 4.0))
+	var opening: Dictionary = Run.BALANCE.opening_enemy if run.chapter_id == Run.Campaign.CHAPTERS[0] and run.wave == 1 else {}
+	var armor := 1.0 + run.modifier("defense")
+	for index in count + int(boss):
+		var leader := boss and index == count
+		var elite := kind == "Elite" and index == 0
+		var id: String = roster[(run.wave - 1 + index * 2) % roster.size()]
+		var definition: Dictionary = run.boss_definition() if leader else data.archetypes[id]
+		var rank_hp := (4.0 if kind == "Final Boss" else 2.7) if leader else (1.7 if elite else 1.0)
+		var rank_damage := 1.7 if leader else (1.3 if elite else 1.0)
+		var position := Vector2(955 + (index % 2) * 105, 340 + (index - (count - 1) * 0.5) * 74)
+		units.append(_enemy(definition, index, position,
+			float(opening.get("hp", 160)) * scale * rank_hp * mode.hp,
+			float(opening.get("attack", 24)) * scale * rank_damage * mode.damage,
+			float(opening.get("defense", 17)) * scale * armor,
+			run.enemy_essence(leader, elite), leader, elite))
+
+func _enemy(definition: Dictionary, slot: int, position: Vector2, hp: float,
+		attack: float, defense: float, reward: int, boss := false, elite := false) -> Dictionary:
+	hp *= float(definition.get("hp", 1.0))
+	return {
+		"slot": slot, "friendly": false, "position": position, "display_name": definition.name,
+		"kind": definition.kind, "max_hp": hp, "hp": hp, "attack": attack,
+		"defense": defense * float(definition.get("armor", 1.0)), "range": definition.get("range", 66.0),
+		"period": definition.get("period", 1.22), "motion": definition.get("motion", 125.0),
+		"critical": 0, "cooldown": 0.32, "modifiers": {}, "boss": boss, "elite": elite,
+		"essence_reward": reward, "rewarded": reward == 0, "definition": definition,
+		"ability_due": 4.0 + slot * 0.55
+	}
+
+func _enemy_ability(unit: Dictionary) -> void:
+	var definition: Dictionary = unit.get("definition", {})
+	var ability: String = definition.get("ability", "")
+	if ability.is_empty():
+		return
+	var limit: int = int(definition.get("uses", 100))
+	if int(unit.get("ability_uses", 0)) >= limit:
+		return
+	var pending_ability: Dictionary = unit.get("ability_warning", {})
+	if not pending_ability.is_empty():
+		if elapsed >= pending_ability.due:
+			unit.erase("ability_warning")
+			unit.ability_uses = int(unit.get("ability_uses", 0)) + 1
+			unit.ability_due = elapsed + float(definition.interval)
+			_cast(unit, pending_ability)
+		return
+	var phase := 0
+	if ability == "phase":
+		var ratio: float = unit.hp / unit.max_hp
+		phase = 2 if ratio <= 0.35 else (1 if ratio <= 0.70 else 0)
+	if elapsed < float(unit.ability_due) and phase == int(unit.get("phase", 0)):
+		return
+	var target := _target(unit, false)
+	if target.is_empty():
+		return
+	unit.phase = phase
+	var names := {"summon": "Call reinforcements", "area": "Arcane burst", "shield": "Raise barrier",
+		"revive": "Raise fallen", "regrow": "Forest regrowth", "curse": "Royal curse", "sandstorm": "Sandstorm",
+		"freeze": "Glacial breath", "phase": ["Abyssal guard", "Abyssal shockwave", "Abyssal fury"][phase]}
+	var radius := 0.0
+	if ability in ["area", "curse", "sandstorm", "freeze"] or (ability == "phase" and phase > 0):
+		radius = 145.0 if ability == "area" else 210.0
+	var notice := {"ability": ability, "text": names[ability], "unit": unit, "phase": phase,
+		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + 0.9}
+	# The event holds the caster for rendering; the caster's warning holds only cast data.
+	unit.ability_warning = notice.duplicate()
+	unit.ability_warning.erase("unit")
+	ability_events.append(notice)
+
+func _cast(unit: Dictionary, cast: Dictionary) -> void:
+	match cast.ability:
+		"summon", "regrow", "curse":
+			if cast.ability == "regrow":
+				unit.hp = minf(unit.max_hp, unit.hp + unit.max_hp * 0.13)
+			_summon_enemy(unit)
+		"shield", "sandstorm":
+			_shield_enemy(unit)
+		"revive":
+			for other in units:
+				if not other.friendly and other.hp <= 0 and not other.boss and other.essence_reward > 0 and not other.get("enemy_revived", false):
+					other.hp = other.max_hp * 0.35
+					other.enemy_revived = true
+					break
+		"phase":
+			if cast.phase == 0:
+				_shield_enemy(unit)
+			elif cast.phase == 2:
+				unit.period = minf(unit.period, 0.68)
+				_summon_enemy(unit)
+	if cast.radius <= 0:
+		return
+	for other in units:
+		if not other.friendly or other.hp <= 0 or Vector2(other.position).distance_to(cast.point) > float(cast.radius):
+			continue
+		var damage := float(unit.attack) * (1.10 if cast.ability == "sandstorm" or cast.phase == 2 else 0.72)
+		_damage(other, damage * (1.0 + enemy_magic))
+		if cast.ability == "freeze":
+			other.freeze_until = elapsed + 0.65
+			other.chilled_until = elapsed + 3.1
+		elif cast.ability == "curse":
+			other.weakened_until = elapsed + 4.5
+
+func _shield_enemy(unit: Dictionary) -> void:
+	unit.enemy_shield_until = elapsed + 3.0
+	unit.enemy_shield = unit.max_hp * 0.16
+
+func _summon_enemy(unit: Dictionary) -> void:
+	if units.filter(func(other): return not other.friendly and other.hp > 0).size() + reinforcements.size() >= 12:
+		return
+	var offset := Vector2(45, 48 if int(unit.ability_uses) % 2 == 0 else -48)
+	var definition: Dictionary = Run.Campaign.DATA.archetypes.warrior.duplicate()
+	definition.name = unit.definition.get("summon_name", "Reinforcement")
+	reinforcements.append(_enemy(definition, units.size() + reinforcements.size(),
+		(Vector2(unit.position) + offset).clamp(Vector2(70, 92), FIELD - Vector2(70, 74)),
+		unit.max_hp * 0.22, unit.attack * 0.45, unit.defense * 0.55, 0))
 
 func advance(dt: float) -> void:
 	if finished:
 		return
 	elapsed += dt
+	for index in range(ability_events.size() - 1, -1, -1):
+		var warning := ability_events[index]
+		if elapsed > warning.due + 0.45 or warning.unit.hp <= 0:
+			ability_events.remove_at(index)
 	for index in range(effects.size() - 1, -1, -1):
 		effects[index].age += dt
 		if effects[index].age >= 0.7:
@@ -80,12 +230,20 @@ func advance(dt: float) -> void:
 		relics.update(self, dt)
 	if elapsed - dt < LIMIT:
 		for unit in units:
-			if unit.hp <= 0:
+			if unit.hp <= 0 or elapsed < unit.get("freeze_until", 0.0):
 				continue
 			var speed := relics.speed_factor(unit, elapsed)
-			var attack_speed := 1.0 + relics.value("attack_speed") + army_speed if unit.friendly else 1.0
+			if elapsed < unit.get("chilled_until", 0.0):
+				speed *= 0.60
+			var attack_speed := 1.0 + relics.value("attack_speed") + army_speed if unit.friendly else 1.0 + enemy_speed
+			if not unit.friendly:
+				if unit.get("definition", {}).get("behavior") == "frenzy" and unit.hp < unit.max_hp * 0.40:
+					attack_speed *= 1.55
+				_enemy_ability(unit)
 			unit.cooldown -= dt * speed * attack_speed
 			_act(unit, dt * speed)
+	units.append_array(reinforcements)
+	reinforcements.clear()
 	var allies := units.any(func(unit): return unit.friendly and unit.hp > 0)
 	var foes := units.any(func(unit): return not unit.friendly and unit.hp > 0)
 	finished = (not allies or not foes or elapsed >= LIMIT) and relics.revivals.is_empty()
@@ -123,13 +281,17 @@ func _act(unit: Dictionary, dt: float) -> void:
 	var amount := 0.0
 	var ranged: bool = unit.range > 100
 	if healing:
-		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)))
+		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
 		target.hp += amount
 	else:
 		var critical := rng.randf() * 100.0 < float(unit.critical)
 		var attack: float = float(unit.attack) * (1.5 if critical else 1.0) * (1.0 + unit.modifiers.get("strike", 0.0))
 		if unit.kind == "Healer":
 			attack *= 0.58
+		if not unit.friendly and unit.kind == "Mage":
+			attack *= 1.0 + enemy_magic
+		if elapsed < unit.get("weakened_until", 0.0):
+			attack *= 0.72
 		var armor := float(target.defense) * (0.45 if unit.kind == "Mage" else 1.0)
 		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
 		amount *= 1.0 - clampf(target.modifiers.get("guard", 0.0), 0.0, 0.95)
@@ -148,6 +310,10 @@ func _act(unit: Dictionary, dt: float) -> void:
 func _damage(target: Dictionary, amount: float) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
+	if elapsed < target.get("enemy_shield_until", 0.0):
+		var absorbed := minf(amount, target.get("enemy_shield", 0.0))
+		amount -= absorbed
+		target.enemy_shield -= absorbed
 	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
 	target.hp -= actual
 	if target.hp <= 0:
@@ -184,8 +350,11 @@ func _target(unit: Dictionary, healing: bool) -> Dictionary:
 		if healing and other.hp >= other.max_hp * 0.85:
 			continue
 		var distance: float = unit.position.distance_to(other.position)
-		if not healing and other.kind == "Tank":
-			distance *= 0.78
+		if not healing:
+			if unit.get("definition", {}).get("behavior") == "vulnerable":
+				distance += float(other.hp) * 3.0
+			elif other.kind == "Tank":
+				distance *= 0.78
 		if distance < best:
 			best = distance
 			closest = other

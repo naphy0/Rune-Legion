@@ -38,8 +38,9 @@ func _run() -> void:
 	quit(int(failed > 0))
 
 func _clean() -> void:
-	for path in [RUN_SAVE, PROFILE_SAVE, PROFILE_SAVE + ".bak"]:
-		DirAccess.remove_absolute(path)
+	for path in [RUN_SAVE, PROFILE_SAVE]:
+		for suffix in ["", ".recovery", ".bak"]:
+			DirAccess.remove_absolute(path + suffix)
 
 func check(ok: bool, label: String) -> void:
 	checks += 1
@@ -101,6 +102,8 @@ func _unlocks() -> void:
 	legacy.version = 3
 	for key in ["ban", "memory_cell", "memory_symbol", "soul_progress", "soul_pending", "wild_classes"]:
 		legacy.rune_cores.erase(key)
+	DirAccess.remove_absolute(RUN_SAVE + ".recovery")
+	DirAccess.remove_absolute(RUN_SAVE + ".bak")
 	check(player._write_snapshot(RUN_SAVE, legacy), "Create a phase 4A.3.1 save")
 	run = Run.new(player, RUN_SAVE)
 	check(run.cores.equipped("golden") and run.cores.state.paid == 9 and run.spins == 2 and run.cores.state.ban == "", "Migrate version 3 without resetting equipped cores or counters")

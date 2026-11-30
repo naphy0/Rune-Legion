@@ -2,7 +2,9 @@ extends RefCounted
 
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
-const VERSION := 1
+const VERSION := 2
+const Campaign := preload("res://game/progression/campaign_rules.gd")
+const Store := preload("res://game/progression/checkpoint_store.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
 const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
@@ -16,6 +18,9 @@ var crystals := 0
 var stage := 1
 var levels: Dictionary = {}
 var milestones: Array = []
+var campaign_records := {}
+var saved_profile := {}
+var unreadable := false
 var wave_receipts: Dictionary = {}
 var path: String
 var notice := ""
@@ -102,20 +107,50 @@ func grant(amount: int, unlocked_stage := 1, milestone := "") -> bool:
 # Credit and its receipt share one atomic profile replacement. Replaying an
 # older run checkpoint can advance the run without issuing the reward again.
 func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
-		milestone: String, first_clear: int) -> Dictionary:
+		milestone: String, first_clear: int, chapter := "", difficulty := "", cleared := false, repeat_clear := 0, clear_bonus := 0) -> Dictionary:
 	var receipt: Dictionary = wave_receipts.get(run_id, {})
 	if int(receipt.get("wave", 0)) >= wave:
 		return receipt if int(receipt.wave) == wave else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
 	var bonus := 0
+	if not chapter.is_empty():
+		var key := Campaign.key(chapter, difficulty)
+		var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+		if chapter == Campaign.ENDLESS and wave <= int(record.get("paid_wave", 0)):
+			amount = 0
+		if chapter == Campaign.ENDLESS and amount > 0:
+			record.paid_wave = wave
+		record.highest = maxi(wave, int(record.highest))
+		if cleared:
+			if int(record.clears) == 0:
+				bonus = clear_bonus
+			else:
+				amount += repeat_clear
+			record.clears = int(record.clears) + 1
+		campaign_records[key] = record
+		if cleared and difficulty == "Hard" and clear_bonus == 0:
+			var normal_key := Campaign.key(chapter, "Normal")
+			var normal: Dictionary = campaign_records.get(normal_key, {"highest": 0, "clears": 0})
+			normal.clears = maxi(1, int(normal.clears))
+			campaign_records[normal_key] = normal
 	if not milestone.is_empty() and not milestones.has(milestone):
 		milestones.append(milestone)
-		bonus = first_clear
+		bonus += first_clear
 	crystals += amount + bonus
 	stage = maxi(stage, unlocked_stage)
 	receipt = {"wave": wave, "amount": amount, "bonus": bonus}
 	wave_receipts[run_id] = receipt
 	return receipt if _commit(previous) else {}
+
+func record_attempt(chapter: String, difficulty: String, wave: int) -> bool:
+	var key := Campaign.key(chapter, difficulty)
+	var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+	if wave <= int(record.highest):
+		return true
+	var previous := _snapshot()
+	record.highest = wave
+	campaign_records[key] = record
+	return _commit(previous)
 
 func unlock_core(id: String) -> bool:
 	if not CORE_DATA.cores.has(id):
@@ -183,7 +218,7 @@ func reset() -> bool:
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "campaign_records": campaign_records.duplicate(true), "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
 	core_unlocks = data.get("core_unlocks", []).duplicate()
@@ -193,20 +228,40 @@ func _apply(data: Dictionary) -> void:
 	stage = int(data.stage)
 	levels = data.levels.duplicate()
 	milestones = data.milestones.duplicate()
+	campaign_records = data.get("campaign_records", {}).duplicate(true)
 	wave_receipts = data.get("wave_receipts", {}).duplicate(true)
 
 static func _integer(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floorf(float(value))
 
 func _read(file_path: String) -> Dictionary:
-	if not FileAccess.file_exists(file_path):
+	return _validate(Store.read(file_path))
+
+func _validate(data: Dictionary) -> Dictionary:
+	if not _integer(data.get("version")) or int(data.version) not in [1, VERSION]:
 		return {}
-	var parser := JSON.new()
-	if parser.parse(FileAccess.get_file_as_string(file_path)) != OK:
+	var records: Variant = data.get("campaign_records", {})
+	if not records is Dictionary:
 		return {}
-	var data: Variant = parser.data
-	if not data is Dictionary or data.get("version") != VERSION:
-		return {}
+	for key: String in records:
+		var parts := key.split(":")
+		if parts.size() != 2 or parts[1] not in Campaign.MODES:
+			return {}
+		var chapter: String = parts[0]
+		if chapter not in Campaign.CHAPTERS and chapter != Campaign.ENDLESS:
+			return {}
+		var record: Variant = records[key]
+		if not record is Dictionary:
+			return {}
+		for field in ["highest", "clears", "paid_wave"]:
+			var value: Variant = record.get(field, 0 if field == "paid_wave" else null)
+			if not _integer(value) or value < 0:
+				return {}
+		if chapter == Campaign.ENDLESS:
+			if parts[1] != "Normal" or record.clears != 0 or record.get("paid_wave", 0) > record.highest:
+				return {}
+		elif record.highest > Campaign.DATA.chapters[chapter].waves:
+			return {}
 	if not _integer(data.get("crystals")) or data.crystals < 0 or data.crystals > 1000000000:
 		return {}
 	if not _integer(data.get("stage")) or data.stage < 1 or data.stage > CONFIG.stages.size():
@@ -248,8 +303,9 @@ func _read(file_path: String) -> Dictionary:
 			if not _integer(receipt.get(field)) or receipt[field] < 0:
 				return {}
 	var seen := {}
+	var valid_milestones := _valid_milestones()
 	for milestone: Variant in data.milestones:
-		if not milestone is String or not milestone in _valid_milestones() or seen.has(milestone):
+		if not milestone is String or not milestone in valid_milestones or seen.has(milestone):
 			return {}
 		seen[milestone] = true
 	for id: String in data.levels:
@@ -270,40 +326,59 @@ static func _valid_milestones() -> Array:
 		for mode in ["Easy", "Normal", "Hard"]:
 			for wave in range(5, 31, 5):
 				keys.append("phase4_%d_%s_%d" % [index, mode, wave])
+	for chapter: String in Campaign.CHAPTERS:
+		for mode: String in Campaign.MODES:
+			for wave in range(5, int(Campaign.DATA.chapters[chapter].waves) + 1, 5):
+				keys.append("phase5_%s_%s_%d" % [chapter, mode, wave])
 	return keys
 
 func _load_profile() -> void:
-	var data := _read(path)
-	if not data.is_empty():
+	for candidate in Store.candidates(path):
+		var data := _validate(candidate.data.duplicate(true))
+		if data.is_empty():
+			continue
+		saved_profile = candidate.data
 		_apply(data)
+		if candidate.path != path:
+			notice = "Recovered permanent progress from a backup."
+		if data.version == 1:
+			_migrate_campaign_records()
 		return
-	var backup := _read(path + ".bak")
-	if not backup.is_empty():
-		_apply(backup)
-		notice = "Recovered permanent progress from the backup."
-	elif FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak"):
-		notice = "Saved progress could not be read. A fresh profile was loaded."
+	if Store.exists(path):
+		unreadable = true
+		notice = "Permanent progress could not be read. Existing saves have been preserved."
+
+func _migrate_campaign_records() -> void:
+	for index in range(1, CONFIG.stages.size() + 1):
+		var chapter: String = Campaign.CHAPTERS[index - 1]
+		for legacy in ["Easy", "Normal", "Hard"]:
+			var limit: int = {"Easy": 10, "Normal": 20, "Hard": 30}[legacy]
+			var mode := "Hard" if legacy == "Hard" else "Normal"
+			for wave in range(5, limit + 1, 5):
+				if "phase4_%d_%s_%d" % [index, legacy, wave] in milestones:
+					var key := Campaign.key(chapter, mode)
+					var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+					record.highest = maxi(int(record.highest), wave)
+					record.clears = maxi(int(record.clears), int(wave == limit))
+					campaign_records[key] = record
+		if index < stage or Campaign.cleared(campaign_records, chapter, "Hard") or "stage_%d" % index in milestones:
+			var key := Campaign.key(chapter, "Normal")
+			var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+			record.clears = maxi(int(record.clears), 1)
+			campaign_records[key] = record
 
 func _write_snapshot(target: String, data: Dictionary) -> bool:
-	var file := FileAccess.open(target + ".tmp", FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify(data))
-	file.flush()
-	var result := file.get_error()
-	file.close()
-	if result != OK:
-		return false
-	return DirAccess.rename_absolute(target + ".tmp", target) == OK
+	return Store.write(target, data)
 
 func _commit(previous: Dictionary, clear_backup := false) -> bool:
 	if path.is_empty():
 		return true
-	# Back up the last valid state before atomically replacing the primary save.
-	var current := _snapshot()
-	if _write_snapshot(path + ".bak", current if clear_backup else previous) and _write_snapshot(path, current):
-		notice = ""
-		return true
+	if not unreadable:
+		var committed := Store.commit(path, _snapshot(), saved_profile, clear_backup)
+		if not committed.is_empty():
+			saved_profile = committed
+			notice = ""
+			return true
 	_apply(previous)
 	notice = "Progress could not be saved. The change was cancelled."
 	return false

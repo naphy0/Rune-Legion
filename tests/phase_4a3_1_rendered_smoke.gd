@@ -27,6 +27,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	run = Run.new(profile, PATH)
 	run.gold = 10000
 	await open_campaign()
@@ -123,6 +125,8 @@ func _run() -> void:
 	check(run.cores.equipped("time") and not run.cores.equipped("cascade") and screen.overlay == null, "Touch confirms replacement into the selected socket")
 	await automatic_blood()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	print("Phase 4A.3.1 interface: %d checks, %d failure(s) · %s" % [checks, failures, root.size])
 	quit(int(failures > 0))
 

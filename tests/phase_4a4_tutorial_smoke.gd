@@ -105,6 +105,8 @@ func _legacy() -> void:
 	var old := player._snapshot()
 	old.erase("tutorial")
 	old.crystals = 4
+	DirAccess.remove_absolute(PROFILE + ".recovery")
+	DirAccess.remove_absolute(PROFILE + ".bak")
 	check(player._write_snapshot(PROFILE, old), "Write pre-tutorial profile")
 	var run := Run.new(player, SAVE)
 	run.gold = 731

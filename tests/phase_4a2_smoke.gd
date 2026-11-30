@@ -22,6 +22,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(CHECKPOINT)
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	var profile := Profile.new("")
 	profile.grant(1000)
 	profile.buy("capacity")
@@ -122,6 +124,8 @@ func _run() -> void:
 	await rarity_experience_checks()
 	await battle_recovery_checks()
 	DirAccess.remove_absolute(CHECKPOINT)
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	print("Phase 4A.2 smoke test: %d checks, %d failure(s)" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -252,6 +256,8 @@ func automatic_hold_checks() -> void:
 func rarity_experience_checks() -> void:
 	const PATH := "user://phase_4a2_rarity_experience.json"
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	var profile := Profile.new("")
 	profile.levels.awakening = 2
 	var run := Run.new(profile, PATH)
@@ -318,10 +324,14 @@ func rarity_experience_checks() -> void:
 	root.remove_child(screen)
 	screen.queue_free()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 func battle_recovery_checks() -> void:
 	const PATH := "user://phase_4a2_revival.json"
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	var profile := Profile.new("")
 	profile.levels.capacity = 1
 	var run := Run.new(profile, PATH)
@@ -378,6 +388,8 @@ func battle_recovery_checks() -> void:
 	root.remove_child(screen)
 	screen.queue_free()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 func force_enemy_hit(battle: Battle, slot: int) -> void:
 	var victim := battle.units[slot]

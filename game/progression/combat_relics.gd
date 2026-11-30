@@ -86,7 +86,7 @@ func on_attack(battle, unit: Dictionary, target: Dictionary, damage: float, actu
 	if not unit.friendly or actual <= 0.0:
 		return
 	if equipped.has("life_steal"):
-		var healed := _heal(unit, actual * value("life_steal"))
+		var healed := _heal(unit, actual * value("life_steal") * battle.healing_factor)
 		if healed > 0.0:
 			emit(battle, "life_steal", target.position, unit.position, "", healed)
 	if target.hp > 0.0:
@@ -134,7 +134,7 @@ func update(battle, dt: float) -> void:
 		healing_due += interval * ticks
 		for unit: Dictionary in battle.units:
 			if unit.friendly and unit.hp > 0.0:
-				var healed := _heal(unit, unit.max_hp * value("health_regeneration") * interval * ticks)
+				var healed := _heal(unit, unit.max_hp * value("health_regeneration") * interval * ticks * battle.healing_factor)
 				if healed > 0.0:
 					emit(battle, "health_regeneration", unit.position, unit.position, "", healed)
 	for enemy: Dictionary in battle.units:

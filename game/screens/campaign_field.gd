@@ -33,6 +33,10 @@ func _draw() -> void:
 	draw_line(Vector2(478, 85), Vector2(478, 605), Color("#c8ab7355"), 2)
 	draw_string(UI.SERIF, Vector2(32, 52), "LEGION", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
 	draw_string(UI.SERIF, Vector2(1010, 52), "HOSTILE FRONT", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
+	if run.active and not run.modifier_id.is_empty():
+		var modifier: Dictionary = Run.Campaign.DATA.modifiers[run.modifier_id]
+		draw_string(ThemeDB.fallback_font, Vector2(300, 52), "%s · %s" % [modifier.name, modifier.description],
+			HORIZONTAL_ALIGNMENT_CENTER, 650, 22, UI.GOLD)
 	var display := battle if battle != null else Battle.new(run, true)
 	if battle == null and run.active:
 		for slot in run.capacity:
@@ -51,6 +55,8 @@ func _draw() -> void:
 				draw_string(ThemeDB.fallback_font, point + Vector2(-6, 10), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, tint)
 	if battle != null:
 		RelicEffects.draw_ground(self, battle)
+		for warning: Dictionary in battle.ability_events:
+			_draw_warning(warning)
 	if run.active or battle != null:
 		for unit in display.units:
 			if unit.hp > 0:
@@ -75,13 +81,29 @@ func _draw_unit(unit: Dictionary) -> void:
 	draw_rect(bar, Color("#171123"))
 	bar.size.x *= float(unit.hp) / float(unit.max_hp)
 	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))
-	if unit.friendly or unit.get("elite", false):
-		var label: String = unit.display_name if unit.friendly else "Elite"
+	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
+		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
+	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
+		draw_circle(point, 42, Color("#8bddff44"))
+	if unit.has("display_name") or unit.get("elite", false):
+		var label: String = unit.get("display_name", "Elite")
+		if unit.get("elite", false) and unit.has("display_name"):
+			label = "Elite " + label
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14
 		var plate := Rect2(point + Vector2(-width / 2, 46), Vector2(width, 22))
 		draw_rect(plate, Color("#13101de6"))
 		draw_string(font, plate.position + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, width, 17, UI.IVORY)
+
+func _draw_warning(warning: Dictionary) -> void:
+	var active: bool = battle.elapsed < warning.due
+	var position_on_field: Vector2 = warning.point
+	var radius := maxf(43.0, warning.radius)
+	var tint := Color("#ed9c79") if active else Color("#d469d1")
+	draw_circle(position_on_field, radius, Color(tint, 0.13 if active else 0.25))
+	draw_arc(position_on_field, radius, 0.0, TAU, 48, tint, 3.0, true)
+	if active:
+		draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
