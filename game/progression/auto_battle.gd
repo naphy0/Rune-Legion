@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Display := preload("res://game/components/unit_display.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const FIELD := Vector2(1240, 670)
 const LIMIT := 75.0
@@ -27,7 +28,8 @@ func _init(run: Run) -> void:
 		var modifiers: Dictionary = hero.combat_effects
 		units.append({
 			"slot": slot, "friendly": true, "position": formation(slot),
-			"max_hp": float(hero.hp), "hp": float(hero.hp) * hero.hp_ratio,
+			"display_name": Display.unit_name(hero), "rarity": hero.rarity,
+			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),
 			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
 			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,

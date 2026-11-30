@@ -1,5 +1,6 @@
 extends Control
 
+const Display := preload("res://game/components/unit_display.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const HeroTile := preload("res://game/components/hero_tile.gd")
 const RuneGrid := preload("res://game/screens/rune_grid.gd")
@@ -182,7 +183,7 @@ func _refresh_army() -> void:
 		detail.text = "Select a deployed hero to inspect stats and abilities.\nSelect an open slot to direct your next recruit."
 		return
 	detail.text = "%s   ·   %s / %s   ·   Rank %d\nHP %d    ATK %d    DEF %d    SPD %d    CRIT %d%%\n%s   ·   %s   ·   Essence %d / %d" % [
-		inspected.name, inspected["class"], inspected.rarity, inspected.rank, inspected.hp, inspected.attack,
+		Display.unit_name(inspected), inspected["class"], inspected.rarity, inspected.rank, inspected.hp, inspected.attack,
 		inspected.defense, inspected.speed, inspected.critical, inspected.ability, inspected.faction,
 		inspected.essence, inspected.rank + 1]
 	for mode in ["Merge", "Absorb"]:
@@ -433,7 +434,7 @@ func _roster() -> void:
 		tile.pressed.connect(_show_hero.bind(hero, locked))
 
 func _show_hero(hero: Dictionary, locked: bool) -> void:
-	var panel := _show_overlay(hero.name, "%s   ·   %s   ·   %s%s" % [hero.rarity, hero["class"], hero.faction, "   ·   Locked" if locked else ""])
+	var panel := _show_overlay(Display.unit_name(hero), "%s   ·   %s   ·   %s%s" % [hero.rarity, hero["class"], hero.faction, "   ·   Locked" if locked else ""])
 	var preview := hero.duplicate()
 	preview.rank = 1
 	var tile := HeroTile.new()

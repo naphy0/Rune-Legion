@@ -142,7 +142,7 @@ func nudge(reel: int) -> Dictionary:
 
 func recruit(preferred := -1) -> Dictionary:
 	var wins := winning_lines(grid)
-	var recruited := 0
+	var summons: Array[Dictionary] = []
 	var weights := profile.odds()
 	for line: Array in wins:
 		var symbol: String = grid[line[0]]
@@ -159,9 +159,9 @@ func recruit(preferred := -1) -> Dictionary:
 			army.append(entry)
 		else:
 			army[slot] = entry
-		recruited += 1
+		summons.append({"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": rarity, "basis_points": int(weights[CONFIG.rarities.find(rarity)])})
 	save()
-	return {"lines": wins, "recruited": recruited}
+	return {"lines": wins, "recruited": summons.size(), "summons": summons}
 
 func arrange(source: int, target: int) -> void:
 	if source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
@@ -224,29 +224,40 @@ func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	return false
 
 func absorb_value(source: int, target: int) -> int:
+	return int(_absorption_experience(source, target).get("total", 0))
+
+func _absorption_experience(source: int, target: int) -> Dictionary:
 	if not active or not pending.is_empty() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
-		return 0
+		return {}
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
-		return 0
-	return Growth.experience_from(army[source]) + int(Growth.DATA.experience.awakening_bonus) * profile.level("awakening")
+		return {}
+	var donor := army[source]
+	var rarity: String = CATALOG.heroes[donor.id].rarity
+	var balance: Dictionary = Growth.DATA.experience
+	var base := int(balance.source_base_by_rarity[rarity])
+	@warning_ignore("integer_division")
+	var transferred := int(donor.xp) * int(balance.source_transfer_percent) / 100
+	var awakening := int(balance.awakening_bonus) * profile.level("awakening")
+	return {"rarity": rarity, "base": base, "accumulated": transferred,
+		"awakening": awakening, "total": base + transferred + awakening}
 
 # The UI and scripted tutorial both use stable instance keys and this preview/commit pair.
 func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var target := slot_for(target_key)
 	var source := slot_for(source_key)
-	var gain := absorb_value(source, target)
-	if gain <= 0:
+	var experience := _absorption_experience(source, target)
+	if experience.is_empty() or experience.total <= 0:
 		return {}
 	var recipient := army[target]
 	var donor := army[source]
 	var projected := recipient.duplicate()
-	projected.xp += gain
+	projected.xp += experience.total
 	var candidates: Array = donor.imprints.duplicate()
 	var native := native_imprint(donor)
 	if not native.is_empty():
 		candidates.append(native)
 	candidates = candidates.filter(func(id): return id != native_imprint(recipient) and id not in recipient.imprints)
-	return {"gain": gain, "level": Growth.level(projected), "imprints": candidates,
+	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected), "imprints": candidates,
 		"slots": Growth.unlocked_slots(Growth.level(projected))}
 
 func confirm_absorption(target_key: String, source_key: String, imprint := "", replace := -1) -> bool:
@@ -338,7 +349,7 @@ func complete_battle(victory: bool, survivors: Dictionary, kills: int) -> bool:
 
 func settle_pending() -> bool:
 	var victory: bool = pending.victory
-	var survivors: Dictionary = pending.survivors
+	var before := snapshot().duplicate(true)
 	var kills: int = int(pending.kills)
 	var kind := wave_kind()
 	var bonus := 0
@@ -353,11 +364,6 @@ func settle_pending() -> bool:
 			return false
 		amount = int(receipt.amount)
 		bonus = int(receipt.bonus)
-		for slot in capacity:
-			if survivors.has(str(slot)):
-				army[slot].hp_ratio = minf(1.0, float(survivors[str(slot)]) + 0.32)
-			else:
-				army[slot] = {}
 		var payout := float(BALANCE.wave_gold if kind == "Wave" else BALANCE.milestone_gold)
 		gold += roundi(payout * (1.0 + 0.20 * profile.level("reward")))
 		earned += amount
@@ -365,7 +371,6 @@ func settle_pending() -> bool:
 		bosses += int(kind == "Boss")
 		if last:
 			result = "Victory"
-	# A normal defeat rolls back casualties to the pre-battle formation.
 	else:
 		lives = maxi(0, lives - 1)
 		if kind != "Wave" or lives == 0:
@@ -375,12 +380,18 @@ func settle_pending() -> bool:
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
+	if victory or active:
+		for entry in army:
+			if not entry.is_empty():
+				entry.hp_ratio = 1.0
 	if victory and active:
 		wave += 1
 	reset_reels()
 	pending = {}
-	save()
-	return true
+	if save():
+		return true
+	_restore_snapshot(before)
+	return false
 
 func snapshot() -> Dictionary:
 	return {
@@ -441,6 +452,7 @@ func load_run() -> bool:
 		keys[entry.uid] = true
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
 			return false
+		entry.stars = int(entry.stars)
 		if not Profile._integer(entry.get("legacy_level", 1)) or entry.get("legacy_level", 1) < 1:
 			return false
 		if not entry.get("promotions") is Array or entry.promotions.size() > Growth.DATA.promotion_levels.size():
@@ -478,13 +490,16 @@ func load_run() -> bool:
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 	data.pending = outcome
-	army.assign(data.army)
-	for field in snapshot():
-		if field not in ["version", "army"]:
-			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
-	active = result.is_empty()
+	_restore_snapshot(data)
 	if pending.is_empty():
 		compact_reserves()
 	if data.version == 1:
 		save()
 	return true
+
+func _restore_snapshot(data: Dictionary) -> void:
+	army.assign(data.army)
+	for field in snapshot():
+		if field not in ["version", "army"]:
+			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
+	active = result.is_empty()

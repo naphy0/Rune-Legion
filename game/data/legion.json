@@ -14,7 +14,6 @@
   ],
   "heroes": [
     {
-      "name": "Seraphine",
       "rarity": "SSR",
       "role": "Dawn Oracle",
       "portrait": 0,
@@ -27,7 +26,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Kaelen",
       "rarity": "SR",
       "role": "Ashblade",
       "portrait": 1,
@@ -40,7 +38,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Rowan",
       "rarity": "R",
       "role": "Thorn Scout",
       "portrait": 2,
@@ -53,7 +50,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Nyx",
       "rarity": "SR",
       "role": "Veil Dancer",
       "portrait": 3,
@@ -66,7 +62,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Aurelia",
       "rarity": "UR",
       "role": "Sun Empress",
       "portrait": 4,
@@ -79,7 +74,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Isolde",
       "rarity": "SSR",
       "role": "Moon Sentinel",
       "portrait": 5,
@@ -92,7 +86,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Tavian",
       "rarity": "R",
       "role": "Briar Alchemist",
       "portrait": 6,
@@ -105,7 +98,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Vespera",
       "rarity": "R",
       "role": "Cinder Duelist",
       "portrait": 7,
@@ -118,7 +110,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Azriel",
       "rarity": "R",
       "role": "Storm Disciple",
       "portrait": 8,
@@ -131,7 +122,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Eirwen",
       "rarity": "SR",
       "role": "Frost Paladin",
       "portrait": 9,
@@ -144,7 +134,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Lyrielle",
       "rarity": "SSR",
       "role": "Star Cartographer",
       "portrait": 10,
@@ -157,7 +146,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Noctivar",
       "rarity": "UR",
       "role": "Eclipse Warden",
       "portrait": 11,
@@ -170,7 +158,6 @@
       "faction": "Dawn Covenant"
     },
     {
-      "name": "Alden",
       "rarity": "N",
       "role": "Knight",
       "portrait": 7,
@@ -183,7 +170,6 @@
       "speed": 82
     },
     {
-      "name": "Valen",
       "rarity": "SSR",
       "role": "Knight",
       "portrait": 7,
@@ -196,7 +182,6 @@
       "speed": 92
     },
     {
-      "name": "Gideon",
       "rarity": "UR",
       "role": "Spearman",
       "portrait": 7,
@@ -209,7 +194,6 @@
       "speed": 95
     },
     {
-      "name": "Linnet",
       "rarity": "N",
       "role": "Archer",
       "portrait": 2,
@@ -222,7 +206,6 @@
       "speed": 104
     },
     {
-      "name": "Liora",
       "rarity": "SR",
       "role": "Archer",
       "portrait": 2,
@@ -235,7 +218,6 @@
       "speed": 112
     },
     {
-      "name": "Faelan",
       "rarity": "SSR",
       "role": "Archer",
       "portrait": 2,
@@ -248,7 +230,6 @@
       "speed": 116
     },
     {
-      "name": "Thalassa",
       "rarity": "UR",
       "role": "Archer",
       "portrait": 2,
@@ -261,7 +242,6 @@
       "speed": 121
     },
     {
-      "name": "Mira",
       "rarity": "N",
       "role": "Mage",
       "portrait": 8,
@@ -274,7 +254,6 @@
       "speed": 86
     },
     {
-      "name": "Elara",
       "rarity": "SR",
       "role": "Mage",
       "portrait": 8,
@@ -287,7 +266,6 @@
       "speed": 93
     },
     {
-      "name": "Shade",
       "rarity": "N",
       "role": "Assassin",
       "portrait": 3,
@@ -300,7 +278,6 @@
       "speed": 115
     },
     {
-      "name": "Riven",
       "rarity": "R",
       "role": "Assassin",
       "portrait": 3,
@@ -313,7 +290,6 @@
       "speed": 120
     },
     {
-      "name": "Zarek",
       "rarity": "SSR",
       "role": "Assassin",
       "portrait": 3,
@@ -326,7 +302,6 @@
       "speed": 129
     },
     {
-      "name": "Luneth",
       "rarity": "UR",
       "role": "Assassin",
       "portrait": 3,
@@ -339,7 +314,6 @@
       "speed": 133
     },
     {
-      "name": "Iona",
       "rarity": "N",
       "role": "Healer",
       "portrait": 0,
@@ -352,7 +326,6 @@
       "speed": 89
     },
     {
-      "name": "Maeve",
       "rarity": "SR",
       "role": "Healer",
       "portrait": 0,
@@ -365,7 +338,6 @@
       "speed": 96
     },
     {
-      "name": "Astraea",
       "rarity": "UR",
       "role": "Healer",
       "portrait": 0,
@@ -378,7 +350,6 @@
       "speed": 103
     },
     {
-      "name": "Garran",
       "rarity": "N",
       "role": "Tank",
       "portrait": 5,
@@ -391,7 +362,6 @@
       "speed": 62
     },
     {
-      "name": "Boren",
       "rarity": "R",
       "role": "Tank",
       "portrait": 5,
@@ -404,7 +374,6 @@
       "speed": 64
     },
     {
-      "name": "Seraphine of Briar",
       "rarity": "SSR",
       "role": "Dawn Oracle",
       "portrait": 0,
@@ -417,7 +386,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Kaelen of the Veil",
       "rarity": "SR",
       "role": "Ashblade",
       "portrait": 1,
@@ -430,7 +398,6 @@
       "faction": "Veil Order"
     },
     {
-      "name": "Rowan of Briar",
       "rarity": "R",
       "role": "Thorn Scout",
       "portrait": 2,
@@ -443,7 +410,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Nyx of the Veil",
       "rarity": "SR",
       "role": "Veil Dancer",
       "portrait": 3,
@@ -456,7 +422,6 @@
       "faction": "Veil Order"
     },
     {
-      "name": "Aurelia of Briar",
       "rarity": "UR",
       "role": "Sun Empress",
       "portrait": 4,
@@ -469,7 +434,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Isolde of the Veil",
       "rarity": "SSR",
       "role": "Moon Sentinel",
       "portrait": 5,
@@ -482,7 +446,6 @@
       "faction": "Veil Order"
     },
     {
-      "name": "Tavian of Briar",
       "rarity": "R",
       "role": "Briar Alchemist",
       "portrait": 6,
@@ -495,7 +458,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Vespera of the Veil",
       "rarity": "R",
       "role": "Cinder Duelist",
       "portrait": 7,
@@ -508,7 +470,6 @@
       "faction": "Veil Order"
     },
     {
-      "name": "Azriel of Briar",
       "rarity": "R",
       "role": "Storm Disciple",
       "portrait": 8,
@@ -521,7 +482,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Eirwen of the Veil",
       "rarity": "SR",
       "role": "Frost Paladin",
       "portrait": 9,
@@ -534,7 +494,6 @@
       "faction": "Veil Order"
     },
     {
-      "name": "Lyrielle of Briar",
       "rarity": "SSR",
       "role": "Star Cartographer",
       "portrait": 10,
@@ -547,7 +506,6 @@
       "faction": "Briar Court"
     },
     {
-      "name": "Noctivar of the Veil",
       "rarity": "UR",
       "role": "Eclipse Warden",
       "portrait": 11,
