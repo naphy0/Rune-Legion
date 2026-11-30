@@ -18,6 +18,15 @@ var hud: Label
 var status_label: Label
 var briefing: Label
 var detail: Label
+var machine: Control
+var odds_panel: Control
+var hero_panel: Control
+var odds_text: RichTextLabel
+var overflow_label: Label
+var starter_button: Button
+var info_button: Button
+var return_button: Button
+var animation_rng := RandomNumberGenerator.new()
 var grid: Grid
 var field: Field
 var formation_row: HFlowContainer
@@ -55,31 +64,71 @@ func _ready() -> void:
 	research_button = button(header, "Research", _research, 1445, 27, 165)
 	campaign_button = button(header, "Campaign", _campaign, 1625, 27, 218)
 
-	var reels := panel(ui, 24, 148, 544, 884)
-	place(reels, UI.label("Rune Reels", 42, UI.GOLD, true), 27, 22, 480, 58)
+	var console := panel(ui, 24, 148, 544, 884)
+	machine = Control.new()
+	place(console, machine, 0, 0, 544, 884)
+	place(machine, UI.label("Rune Foundry", 43, UI.GOLD, true), 33, 29, 393, 65)
+	info_button = button(machine, "☠", _show_odds, 447, 34, 60)
+	info_button.add_theme_font_size_override("font_size", 30)
+	info_button.tooltip_text = "Symbol and recruitment probabilities"
+	var chassis := panel(machine, 22, 112, 500, 349)
+	var metal := UI.surface(Color("#271d2c"), Color("#97724c"), 16)
+	metal.set_border_width_all(2)
+	chassis.add_theme_stylebox_override("panel", metal)
 	grid = Grid.new()
-	place(reels, grid, 38, 111, 469, 290)
+	place(chassis, grid, 16, 20, 469, 232)
 	for reel in 3:
-		nudge_buttons.append(button(reels, "Nudge ↓", _nudge.bind(reel), 38 + 160 * reel, 418, 149))
-	spin_button = button(reels, "Spin", _spin, 38, 502, 469, "gold")
+		nudge_buttons.append(button(chassis, "Nudge ↓", _nudge.bind(reel), 16 + 160 * reel, 272, 149))
+	spin_button = button(machine, "Spin", _spin, 38, 483, 469, "gold")
 	briefing = UI.label("", 23, UI.MUTED)
-	briefing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(reels, briefing, 38, 577, 469, 100)
-	place(reels, UI.label("Formation", 32, UI.GOLD, true), 38, 689, 460, 46)
-	detail = UI.label("", 21)
+	place(machine, briefing, 38, 551, 469, 72)
+	starter_button = button(machine, "Call a starter knight", _call_starter, 38, 647, 469)
+	starter_button.tooltip_text = "An opening recruit when you have no heroes and cannot spin."
+	place(machine, UI.label("Core sockets", 27, UI.GOLD, true), 38, 730, 260, 45)
+	place(machine, UI.label("Unavailable", 19, UI.MUTED), 356, 730, 145, 45)
+	for index in 3:
+		var socket := panel(machine, 38 + 160 * index, 787, 149, 56)
+		var mark := UI.label("◇", 28, Color("#8e7798"))
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		place(socket, mark, 0, 0, 149, 56)
+
+	odds_panel = Control.new()
+	place(console, odds_panel, 0, 0, 544, 884)
+	place(odds_panel, UI.label("Foundry Odds", 43, UI.GOLD, true), 34, 26, 465, 63)
+	odds_text = RichTextLabel.new()
+	odds_text.bbcode_enabled = true
+	odds_text.add_theme_font_size_override("normal_font_size", 22)
+	odds_text.add_theme_font_size_override("bold_font_size", 22)
+	place(odds_panel, odds_text, 35, 110, 474, 670)
+	button(odds_panel, "Return to reels", _show_machine, 35, 790, 474)
+
+	hero_panel = Control.new()
+	place(console, hero_panel, 0, 0, 544, 884)
+	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
+	detail = UI.label("", 27)
+	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(reels, detail, 38, 739, 469, 113)
+	detail.add_theme_constant_override("line_spacing", 10)
+	place(hero_panel, detail, 35, 125, 474, 625)
+	return_button = button(hero_panel, "Return to reels", _show_machine, 35, 790, 474)
+	_show_machine()
 
 	var stage_panel := panel(ui, 587, 148, 1309, 884)
 	field = Field.new()
 	field.run = run
 	field.clip_contents = true
-	field.picked.connect(_pick)
+	field.picked.connect(_pick_battlefield)
 	place(stage_panel, field, 20, 20, 1269, 666)
 	formation_row = HFlowContainer.new()
 	formation_row.add_theme_constant_override("h_separation", 7)
 	formation_row.add_theme_constant_override("v_separation", 5)
-	place(stage_panel, formation_row, 20, 695, 1269, 100)
+	var reserves := ScrollContainer.new()
+	reserves.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	formation_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reserves.add_child(formation_row)
+	place(stage_panel, reserves, 20, 726, 1269, 74)
+	overflow_label = UI.label("", 21, Color("#ff929d"))
+	place(stage_panel, overflow_label, 20, 689, 1269, 33)
 	status_label = UI.label("", 20, UI.GOLD)
 	place(ui, status_label, 45, 1032, 1820, 46)
 	wave_button = button(stage_panel, "Next Wave", _start_battle, 1080, 812, 209, "gold")
@@ -122,12 +171,16 @@ func refresh() -> void:
 	var ready := run.active and battle == null and not rolling and run.pending.is_empty()
 	var overflow := run.overflow()
 	hud.text = "Gold %d     Lives %d     Army %d/%d     Wave %d/%d     Stage %d     Crystals +%d" % [
-		run.gold, run.lives, run.army.size() - run.army.count({}), run.capacity, run.wave, run.wave_limit(),
+		run.gold, run.lives, run.army_count(), run.capacity, run.wave, run.wave_limit(),
 		run.stage, run.earned + run.bonuses]
-	var odds := profile.odds()
-	briefing.text = "%s  ·  %s\n%d spins remaining  •  %s\nCommon %.0f%%  ·  Rare %.0f%%" % [
-		run.difficulty, run.wave_kind(), int(Run.BALANCE.spins) - run.spins,
-		"Nudge spent" if run.nudged else "1 free nudge", odds[0] / 100.0, odds[1] / 100.0]
+	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
+		run.spins_remaining(), "Nudge spent" if run.nudged else "1 free nudge",
+		run.difficulty, run.wave_kind()]
+	starter_button.visible = ready and run.can_call_starter()
+	overflow_label.text = "ARMY %d/%d  ·  Select a reserve, choose Absorb into…, then select a recipient." % [
+		run.army_count(), run.capacity] if overflow > 0 else ""
+	if odds_panel.visible:
+		_update_odds()
 	spin_button.text = "Spin  ·  %d Gold" % run.spin_cost()
 	spin_button.disabled = not ready or not run.can_spin()
 	wave_button.disabled = not ready or overflow > 0
@@ -143,12 +196,17 @@ func refresh() -> void:
 	lock_button.disabled = not ready or hero.is_empty()
 	lock_button.text = "Unlock" if hero.get("locked", false) else "Lock"
 	absorb_button.disabled = lock_button.disabled or hero.get("locked", false)
-	detail.text = "Select a hero, then tap a formation slot to move or swap." if hero.is_empty() else (
-		"%s  ·  Lv %d %s%s\n%d HP   %d ATK   %d DEF   %d XP" % [
-			hero.name, hero.rank, run.promotion(hero), "  ·  Locked" if hero.locked else "",
-			hero.hp, hero.attack, hero.defense, hero.xp])
-	if overflow:
-		detail.text += "\n%d in reserve. Absorb or swap to make room." % overflow
+	hero_panel.visible = not hero.is_empty()
+	if hero_panel.visible:
+		machine.hide()
+		odds_panel.hide()
+		var capped := int(hero.rank) >= 12 + profile.level("awakening")
+		var xp := "%d total XP  ·  max level" % hero.xp if capped else "%d / 4 XP to next level  ·  %d total" % [int(hero.xp) % 4, hero.xp]
+		detail.text = "%s\n%s  ·  %s  ·  Level %d\n%s\n\nAttack    %d\nHealth    %d / %d\nDefense    %d\nAttack speed    %.2f attacks/s\n\nStars    Not available\nSkill slot    Not available\nImprint slot    Not available" % [
+			hero.name, hero["class"], hero.rarity, hero.rank, xp, hero.attack,
+			ceili(hero.hp * hero.hp_ratio), hero.hp, hero.defense, 1.0 / Battle.attack_period(hero)]
+	elif not odds_panel.visible:
+		machine.show()
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
@@ -156,9 +214,9 @@ func refresh() -> void:
 		var member := run.hero_at(slot)
 		var name := ("Slot %d" if slot < run.capacity else "Reserve %d") % (slot + 1 if slot < run.capacity else slot - run.capacity + 1)
 		if not member.is_empty():
-			name = "%d  %s%s" % [slot + 1, member["class"], " 🔒" if member.locked else ""]
+			name = "%s · %s%s" % ["Reserve %d" % (slot - run.capacity + 1) if slot >= run.capacity else str(slot + 1), member.name, " 🔒" if member.locked else ""]
 		var item := UI.button(name, "gold" if selected == slot else "secondary")
-		item.custom_minimum_size = Vector2(101, 43)
+		item.custom_minimum_size = Vector2(101, 40)
 		item.add_theme_font_size_override("font_size", 16)
 		item.disabled = not ready
 		item.pressed.connect(_pick.bind(slot))
@@ -167,6 +225,49 @@ func refresh() -> void:
 	field.queue_redraw()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.winning_lines(run.grid))
+
+func _show_machine() -> void:
+	selected = -1
+	absorb_source = -1
+	odds_panel.hide()
+	hero_panel.hide()
+	machine.show()
+	if is_instance_valid(field):
+		refresh()
+
+func _show_odds() -> void:
+	machine.hide()
+	hero_panel.hide()
+	odds_panel.show()
+	_update_odds()
+
+func _update_odds() -> void:
+	var lines := PackedStringArray(["[b]Class symbols · per cell[/b]"])
+	for index in Run.CATALOG.classes.size():
+		var symbol: String = Run.CATALOG.classes[index]
+		lines.append("[color=%s]%s[/color]  %s   %.2f%%" % [Grid.COLORS[symbol], Grid.ICONS[symbol], symbol, run.symbol_probability(index) * 100.0])
+	lines.append("\n[b]Hero rarity · per winning line[/b]")
+	var odds := profile.odds()
+	for index in odds.size():
+		lines.append("%s   %.2f%% %s" % [Run.CONFIG.rarities[index], odds[index] / 100.0, "" if profile.rarity_unlocked(index) else " · Locked"])
+	var modifier := profile.rarity_modifier()
+	lines.append("\n[b]Probability modifiers[/b]\n%s" % ("None" if modifier == "start" else Run.CONFIG.upgrades[modifier].name))
+	lines.append("\n[b]Machine effects[/b]\n%s  ·  No active cores" % ("Nudge spent this wave" if run.nudged else "1 free reel nudge this wave"))
+	odds_text.text = "\n".join(lines)
+
+func _call_starter() -> void:
+	if not rolling and battle == null and run.call_starter():
+		status("A starter knight joined your formation.")
+		refresh()
+
+func _pick_battlefield(slot: int) -> void:
+	if not run.active or battle != null or rolling or not run.pending.is_empty():
+		return
+	if absorb_source >= 0 or run.hero_at(slot).is_empty():
+		_pick(slot)
+		return
+	selected = slot
+	refresh()
 
 func _pick(slot: int) -> void:
 	if not run.active or battle != null or rolling or not run.pending.is_empty():
@@ -216,16 +317,21 @@ func _lock() -> void:
 func _spin() -> void:
 	if rolling or battle != null or not run.can_spin():
 		return
+	await spin_reels(run.roll_grid())
+
+func spin_reels(final_grid: Array) -> void:
+	if rolling or battle != null or not run.can_spin() or not Run.valid_grid(final_grid):
+		return
 	rolling = true
-	var final_grid := run.roll_grid()
+	final_grid = final_grid.duplicate()
 	var visual_grid := final_grid.duplicate()
 	absorb_source = -1
 	refresh()
 	for frame in 10:
-		var animation := run.roll_grid()
+		var animation := run.roll_symbols(animation_rng)
 		for cell in 9:
 			visual_grid[cell] = final_grid[cell] if frame >= 5 + (cell % 3) * 2 else animation[cell]
-		grid.show_symbols(visual_grid.duplicate(), [], true)
+		grid.show_symbols(visual_grid.duplicate(), [], frame)
 		await get_tree().create_timer(0.055).timeout
 	var outcome := run.spin(final_grid)
 	rolling = false
@@ -349,7 +455,7 @@ func _new_run(stage: int, difficulty: String) -> void:
 	absorb_source = -1
 	_close()
 	status("New run started.")
-	refresh()
+	_show_machine()
 
 func _research(focus := "rare") -> void:
 	var card := _modal("Permanent Research", "◆ %d Rune Crystals" % profile.crystals)

@@ -17,9 +17,12 @@ var result := ""
 var capacity := 0
 var save_failed := false
 var pending: Dictionary = {}
+var symbol_weights := PackedFloat32Array()
 
 func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> void:
 	super(player)
+	for symbol: String in CATALOG.classes:
+		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
 	save_path = checkpoint
 	if load_run():
 		if not pending.is_empty():
@@ -33,9 +36,9 @@ func start(next_stage := 1, mode := "Easy") -> bool:
 	if not super.start(next_stage, mode):
 		return false
 	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
-	gold = int(BALANCE.starting_gold) + 250 * profile.level("gold")
-	lives = int(BALANCE.starting_lives) + profile.level("lives")
-	capacity = int(BALANCE.capacity) + profile.level("capacity")
+	gold = economy_value("starting_gold")
+	lives = economy_value("starting_lives")
+	capacity = economy_value("capacity")
 	army.resize(capacity)
 	army.fill({})
 	highest = 0
@@ -54,26 +57,48 @@ func reset_reels() -> void:
 	grid = []
 	credited_lines = {}
 
+func economy_value(setting: String) -> int:
+	var value := int(BALANCE[setting])
+	var modifiers: Dictionary = BALANCE.economy_research[setting]
+	for id: String in modifiers:
+		value += int(modifiers[id]) * profile.level(id)
+	return value
+
+func spins_remaining() -> int:
+	return maxi(0, economy_value("spins") - spins)
+
 func spin_cost() -> int:
-	return maxi(1, int(BALANCE.spin_cost) + spins * int(BALANCE.spin_step) - 10 * profile.level("discount"))
+	return maxi(1, economy_value("spin_cost") + spins * economy_value("spin_step"))
 
 func can_spin() -> bool:
-	return active and overflow() == 0 and gold >= spin_cost() and spins < int(BALANCE.spins)
+	return active and pending.is_empty() and overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0
+
+func army_count() -> int:
+	return army.size() - army.count({})
 
 func overflow() -> int:
-	return maxi(0, army.size() - capacity)
+	return maxi(0, army_count() - capacity)
+
+func symbol_probability(index: int) -> float:
+	var total := 0.0
+	for weight in symbol_weights:
+		total += weight
+	return float(symbol_weights[index]) / total
 
 func roll_grid() -> Array:
-	var weights := PackedFloat32Array()
-	for symbol: String in CATALOG.classes:
-		weights.append(float(BALANCE.symbol_weights.get(symbol, 0)))
+	return roll_symbols(rng)
+
+func roll_symbols(random: RandomNumberGenerator) -> Array:
 	var symbols := []
 	for cell in 9:
-		symbols.append(CATALOG.classes[rng.rand_weighted(weights)])
+		symbols.append(CATALOG.classes[random.rand_weighted(symbol_weights)])
 	return symbols
 
+static func valid_grid(symbols: Array) -> bool:
+	return symbols.size() == 9 and not symbols.any(func(symbol): return not symbol in CATALOG.classes)
+
 func spin(symbols: Array, preferred := -1) -> Dictionary:
-	if not can_spin() or symbols.size() != 9 or symbols.any(func(symbol): return not symbol in CATALOG.classes):
+	if not can_spin() or not valid_grid(symbols):
 		return {}
 	gold -= spin_cost()
 	spins += 1
@@ -81,8 +106,25 @@ func spin(symbols: Array, preferred := -1) -> Dictionary:
 	credited_lines = {}
 	return recruit(preferred)
 
+func can_call_starter() -> bool:
+	return active and pending.is_empty() and stage == 1 and wave == 1 and army_count() == 0 and not can_spin()
+
+func call_starter() -> bool:
+	if not can_call_starter():
+		return false
+	var pool: Array = pools["Knight:N"]
+	for id: int in pool:
+		if profile.faction_unlocked(CATALOG.heroes[id].faction):
+			army[0] = new_recruit(id)
+			save()
+			return true
+	return false
+
+static func new_recruit(id: int) -> Dictionary:
+	return {"id": id, "rank": 1, "xp": 0, "locked": false, "hp_ratio": 1.0}
+
 func nudge(reel: int) -> Dictionary:
-	if not active or nudged or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
+	if not active or not pending.is_empty() or nudged or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
 		return {}
 	nudged = true
 	var bottom: String = grid[reel + 6]
@@ -104,7 +146,7 @@ func recruit(preferred := -1) -> Dictionary:
 		var rarity := rarity_for_roll(weights, rng.randi_range(1, 10000))
 		var pool: Array = pools["%s:%s" % [symbol, rarity]].filter(
 			func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
-		var entry := {"id": pool[rng.randi_range(0, pool.size() - 1)], "rank": 1, "xp": 0, "locked": false, "hp_ratio": 1.0}
+		var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
 		var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
 		if slot < 0:
 			army.append(entry)
@@ -124,6 +166,13 @@ func arrange(source: int, target: int) -> void:
 	save()
 
 func compact_reserves() -> void:
+	for index in range(capacity, army.size()):
+		if army[index].is_empty():
+			continue
+		var free_slot := army.find({})
+		if free_slot >= 0 and free_slot < capacity:
+			army[free_slot] = army[index]
+			army[index] = {}
 	for index in range(army.size() - 1, capacity - 1, -1):
 		if army[index].is_empty():
 			army.remove_at(index)
@@ -210,7 +259,7 @@ func settle_pending() -> bool:
 		if kind != "Wave" or lives == 0:
 			result = "Defeat"
 		elif army.count({}) == army.size():
-			gold = maxi(gold, int(BALANCE.spin_cost))
+			gold = maxi(gold, maxi(1, economy_value("spin_cost")))
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
@@ -290,4 +339,6 @@ func load_run() -> bool:
 		if field not in ["version", "army"]:
 			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
 	active = result.is_empty()
+	if pending.is_empty():
+		compact_reserves()
 	return true

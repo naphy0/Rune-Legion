@@ -29,11 +29,15 @@ func faction_unlocked(faction: String) -> bool:
 func rarity_unlocked(index: int) -> bool:
 	return index < 2 or level(RARITY_UNLOCKS[index]) > 0
 
-func odds() -> Array:
+func rarity_modifier() -> String:
 	var selected := "start"
 	for id in ODDS_ORDER:
 		if level(id) > 0:
 			selected = id
+	return selected
+
+func odds() -> Array:
+	var selected := rarity_modifier()
 	var weights: Array = CONFIG.odds[selected]
 	var total := 0
 	for weight in weights:

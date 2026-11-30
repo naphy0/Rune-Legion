@@ -3,8 +3,8 @@ extends Control
 const UI := preload("res://game/components/ui_kit.gd")
 const ICONS := {"Knight": "⚔", "Archer": "➶", "Mage": "✦", "Assassin": "☽", "Healer": "✚", "Tank": "⬡"}
 const COLORS := {"Knight": "#e8bc7a", "Archer": "#82d3b1", "Mage": "#b8aafa", "Assassin": "#dca4ed", "Healer": "#efabac", "Tank": "#9bc4eb"}
-const CELL := Vector2(149, 90)
-const STEP := Vector2(160, 100)
+const CELL := Vector2(149, 72)
+const STEP := Vector2(160, 79)
 
 var symbols: Array = []
 var wins: Array = []
@@ -13,25 +13,36 @@ var glyphs: Array[Label] = []
 var names: Array[Label] = []
 var lines: Node2D
 var glow: Tween
+var motion: Tween
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(469, 290)
+	custom_minimum_size = Vector2(469, 232)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sleeves: Array[Control] = []
+	for reel in 3:
+		var sleeve := Panel.new()
+		sleeve.position.x = reel * STEP.x
+		sleeve.size = Vector2(CELL.x, custom_minimum_size.y)
+		sleeve.clip_contents = true
+		sleeve.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sleeve.add_theme_stylebox_override("panel", UI.surface(Color("#0e0b16"), Color("#6a4c39"), 8))
+		add_child(sleeve)
+		sleeves.append(sleeve)
 	for i in 9:
 		var card := PanelContainer.new()
-		card.position = point(i)
+		card.position.y = point(i).y
 		card.size = CELL
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var group := UI.stack(true, 0)
 		group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(group)
-		var glyph := UI.label("", 34)
+		var glyph := UI.label("", 31)
 		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(glyph)
 		var caption := UI.label("", 16, UI.MUTED)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(caption)
-		add_child(card)
+		sleeves[i % 3].add_child(card)
 		cards.append(card)
 		glyphs.append(glyph)
 		names.append(caption)
@@ -43,7 +54,7 @@ func _ready() -> void:
 func point(index: int) -> Vector2:
 	return Vector2(index % 3, floori(index / 3.0)) * STEP
 
-func show_symbols(values: Array, winning: Array = [], rolling := false) -> void:
+func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> void:
 	symbols = values
 	wins = winning
 	var marked := {}
@@ -65,15 +76,17 @@ func show_symbols(values: Array, winning: Array = [], rolling := false) -> void:
 		glyphs[index].text = ICONS.get(symbol, "◇")
 		glyphs[index].add_theme_color_override("font_color", tint)
 		names[index].text = symbol
-	if rolling:
-		for glyph in glyphs:
-			glyph.pivot_offset = glyph.size * 0.5
-			glyph.scale.y = 0.72
-			glyph.modulate.a = 0.58
-		var settling := create_tween().set_parallel()
-		for glyph in glyphs:
-			settling.tween_property(glyph, "scale:y", 1.0, 0.045).set_trans(Tween.TRANS_QUAD)
-			settling.tween_property(glyph, "modulate:a", 1.0, 0.045)
+	if motion != null:
+		motion.kill()
+	for index in cards.size():
+		cards[index].position.y = point(index).y
+	if animation_frame >= 0 and animation_frame < 9:
+		motion = create_tween().set_parallel()
+		for index in cards.size():
+			if animation_frame >= 5 + (index % 3) * 2:
+				continue
+			cards[index].position.y -= 28
+			motion.tween_property(cards[index], "position:y", point(index).y, 0.055)
 	if glow != null:
 		glow.kill()
 	lines.modulate.a = 1.0
@@ -85,7 +98,7 @@ func show_symbols(values: Array, winning: Array = [], rolling := false) -> void:
 
 func _draw_lines() -> void:
 	for line: Array in wins:
-		var first := point(line[0]) + Vector2(CELL.x * 0.5, CELL.y * 0.19)
-		var last := point(line[2]) + Vector2(CELL.x * 0.5, CELL.y * 0.19)
+		var first := point(line[0]) + Vector2(CELL.x * 0.5, CELL.y * 0.26)
+		var last := point(line[2]) + Vector2(CELL.x * 0.5, CELL.y * 0.26)
 		lines.draw_line(first, last, Color("#f8ba5655"), 13, true)
 		lines.draw_line(first, last, Color("#ffe2a8c0"), 2.5, true)
