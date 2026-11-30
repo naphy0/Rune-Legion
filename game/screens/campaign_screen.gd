@@ -98,14 +98,29 @@ var paused := false
 var speed := 1
 var accumulator := 0.0
 var relic_finish_time := 0.0
+var progress_reset_pending := false
+var profile_path := Profile.DEFAULT_PATH
+var campaign_path := Run.DEFAULT_PATH
+
+func _reset_marker() -> String:
+	return profile_path + ".reset_pending"
 
 func _ready() -> void:
-	if profile == null:
-		profile = Profile.new()
 	var launch := run == null
 	if launch:
 		Visuals.restore()
-		run = Run.new(profile, "user://legion_active_run.json", false)
+		var marker := _reset_marker()
+		var interrupted_reset := FileAccess.file_exists(marker)
+		if interrupted_reset:
+			progress_reset_pending = _erase_progress() != OK
+		if profile == null or interrupted_reset:
+			profile = Profile.new("" if progress_reset_pending else profile_path)
+		run = Run.new(profile, "" if progress_reset_pending else campaign_path, false)
+	else:
+		if profile == null:
+			profile = run.profile
+		profile_path = profile.path
+		campaign_path = run.save_path
 	speed = Visuals.battle_speed
 	add_child(ui)
 	resized.connect(_fit)
@@ -269,7 +284,9 @@ func _ready() -> void:
 	place(ui, guide, 0, 0, 1920, 1080)
 	status("Spin to summon heroes." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
-	if launch:
+	if progress_reset_pending:
+		_show_reset_retry()
+	elif launch:
 		_main_menu()
 	elif run.active:
 		_resume_campaign()
@@ -280,7 +297,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		if is_instance_valid(field):
 			field.cancel_pointer()
-		if run != null and run.active and not run.unreadable_checkpoint:
+		if not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
 			run.save()
 
 func _fit() -> void:
@@ -686,6 +703,8 @@ func _stop_absorption() -> void:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if progress_reset_pending:
+		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 			if core_debug == null:
@@ -1061,6 +1080,8 @@ func _speed() -> void:
 	_refresh_battle_controls()
 
 func _process(delta: float) -> void:
+	if progress_reset_pending:
+		return
 	if absorption_mode:
 		absorb_clock = fposmod(absorb_clock + delta, TAU)
 		var strength := 0.74 + sin(absorb_clock * 3.0) * 0.24 if not Visuals.reduced else 0.85
@@ -1149,7 +1170,7 @@ func _close() -> void:
 	covered_focus.clear()
 	_update_tutorial.call_deferred()
 
-func _main_menu() -> void:
+func _main_menu(message := "") -> void:
 	var notice := profile.notice
 	if run.unreadable_checkpoint:
 		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
@@ -1157,6 +1178,8 @@ func _main_menu() -> void:
 		notice = "Recovered the campaign from a backup."
 	if notice.is_empty():
 		notice = "Prepare your legion, explore five chapters and challenge their guardians."
+	if not message.is_empty():
+		notice = message
 	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
 	var card := _modal("Rune Legion", notice, true, _resume_campaign if can_resume else _main_menu)
 	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
@@ -1189,7 +1212,7 @@ func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -
 	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 
 func _settings() -> void:
-	var card := _modal("Visual Settings", "Choose the presentation that works best on your display.", true, _main_menu)
+	var card := _modal("Settings", "Adjust display preferences or manage local progression.", true, _main_menu)
 	var quality := OptionButton.new()
 	UI.style_choice(quality)
 	quality.add_item("Low")
@@ -1211,6 +1234,78 @@ func _settings() -> void:
 	reduced.toggled.connect(func(value):
 		Visuals.reduced = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
+
+	button(card, "Reset All Progress", _reset_progress_prompt, 45, 402, 345)
+
+func _reset_progress_prompt() -> void:
+	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings)
+	var instruction := UI.label("Type RESET, then confirm the permanent reset. Display preferences are preserved.", 24)
+	place(card, instruction, 45, 171, 1590, 52)
+	var phrase := LineEdit.new()
+	phrase.name = "ResetPhrase"
+	phrase.placeholder_text = "RESET"
+	phrase.add_theme_font_size_override("font_size", 24)
+	place(card, phrase, 45, 244, 390, 58)
+	var feedback := UI.label("", 22, Color("#ffb5aa"))
+	place(card, feedback, 45, 421, 1200, 50)
+	var confirm := button(card, "Permanently reset progress", func():
+		if phrase.text != "RESET":
+			return
+		if rolling or battle != null:
+			feedback.text = "Finish the current action before resetting."
+			return
+		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true}):
+			feedback.text = "The reset could not start. Your saves are still available."
+			return
+		progress_reset_pending = true
+		run.save_path = ""
+		profile.path = ""
+		field.cancel_pointer()
+		_finish_progress_reset()
+	, 45, 337, 390, "gold")
+	confirm.name = "ConfirmProgressReset"
+	confirm.disabled = true
+	phrase.text_changed.connect(func(value: String): confirm.disabled = value != "RESET")
+	button(card, "Cancel", _settings, 457, 337, 185)
+	phrase.grab_focus()
+
+func _erase_progress() -> Error:
+	return Run.Store.finish_progress_reset(_reset_marker(), PackedStringArray([profile_path, campaign_path]))
+
+func _show_reset_retry() -> void:
+	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
+	for item in card.get_children():
+		if item is Button and item.text == "Back":
+			item.hide()
+	button(card, "Retry reset", _finish_progress_reset, 45, 175, 300, "gold")
+	button(card, "Quit", func(): get_tree().quit(), 368, 175, 170)
+
+func _finish_progress_reset() -> void:
+	if not progress_reset_pending:
+		return
+	if _erase_progress() != OK:
+		_show_reset_retry()
+		return
+	# Replace both models so no in-memory checkpoint can repopulate the erased files.
+	profile = Profile.new(profile_path)
+	run = Run.new(profile, campaign_path, false)
+	field.run = run
+	field.battle = null
+	field.celebration = {}
+	tutorial = Tutorial.new(profile, false)
+	guide.model = tutorial
+	absorption_mode = false
+	tutorial_absorption_gain = 0
+	paused = false
+	accumulator = 0.0
+	relic_finish_time = 0.0
+	summon_panel.hide()
+	core_panel.banner.hide()
+	cascade_label.text = ""
+	progress_reset_pending = false
+	_show_machine()
+	status("")
+	_main_menu("All local progression has been reset.")
 
 func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
