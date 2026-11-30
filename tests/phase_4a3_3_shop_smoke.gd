@@ -14,6 +14,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(CHECKPOINT)
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	_rewards()
 	_refresh_and_weights()
 	_purchases()
@@ -21,6 +23,8 @@ func _run() -> void:
 	_stock_indicator()
 	await _interface()
 	DirAccess.remove_absolute(CHECKPOINT)
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	print("Phase 4A.3.3 Skill Shop: %d checks, %d failures" % [checks, failures])
 	quit(int(failures != 0))
 
@@ -145,6 +149,8 @@ func _migration() -> void:
 	var old := run.snapshot().duplicate(true)
 	old.version = 4
 	old.erase("relic_shop")
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	check(run.profile._write_snapshot(CHECKPOINT, old), "Write old campaign fixture")
 	run = Run.new(run.profile, CHECKPOINT)
 	check(run.shop.state.essence == 100 and run.shop.state.stock.size() == 6 and run.shop.next_refresh() == 16, "Old active campaign gets a single grant and current stock period")
@@ -168,6 +174,8 @@ func _migration() -> void:
 		and run.shop.state.essence == 52, "Reloaded receipt prevents a duplicate reward")
 
 func _stock_indicator() -> void:
+	for suffix in ["", ".bak", ".recovery"]:
+		DirAccess.remove_absolute(CHECKPOINT + suffix)
 	var run := fresh()
 	var initial: Array = run.shop.state.stock.duplicate(true)
 	check(run.shop.state.unread_stock, "Initial stock is unread")
@@ -185,6 +193,8 @@ func _stock_indicator() -> void:
 		check(run.shop.state.unread_stock == (wave == 6), "Only a stock refresh flags the shop at wave %d" % wave)
 	var legacy := run.snapshot().duplicate(true)
 	legacy.relic_shop.erase("unread_stock")
+	DirAccess.remove_absolute(CHECKPOINT + ".recovery")
+	DirAccess.remove_absolute(CHECKPOINT + ".bak")
 	check(run.profile._write_snapshot(CHECKPOINT, legacy), "Write pre-indicator shop")
 	run = Run.new(run.profile, CHECKPOINT)
 	check(not run.unreadable_checkpoint and not run.shop.state.unread_stock

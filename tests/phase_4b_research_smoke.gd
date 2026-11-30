@@ -26,8 +26,9 @@ func _run() -> void:
 	quit(int(failures != 0))
 
 func clean() -> void:
-	for path in [PROFILE, PROFILE + ".bak", SAVE]:
-		DirAccess.remove_absolute(path)
+	for path in [PROFILE, SAVE]:
+		for suffix in ["", ".bak", ".recovery"]:
+			DirAccess.remove_absolute(path + suffix)
 
 func check(ok: bool, label: String) -> void:
 	checks += 1
@@ -152,6 +153,8 @@ func _legacy() -> void:
 	old.version = 5
 	old.erase("research_snapshot")
 	old.erase("crystal_fraction")
+	DirAccess.remove_absolute(SAVE + ".recovery")
+	DirAccess.remove_absolute(SAVE + ".bak")
 	player._write_snapshot(SAVE, old)
 	player = Profile.new(PROFILE)
 	run = Run.new(player, SAVE)

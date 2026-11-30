@@ -16,6 +16,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	_allowances()
 	_rerolls()
 	_guarantees()
@@ -24,6 +26,8 @@ func _run() -> void:
 	_rollback_and_migration()
 	_unequipped_and_research()
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	print("Phase 4A.3.1 engine: %d checks, %d failure(s)" % [checks, failures])
 	quit(int(failures > 0))
 
@@ -70,6 +74,8 @@ func _allowances() -> void:
 	var restored := Run.new(run.profile, PATH)
 	check(restored.spins_remaining() == 7 and restored.nudges_remaining() == 2 and int(restored.cores.state.uses.precision) == 1, "Reloaded allowances are granted once")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 func _rerolls() -> void:
 	var run := fresh(["echo", "fortune"])
@@ -109,6 +115,8 @@ func _rerolls() -> void:
 	var restored := Run.new(run.profile, PATH)
 	check(restored.cores.state.uses.get("echo") == 1, "Echo consumption persists")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 func _guarantees() -> void:
 	var run := fresh(["blood", "thunder", "magnet", "royal"])
@@ -146,6 +154,8 @@ func _guarantees() -> void:
 	result = run.spin(MISS)
 	check(result.recruited > 0 and result.summons[0]["class"] == "Knight", "Thunder selects using the effective class distribution")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	run = fresh(["blood"])
 	run.cores.state.blood = "Mage"
 	run.cores.state.uses.blood = 1
@@ -192,6 +202,8 @@ func _cascades() -> void:
 	var restored := Run.new(run.profile, PATH)
 	check(restored.army_count() == 64 and restored.gold == 100220 and restored.cores.state.paid == 1, "Reload does not replay any summons or payouts")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 	run = fresh(["cascade", "magnet"])
 	run.select_magnet("Knight")
@@ -251,6 +263,8 @@ func _offers() -> void:
 		check(run.cores.state.receipts[str(int(threshold))] == "declined", "Decline receipt recorded")
 	check(run.cores.next_milestone() == 0 and run.cores.state.receipts.size() == 6, "All six milestones settle once")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 
 	run = fresh()
 	for id in ["golden", "time", "precision", "echo"]:
@@ -271,6 +285,8 @@ func _offers() -> void:
 		check(run.confirm_core_replacement() and run.cores.state.sockets[index] == id and not run.cores.equipped(old), "Replace chosen socket and discard outgoing core")
 		check(run.cores.eligible(old, run.profile), "Discarded core becomes eligible again")
 	DirAccess.remove_absolute(PATH)
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	run = fresh(["time", "precision", "echo", "golden"])
 	run.spins = 6
 	run.spin(MISS)
@@ -313,6 +329,8 @@ func _rollback_and_migration() -> void:
 	legacy.version = 2
 	legacy.spins = 3
 	legacy.nudged = true
+	DirAccess.remove_absolute(PATH + ".recovery")
+	DirAccess.remove_absolute(PATH + ".bak")
 	check(run.profile._write_snapshot(PATH, legacy), "Write a version-two save fixture")
 	var restored := Run.new(run.profile, PATH)
 	check(not restored.unreadable_checkpoint and restored.cores.state.paid == 0 and restored.cores.state.wave_paid == 3 and restored.nudges_remaining() == 0,
