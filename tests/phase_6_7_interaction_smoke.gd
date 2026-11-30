@@ -274,7 +274,7 @@ func _run() -> void:
 	check(not screen.absorption_mode and not screen.absorb_instruction.visible, "Toggle restores normal interaction")
 	await click(screen.return_button)
 	await click(screen.shop_button)
-	check(is_instance_valid(screen.overlay) and screen.machine.is_visible_in_tree() and screen.overlay.get_node("BattlefieldShop").position.x > 500, "Shop opens in the battlefield while the reels stay visible")
+	check(is_instance_valid(screen.overlay) and screen.machine.is_visible_in_tree() and screen.overlay.get_node("BattlefieldShop").position.x > 420, "Shop opens in the battlefield while the reels stay visible")
 	check(is_instance_valid(screen.overlay) and screen.overlay.find_child("RelicOffer0", true, false) != null and screen.relic_shop_panel.relic_buttons.size() == 8, "Shop offers and all relic sockets remain accessible")
 	screen._close()
 	run.shop.state.slots[0] = {"id": "war_drum", "level": 1}

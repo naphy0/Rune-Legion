@@ -1,6 +1,7 @@
 extends Control
 
 const Display := preload("res://game/components/unit_display.gd")
+const Premium := preload("res://game/components/preparation_theme.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -40,6 +41,8 @@ var battle: Battle
 var ui := Control.new()
 var overlay: Control
 var hud: Label
+var lives_label: Label
+var absorb_halo: Panel
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
@@ -126,128 +129,156 @@ func _ready() -> void:
 	resized.connect(_fit)
 	_fit()
 	var background := ColorRect.new()
-	background.color = Color("#150e21")
+	background.color = Color("#100d18")
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(ui, background, 0, 0, 1920, 1080)
-	var header := panel(ui, 24, 18, 1872, 112)
-	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 58)
-	help_button = UI.button("Help & Tutorials")
-	help_button.custom_minimum_size.y = 31
-	help_button.add_theme_font_size_override("font_size", 17)
-	help_button.pressed.connect(_help)
-	place(header, help_button, 24, 74, 217, 31)
-	hud = UI.label("", 21)
-	place(header, hud, 858, 35, 526, 42)
-	currencies = UI.stack(false, 12)
+	var header := Control.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(ui, header, 48, 28, 1828, 68)
+	place(header, UI.label("Rune Legion", 50, Premium.GOLD, true), 4, 0, 340, 65)
+
+	currencies = UI.stack(false, 18)
 	for id in ["gold", "essence", "crystals"]:
-		var group := UI.stack(false, 6)
-		group.add_child(Art.image(Art.texture("currency", id)))
-		group.get_child(0).custom_minimum_size = Vector2(29, 29)
-		var counter := UI.label("", 21, UI.GOLD)
+		var group := UI.stack(false, 8)
+		var icon := Art.image(Art.texture("currency", id))
+		icon.custom_minimum_size = Vector2(35, 35)
+		group.add_child(icon)
+		var counter := UI.label("", 20, UI.IVORY)
 		counter.name = id
-		counter.custom_minimum_size.x = 96
+		counter.custom_minimum_size.x = 95 if id != "crystals" else 125
 		group.add_child(counter)
 		currencies.add_child(group)
-	place(header, currencies, 310, 38, 533, 36)
-	permanent_research = ResearchPanel.new(self)
-	research_button = button(header, "Research", _research, 1445, 27, 165)
-	campaign_button = button(header, "Main Menu", _main_menu, 1625, 27, 218)
+	place(header, currencies, 376, 4, 476, 56)
 
-	var console := panel(ui, 24, 148, 544, 884)
-	console.scale.x = 0.85
+	lives_label = UI.label("", 30, Color("#f18b9b"), true)
+	lives_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lives_label.tooltip_text = "Remaining lives"
+	place(header, lives_label, 865, 3, 230, 56)
+	var army_icon := Art.image(Premium.art("army"))
+	place(header, army_icon, 1055, 14, 37, 36)
+	hud = UI.label("", 21, UI.IVORY)
+	hud.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	place(header, hud, 1102, 4, 182, 56)
+	permanent_research = ResearchPanel.new(self)
+	help_button = prep_button(header, "", _help, Rect2(1325, 6, 58, 51), "secondary", "help")
+	help_button.tooltip_text = "Help & Tutorials"
+	research_button = prep_button(header, "Research", _research, Rect2(1397, 6, 188, 51), "secondary", "research")
+	campaign_button = prep_button(header, "Main Menu", _main_menu, Rect2(1599, 6, 221, 51), "secondary", "home")
+
+	var console := prep_panel(ui, Rect2(48, 111, 349, 895), "foundry", 58, 51)
 	machine = Control.new()
-	place(console, machine, 0, 0, 544, 884)
-	place(machine, UI.label("Rune Foundry", 43, UI.GOLD, true), 33, 29, 393, 65)
-	info_button = button(machine, "☠", _show_odds, 447, 34, 60)
-	info_button.add_theme_font_size_override("font_size", 30)
-	info_button.tooltip_text = "Symbol and recruitment probabilities"
-	var chassis := panel(machine, 22, 112, 500, 349)
-	var metal := UI.surface(Color("#271d2c"), Color("#97724c"), 16)
-	metal.set_border_width_all(2)
-	chassis.add_theme_stylebox_override("panel", metal)
+	place(console, machine, 0, 0, 349, 895)
+	var foundry_label := UI.label("Rune Foundry", 37, Premium.GOLD, true)
+	foundry_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foundry_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	place(machine, foundry_label, 26, 49, 297, 57)
+	var chassis := prep_panel(machine, Rect2(23, 132, 303, 293), "reel_plate", 17, 17, Color("#8c684f"))
 	grid = Grid.new()
-	place(chassis, grid, 16, 20, 469, 232)
+	grid.use_preparation_theme = true
+	place(chassis, grid, 11, 14, 282, 260)
 	for reel in 3:
-		nudge_buttons.append(button(chassis, "Nudge ↓", _nudge.bind(reel), 16 + 160 * reel, 272, 149))
-		reverse_buttons.append(button(chassis, "↑", _nudge.bind(reel, true), 94 + 160 * reel, 272, 71))
+		nudge_buttons.append(prep_button(machine, "Nudge ↓", _nudge.bind(reel), Rect2(33 + 97 * reel, 438, 88, 47)))
+		reverse_buttons.append(prep_button(machine, "↑", _nudge.bind(reel, true), Rect2(79 + 97 * reel, 438, 42, 47)))
+		nudge_buttons[reel].add_theme_font_size_override("font_size", 16)
 		reverse_buttons[reel].tooltip_text = "Nudge up"
-	spin_button = button(machine, "Spin", _spin, 38, 483, 469, "gold")
-	briefing = UI.label("", 23, UI.MUTED)
-	place(machine, briefing, 38, 545, 469, 72)
-	starter_button = button(machine, "Call a starter knight", _call_starter, 38, 618, 469)
+	spin_button = prep_button(machine, "Spin", _spin, Rect2(31, 503, 286, 68), "gold", "spin")
+	spin_button.add_theme_font_override("font", UI.SERIF)
+	spin_button.add_theme_font_size_override("font_size", 29)
+	briefing = UI.label("", 19, UI.IVORY)
+	place(machine, briefing, 34, 583, 229, 55)
+	info_button = prep_button(machine, "", _show_odds, Rect2(269, 590, 48, 48), "secondary", "info")
+	info_button.tooltip_text = "Symbol and recruitment probabilities"
+	starter_button = prep_button(machine, "Call a starter knight", _call_starter, Rect2(31, 644, 286, 47))
 	starter_button.tooltip_text = "An opening recruit when you have no heroes and cannot spin."
-	cascade_label = UI.label("", 20, UI.GOLD)
-	cascade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	place(machine, cascade_label, 325, 622, 182, 38)
+	cascade_label = UI.label("", 18, Premium.GOLD)
+	cascade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(machine, cascade_label, 34, 649, 281, 38)
 
 	odds_panel = Control.new()
-	place(console, odds_panel, 0, 0, 544, 884)
-	place(odds_panel, UI.label("Foundry Odds", 43, UI.GOLD, true), 34, 26, 465, 63)
+	place(console, odds_panel, 0, 0, 349, 895)
+	place(odds_panel, UI.label("Foundry Odds", 35, Premium.GOLD, true), 30, 50, 291, 55)
+	var odds_scroll := ScrollContainer.new()
+	odds_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	odds_text = RichTextLabel.new()
 	odds_text.bbcode_enabled = true
-	odds_text.add_theme_font_size_override("normal_font_size", 22)
-	odds_text.add_theme_font_size_override("bold_font_size", 22)
-	place(odds_panel, odds_text, 35, 110, 474, 670)
-	button(odds_panel, "Return to reels", _show_machine, 35, 790, 474)
+	odds_text.fit_content = true
+	odds_text.scroll_active = false
+	odds_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_text.add_theme_font_size_override("normal_font_size", 19)
+	odds_text.add_theme_font_size_override("bold_font_size", 19)
+	odds_scroll.add_child(odds_text)
+	place(odds_panel, odds_scroll, 30, 123, 289, 645)
+	prep_button(odds_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 
 	hero_panel = Control.new()
-	place(console, hero_panel, 0, 0, 544, 884)
-	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
-	inspection_frame = panel(hero_panel, 33, 92, 474, 239)
+	place(console, hero_panel, 0, 0, 349, 895)
+	place(hero_panel, UI.label("Character", 35, Premium.GOLD, true), 30, 50, 290, 55)
+	inspection_frame = prep_panel(hero_panel, Rect2(29, 116, 291, 215), "reel_plate", 17, 17, Color("#846467"))
 	inspection_sprite = TextureRect.new()
 	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(inspection_frame, inspection_sprite, 8, 7, 458, 224)
-	detail = UI.label("", 23)
+	place(inspection_frame, inspection_sprite, 6, 7, 279, 201)
+	detail = UI.label("", 19)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_theme_constant_override("line_spacing", 10)
+	detail.add_theme_constant_override("line_spacing", 7)
 	detail_scroll = ScrollContainer.new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	place(hero_panel, detail_scroll, 35, 344, 474, 369)
-	promotion_button = button(hero_panel, "Choose promotion", _show_promotion, 35, 720, 474, "gold")
-	return_button = button(hero_panel, "Return to reels", _show_machine, 35, 790, 474)
+	place(hero_panel, detail_scroll, 30, 354, 289, 305)
+	promotion_button = prep_button(hero_panel, "Choose promotion", _show_promotion, Rect2(30, 671, 289, 51), "gold")
+	lock_button = prep_button(hero_panel, "Protect", _lock, Rect2(30, 730, 289, 48), "secondary", "lock")
+	return_button = prep_button(hero_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 	_show_machine()
 
-	var stage_panel := panel(ui, 504, 148, 1392, 884)
+	var stage_panel := Control.new()
+	stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(ui, stage_panel, 420, 111, 1456, 900)
+	var battlefield := Rect2(22, 22, 1412, 818)
 	field = Field.new()
 	field.run = run
 	field.clip_contents = true
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
 	field.absorption_dropped.connect(_drop_absorption)
-	place(stage_panel, field, 20, 20, 1269, 666)
-	field.scale = Vector2(1352.0 / 1269.0, 1.15)
-	absorb_button = button(stage_panel, "", _choose_absorption, 36, 35, 68, "battle")
+	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
+	field.scale = battlefield.size / Vector2(1269, 666)
+	prep_panel(stage_panel, Rect2(0, 0, 1456, 862), "battlefield_frame", 22, 22, Color.WHITE, false)
+
+	absorb_halo = Panel.new()
+	absorb_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorb_glow = UI.surface(Color.TRANSPARENT, Color("#9450df"), 8)
+	absorb_glow.shadow_size = 16
+	absorb_halo.add_theme_stylebox_override("panel", absorb_glow)
+	place(stage_panel, absorb_halo, 35, 34, 89, 78)
+	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(34, 32, 65, 58), "magic")
 	absorb_button.icon = Art.texture("cores", "soul")
-	absorb_button.add_theme_constant_override("icon_max_width", 38)
+	absorb_button.add_theme_constant_override("icon_max_width", 41)
 	absorb_button.toggle_mode = true
-	absorb_glow = UI.surface(Color("#531e7c"), UI.GOLD, 10)
-	absorb_glow.set_border_width_all(3)
-	absorb_glow.shadow_size = 13
-	absorb_button.add_theme_stylebox_override("pressed", absorb_glow)
-	absorb_button.add_theme_stylebox_override("hover_pressed", absorb_glow)
-	absorb_indicator = UI.label("ABSORPTION ACTIVE", 22, UI.GOLD, true)
+	absorb_indicator = UI.label("ABSORPTION ACTIVE", 23, Premium.GOLD, true)
 	absorb_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_indicator, 154, 34, 340, 35)
+	place(stage_panel, absorb_indicator, 141, 38, 336, 31)
 	absorb_instruction = UI.label("Drag a character onto another to absorb.", 18, UI.IVORY)
 	absorb_instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_instruction, 154, 67, 390, 34)
-	wave_indicator = UI.label("", 28, UI.GOLD, true)
+	place(stage_panel, absorb_instruction, 141, 69, 395, 31)
+	wave_indicator = UI.label("", 27, Premium.GOLD, true)
 	wave_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var wave_plate := panel(stage_panel, 501, 35, 390, 51)
-	wave_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(wave_plate, wave_indicator, 5, 0, 380, 51)
+	wave_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var wave_plate := prep_panel(stage_panel, Rect2(586, 30, 284, 51), "teal_button", 13, 13, Color("#9e8f94"))
+	place(wave_plate, wave_indicator, 6, 0, 272, 51)
 	wave_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	relic_shop_panel = RelicShopPanel.new(self, stage_panel)
-	shop_button = button(stage_panel, "Skill Shop", _open_skill_shop, 619, 808, 168)
-	summon_panel = panel(stage_panel, 993, 106, 374, 128)
+	var lower_bar := Control.new()
+	lower_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(stage_panel, lower_bar, 0, 874, 1456, 78)
+	relic_shop_panel = RelicShopPanel.new(self, lower_bar)
+	shop_button = prep_button(lower_bar, "Skill Shop", _open_skill_shop, Rect2(757, 11, 175, 53), "secondary", "shop")
+	summon_panel = prep_panel(stage_panel, Rect2(1022, 109, 394, 128), "foundry", 30, 37)
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
 	place(summon_panel, summon_title, 19, 10, 240, 50)
-	var dismiss := button(summon_panel, "Close", summon_panel.hide, 267, 13, 88)
+	var dismiss := prep_button(summon_panel, "Close", summon_panel.hide, Rect2(285, 13, 88, 42))
 	dismiss.custom_minimum_size.y = 42
 	dismiss.size.y = 42
 	dismiss.add_theme_font_size_override("font_size", 17)
@@ -257,7 +288,7 @@ func _ready() -> void:
 	summon_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	summon_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summon_scroll.add_child(summon_rows)
-	place(summon_panel, summon_scroll, 19, 66, 336, 54)
+	place(summon_panel, summon_scroll, 19, 66, 354, 54)
 	core_panel = CorePanel.new(self, machine, stage_panel)
 	formation_row = HFlowContainer.new()
 	formation_row.add_theme_constant_override("h_separation", 7)
@@ -266,18 +297,17 @@ func _ready() -> void:
 	reserve_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	formation_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reserve_scroll.add_child(formation_row)
-	place(stage_panel, reserve_scroll, 680, 613, 654, 82)
+	place(stage_panel, reserve_scroll, 701, 654, 521, 100)
 	overflow_label = UI.label("", 20, Color("#ffadb6"))
-	place(stage_panel, overflow_label, 680, 575, 654, 35)
+	place(stage_panel, overflow_label, 701, 614, 696, 34)
 	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_label = UI.label("", 20, UI.GOLD)
-	place(ui, status_label, 45, 1032, 1820, 46)
-	wave_button = button(stage_panel, "Start Battle", _start_battle, 1131, 706, 221, "gold")
-	pause_button = button(stage_panel, "Pause", _pause, 1049, 808, 144, "battle")
-	speed_button = button(stage_panel, "×1", _speed, 1208, 808, 144, "battle")
-	lock_button = button(hero_panel, "Protect", _lock, 35, 718, 200)
-	promotion_button.position.y = 653
-	detail_scroll.size.y = 298
+	status_label = UI.label("", 18, Premium.GOLD)
+	place(ui, status_label, 56, 1024, 1745, 43)
+	wave_button = prep_button(stage_panel, "Fight", _start_battle, Rect2(1225, 753, 184, 67), "gold")
+	wave_button.add_theme_font_override("font", UI.SERIF)
+	wave_button.add_theme_font_size_override("font_size", 26)
+	pause_button = prep_button(lower_bar, "Pause", _pause, Rect2(1134, 11, 138, 53), "secondary", "pause")
+	speed_button = prep_button(lower_bar, "×1", _speed, Rect2(1290, 11, 138, 53), "secondary", "speed")
 	get_window().focus_exited.connect(field.cancel_pointer)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
@@ -309,6 +339,19 @@ func _fit() -> void:
 static func place(parent: Control, child: Control, x: float, y: float, w: float, h: float) -> void:
 	UI.place(parent, child, 0, 0, 0, 0, x, y, x + w, y + h)
 
+func prep_panel(parent: Control, bounds: Rect2, texture: String, x_margin: float, y_margin: float, tint := Color.WHITE, center := true) -> Panel:
+	var item := Panel.new()
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_stylebox_override("panel", Premium.patch(texture, x_margin, y_margin, tint, center))
+	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	return item
+
+func prep_button(parent: Control, title: String, action: Callable, bounds: Rect2, kind := "secondary", icon := "") -> Button:
+	var item := Premium.button(title, kind, icon)
+	item.pressed.connect(action)
+	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	return item
+
 func panel(parent: Control, x: float, y: float, w: float, h: float) -> Panel:
 	var item := Panel.new()
 	item.add_theme_stylebox_override("panel", UI.surface(Color("#1c142b"), UI.LINE))
@@ -333,21 +376,21 @@ func refresh() -> void:
 	var promotion_slot := run.next_promotion()
 	var pending_promotion := promotion_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
-	hud.text = "Lives %d    Army %d/%d    Wave %s" % [run.lives, run.army_count(), run.capacity, wave_text]
+	hud.text = "Army  %d / %d" % [run.army_count(), run.capacity]
+	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
+	lives_label.tooltip_text = "%d lives remaining" % run.lives
 	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
 		var counter: Label = currencies.find_child(entry[0], true, false)
 		counter.text = "%s %d" % [entry[1], entry[2]]
-	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
-		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
-		run.difficulty, run.wave_kind()]
+	var nudges := run.nudges_remaining()
+	briefing.text = "%d spins left  ·  %d %s\n%s" % [run.spins_remaining(), nudges, "nudge" if nudges == 1 else "nudges", run.difficulty]
 	if not run.modifier_id.is_empty():
 		var modifier: Dictionary = Campaign.DATA.modifiers[run.modifier_id]
-		briefing.text += "\n" + str(modifier.name)
-		briefing.tooltip_text = modifier.description
+		briefing.tooltip_text = "%s · %s" % [modifier.name, modifier.description]
 	else:
 		briefing.tooltip_text = ""
 	starter_button.visible = ready and not absorbing and run.can_call_starter()
-	wave_indicator.text = "%s  ·  %s" % [run.wave_kind(), wave_text]
+	wave_indicator.text = "%s  %s" % [run.wave_kind(), wave_text]
 	reserve_scroll.visible = overflow > 0 and battle == null
 	overflow_label.text = "%d in reserve · Absorb an ally to free space" % overflow if overflow > 0 else ""
 	if pending_promotion and overflow == 0:
@@ -358,7 +401,8 @@ func refresh() -> void:
 	spin_button.disabled = not ready or absorbing or not run.can_spin()
 	info_button.disabled = not ready or absorbing
 	wave_button.disabled = not ready or absorbing or pending_promotion or overflow > 0
-	wave_button.text = "Fight " + run.wave_kind() if run.wave_kind() != "Wave" else "Start Battle"
+	wave_button.text = "Fight"
+	wave_button.tooltip_text = "Start battle · %s" % run.wave_kind()
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
 	shop_button.disabled = not ready or absorbing
@@ -371,7 +415,7 @@ func refresh() -> void:
 		item.disabled = not ready or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
 		item.text = "↓" if reverse else "Nudge ↓"
 		item.tooltip_text = "Nudge down"
-		item.size.x = 72 if reverse else 149
+		item.size.x = 42 if reverse else 88
 		reverse_buttons[reel].visible = reverse
 		reverse_buttons[reel].disabled = item.disabled
 	var hero := run.hero_at(selected)
@@ -379,6 +423,7 @@ func refresh() -> void:
 	lock_button.text = "Unlock" if hero.get("locked", false) else "Protect"
 	absorb_button.disabled = not ready
 	absorb_button.set_pressed_no_signal(absorption_mode)
+	absorb_halo.visible = absorption_mode
 	absorb_indicator.visible = absorption_mode
 	absorb_instruction.visible = absorption_mode
 	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
@@ -392,7 +437,7 @@ func refresh() -> void:
 		odds_panel.hide()
 		inspection_sprite.texture = Sprites.portrait(hero["class"])
 		var tint := Color(Display.RARITIES[hero.rarity][1])
-		inspection_frame.add_theme_stylebox_override("panel", UI.surface(Color("#281b3c"), tint, 14))
+		inspection_frame.add_theme_stylebox_override("panel", Premium.patch("reel_plate", 17, 17, tint.darkened(0.25)))
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
@@ -1068,6 +1113,7 @@ func _refresh_battle_controls() -> void:
 	pause_button.disabled = not run.active and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
+	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to cycle ×1, ×2, ×3"
