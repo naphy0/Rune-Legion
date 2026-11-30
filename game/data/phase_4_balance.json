@@ -5,7 +5,16 @@
   "spins": 6,
   "spin_cost": 100,
   "spin_step": 50,
-  "symbol_weights": {"Knight": 1, "Archer": 1, "Mage": 1, "Assassin": 1, "Healer": 1, "Tank": 1},
+  "symbol_weights": {"Knight": 20, "Archer": 20, "Mage": 20, "Assassin": 15, "Healer": 15, "Tank": 10},
+  "economy_research": {
+    "starting_gold": {"gold": 250},
+    "starting_lives": {"lives": 1},
+    "capacity": {"capacity": 1},
+    "spins": {},
+    "spin_cost": {"discount": -10},
+    "spin_step": {}
+  },
+  "opening_enemy": {"hp": 125, "attack": 17, "defense": 14},
   "waves": {"Easy": 10, "Normal": 20, "Hard": 30},
   "crystals": {"5": 5, "10": 10, "15": 15, "20": 20, "25": 25, "30": 30},
   "participation": 1,

@@ -15,6 +15,9 @@ var rng := RandomNumberGenerator.new()
 static func formation(slot: int) -> Vector2:
 	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
 
+static func attack_period(hero: Dictionary) -> float:
+	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / clampf(hero.speed, 55, 190)
+
 func _init(run: Run) -> void:
 	for slot in run.capacity:
 		var hero := run.hero_at(slot)
@@ -25,23 +28,24 @@ func _init(run: Run) -> void:
 			"slot": slot, "friendly": true, "position": formation(slot),
 			"max_hp": float(hero.hp), "hp": float(hero.hp) * hero.hp_ratio,
 			"attack": float(hero.attack), "defense": float(hero.defense),
-			"range": float(role.range), "period": float(role.period) * 100.0 / clampf(hero.speed, 55, 190),
+			"range": float(role.range), "period": attack_period(hero),
 			"motion": float(role.motion), "kind": hero["class"], "critical": hero.critical,
 			"cooldown": 0.25, "boss": false
 		})
 	var milestone := run.wave_kind() != "Wave"
 	var count := mini(5, 1 + floori((run.wave - 1) / 3.0))
 	var scale := (1.0 + (run.wave - 1) * 0.12 + (run.stage - 1) * 0.30) * float(Run.CONFIG.difficulties[run.difficulty].power)
+	var opening: Dictionary = Run.BALANCE.opening_enemy if run.stage == 1 and run.wave == 1 and run.difficulty == "Easy" else {}
 	for index in count + int(milestone):
 		var leader := milestone and index == count
 		var boss := leader and run.wave_kind() == "Boss"
 		var ranged := not leader and index % 3 == 2
-		var hp := (190.0 if not leader else (690.0 if boss else 460.0)) * scale
+		var hp := (float(opening.get("hp", 190.0)) if not leader else (690.0 if boss else 460.0)) * scale
 		units.append({
 			"slot": index, "friendly": false,
 			"position": Vector2(955 + (index % 2) * 105, 340 + (index - (count - 1) * 0.5) * 81),
-			"max_hp": hp, "hp": hp, "attack": (26.0 if not leader else 48.0) * scale,
-			"defense": 19.0 * scale, "range": 280.0 if ranged else 66.0,
+			"max_hp": hp, "hp": hp, "attack": (float(opening.get("attack", 26.0)) if not leader else 48.0) * scale,
+			"defense": float(opening.get("defense", 19.0)) * scale, "range": 280.0 if ranged else 66.0,
 			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
 			"critical": 0, "cooldown": 0.32, "boss": leader
 		})
