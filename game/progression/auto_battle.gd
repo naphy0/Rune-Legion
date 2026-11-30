@@ -16,7 +16,7 @@ static func formation(slot: int) -> Vector2:
 	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
 
 static func attack_period(hero: Dictionary) -> float:
-	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / clampf(hero.speed, 55, 190)
+	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / maxf(hero.speed, 55)
 
 func _init(run: Run) -> void:
 	for slot in run.capacity:
@@ -24,13 +24,14 @@ func _init(run: Run) -> void:
 		if hero.is_empty():
 			continue
 		var role: Dictionary = Run.BALANCE.roles[hero["class"]]
+		var modifiers: Dictionary = hero.combat_effects
 		units.append({
 			"slot": slot, "friendly": true, "position": formation(slot),
 			"max_hp": float(hero.hp), "hp": float(hero.hp) * hero.hp_ratio,
 			"attack": float(hero.attack), "defense": float(hero.defense),
-			"range": float(role.range), "period": attack_period(hero),
-			"motion": float(role.motion), "kind": hero["class"], "critical": hero.critical,
-			"cooldown": 0.25, "boss": false
+			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
+			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
+			"cooldown": 0.25, "boss": false, "modifiers": modifiers
 		})
 	var milestone := run.wave_kind() != "Wave"
 	var count := mini(5, 1 + floori((run.wave - 1) / 3.0))
@@ -47,7 +48,7 @@ func _init(run: Run) -> void:
 			"max_hp": hp, "hp": hp, "attack": (float(opening.get("attack", 26.0)) if not leader else 48.0) * scale,
 			"defense": float(opening.get("defense", 19.0)) * scale, "range": 280.0 if ranged else 66.0,
 			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
-			"critical": 0, "cooldown": 0.32, "boss": leader
+			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {}
 		})
 
 func advance(dt: float) -> void:
@@ -97,20 +98,46 @@ func _act(unit: Dictionary, dt: float) -> void:
 	unit.cooldown = unit.period
 	var amount := 0.0
 	if healing:
-		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70)
+		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)))
 		target.hp += amount
 	else:
 		var critical := rng.randf() * 100.0 < float(unit.critical)
-		var attack: float = float(unit.attack) * (1.5 if critical else 1.0)
+		var attack: float = float(unit.attack) * (1.5 if critical else 1.0) * (1.0 + unit.modifiers.get("strike", 0.0))
 		if unit.kind == "Healer":
 			attack *= 0.58
 		var armor := float(target.defense) * (0.45 if unit.kind == "Mage" else 1.0)
 		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
-		target.hp = maxf(0.0, float(target.hp) - amount)
-		if target.hp == 0 and not target.friendly:
-			kills += 1
+		amount *= 1.0 - clampf(target.modifiers.get("guard", 0.0), 0.0, 0.95)
+		_damage(target, amount)
+		var chain: float = unit.modifiers.get("chain", 0.0)
+		if chain > 0:
+			_chain(target, end, amount * chain)
+		var push: float = unit.modifiers.get("push", 0.0)
+		if push > 0 and target.hp > 0:
+			target.position = (end + origin.direction_to(end) * push).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
 		"ranged": unit.range > 100, "age": 0.0})
+
+func _damage(target: Dictionary, amount: float) -> void:
+	target.hp = maxf(0.0, float(target.hp) - amount)
+	if target.hp == 0 and not target.friendly:
+		kills += 1
+
+func _chain(primary: Dictionary, origin: Vector2, amount: float) -> void:
+	var closest := {}
+	var distance := float(Run.Growth.DATA.chain_radius)
+	for other in units:
+		if other == primary or other.friendly != primary.friendly or other.hp <= 0:
+			continue
+		var gap := origin.distance_to(other.position)
+		if gap <= distance:
+			closest = other
+			distance = gap
+	if closest.is_empty():
+		return
+	_damage(closest, amount)
+	effects.append({"from": origin, "to": closest.position, "amount": roundi(amount),
+		"heal": false, "ranged": true, "age": 0.0})
 
 func _target(unit: Dictionary, healing: bool) -> Dictionary:
 	var closest := {}

@@ -70,7 +70,7 @@ func _run() -> void:
 	check(screen.selected == 1 and run.army_count() == 8 and int(run.army[1].xp) == 0, "Clicking another hero switches character without arranging")
 	await click(screen.return_button)
 	check(screen.machine.visible and not screen.hero_panel.visible, "Return button restores machine")
-	check(run.absorb(7, 0) and run.absorb(6, 0), "Resolve reserve overflow through existing absorption")
+	check(run.confirm_absorption(run.unit_key(0), run.unit_key(7)) and run.confirm_absorption(run.unit_key(0), run.unit_key(6)), "Resolve reserve overflow through existing absorption")
 	screen.refresh()
 	check(run.army_count() == 6 and not screen.spin_button.disabled, "Spinning returns once overflow is resolved")
 	await capture("01-rune-foundry.png")
@@ -131,7 +131,9 @@ func legacy_save() -> void:
 	file.close()
 	var run := Run.new(Profile.new(""), PATH)
 	check(run.gold == 420 and run.wave == 2 and run.nudged and run.grid == SINGLE_LINE, "Loads original version-one campaign checkpoint")
-	check(run.army[0] == fixture.army[0] and run.credited_lines == fixture.credited_lines, "Preserves deployed hero and prior line credits")
+	var hero := run.hero_at(0)
+	check(hero.id == 0 and hero.xp == 4 and hero.level == 2 and hero.locked and hero.hp_ratio == 0.75
+		and run.credited_lines == fixture.credited_lines, "Preserves deployed hero and prior line credits")
 	DirAccess.remove_absolute(PATH)
 
 func click(button: Button) -> void:
