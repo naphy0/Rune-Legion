@@ -1,8 +1,8 @@
 extends Control
 
 const UI := preload("res://game/components/ui_kit.gd")
-const ICONS := {"Knight": "⚔", "Archer": "➶", "Mage": "✦", "Assassin": "☽", "Healer": "✚", "Tank": "⬡"}
-const COLORS := {"Knight": "#e8bc7a", "Archer": "#82d3b1", "Mage": "#b8aafa", "Assassin": "#dca4ed", "Healer": "#efabac", "Tank": "#9bc4eb"}
+const ICONS := {"Knight": "⚔", "Archer": "➶", "Mage": "✦", "Assassin": "☽", "Healer": "✚", "Tank": "⬡", "Wild": "✷"}
+const COLORS := {"Knight": "#e8bc7a", "Archer": "#82d3b1", "Mage": "#b8aafa", "Assassin": "#dca4ed", "Healer": "#efabac", "Tank": "#9bc4eb", "Wild": "#fff0a0"}
 const CELL := Vector2(149, 72)
 const STEP := Vector2(160, 79)
 
@@ -54,7 +54,7 @@ func _ready() -> void:
 func point(index: int) -> Vector2:
 	return Vector2(index % 3, floori(index / 3.0)) * STEP
 
-func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> void:
+func show_symbols(values: Array, winning: Array = [], animation_frame := -1, locked_cell := -1) -> void:
 	symbols = values
 	wins = winning
 	var marked := {}
@@ -66,7 +66,9 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> 
 		var tint := Color(COLORS.get(symbol, "#68577f"))
 		var lit := marked.has(index)
 		var style := UI.surface(Color("#321f38") if lit else Color("#171225"), UI.GOLD if lit else tint.darkened(0.60), 12)
-		style.set_border_width_all(2 if lit else 1)
+		if index == locked_cell:
+			style.border_color = Color("#81e0ee")
+		style.set_border_width_all(2 if lit or index == locked_cell else 1)
 		style.content_margin_top = 4
 		style.content_margin_bottom = 4
 		if lit:
@@ -75,7 +77,7 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> 
 		cards[index].add_theme_stylebox_override("panel", style)
 		glyphs[index].text = ICONS.get(symbol, "◇")
 		glyphs[index].add_theme_color_override("font_color", tint)
-		names[index].text = symbol
+		names[index].text = symbol + " · Locked" if index == locked_cell else symbol
 	if motion != null:
 		motion.kill()
 	for index in cards.size():
@@ -84,7 +86,7 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> 
 	if animation_frame >= 0 and animation_frame < 9:
 		motion = create_tween().set_parallel()
 		for index in cards.size():
-			if animation_frame >= 5 + (index % 3) * 2:
+			if index == locked_cell or animation_frame >= 5 + (index % 3) * 2:
 				continue
 			cards[index].position.y -= 28
 			motion.tween_property(cards[index], "position:y", point(index).y, 0.055)

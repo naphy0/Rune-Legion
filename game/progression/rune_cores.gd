@@ -1,13 +1,15 @@
 extends RefCounted
 
 const DATA := preload("res://game/data/rune_cores.json").data
+const WILD := "Wild"
 const DEFINITIONS: Dictionary = DATA.cores
 
 enum Event {
 	WAVE_PREPARATION_STARTED, BEFORE_PAID_SPIN, AFTER_INITIAL_SYMBOLS_GENERATED,
 	MATCHING_LINES_EVALUATED, FAILED_SPIN, SUCCESSFUL_MATCHING_LINE,
 	CHARACTER_SUMMONED, ABSORPTION_COMPLETED, NUDGE_PERFORMED, CASCADE_STARTED,
-	CASCADE_COMPLETED, SPIN_TRANSACTION_COMPLETED
+	CASCADE_COMPLETED, SPIN_TRANSACTION_COMPLETED, INITIAL_BOARD_TRANSFORMED,
+	CHARACTER_RARITY_ROLLED, BOARD_RESOLVED
 }
 
 var state: Dictionary
@@ -21,7 +23,12 @@ func _init() -> void:
 		"grant": _grant, "discount": _discount, "guarantee": _guarantee,
 		"absorption_guarantee": _absorption_guarantee, "reroll": _reroll,
 		"gold": _gold, "twin": _twin, "cascade": _cascade,
-		"class_weight": _class_notice, "rarity_weight": _rarity_notice
+		"class_weight": _class_notice, "rarity_weight": _rarity_notice,
+		"class_ban": _ban_notice, "memory": _memory, "wild": _wild, "corner": _corner,
+		"repair": _repair, "cascade_limit": _endless, "triple": _triple,
+		"ascend": _ascend, "resonance": _resonance, "harvest": _harvest,
+		"reverse": _reverse, "nudge_refund": _nudge_refund, "spin_refund": _spin_refund,
+		"cross": _cross, "diagonal": _diagonal
 	}
 	reset()
 
@@ -33,7 +40,8 @@ func reset(legacy_nudged := false, legacy_spins := 0) -> void:
 		"sockets": sockets, "unlocked": int(rules.starting_sockets), "paid": 0,
 		"wave_paid": legacy_spins, "receipts": {}, "offer": [], "milestone": 0,
 		"incoming": "", "replace": -1, "declining": false,
-		"magnet": "", "blood": "", "uses": {}, "grants": {"spin": 0, "nudge": 0},
+		"magnet": "", "blood": "", "ban": "", "memory_cell": -1, "memory_symbol": "",
+		"soul_progress": 0, "soul_pending": 0, "wild_classes": {}, "uses": {}, "grants": {"spin": 0, "nudge": 0},
 		"spent": {"spin": 0, "nudge": 0}, "base_nudges_spent": int(legacy_nudged)
 	}
 	begin_action()
@@ -45,6 +53,8 @@ func begin_wave() -> void:
 	state.spent = {"spin": 0, "nudge": 0}
 	state.base_nudges_spent = 0
 	state.blood = ""
+	clear_memory()
+	state.wild_classes = {}
 	begin_action()
 	dispatch(Event.WAVE_PREPARATION_STARTED)
 
@@ -61,6 +71,10 @@ func definition(id: String) -> Dictionary:
 func eligible(id: String, profile) -> bool:
 	var core := definition(id)
 	if core.is_empty() or equipped(id) or not core.get("eligible", true):
+		return false
+	if core.get("locked", false) and id not in profile.core_unlocks:
+		return false
+	if core.has("requires_core") and not equipped(core.requires_core):
 		return false
 	for research: String in core.get("research", {}):
 		if profile.level(research) < int(core.research[research]):
@@ -82,7 +96,17 @@ func effective_classes(base: PackedFloat32Array, classes: Array) -> PackedFloat3
 	if index >= 0:
 		for id: String in effects("class_weight"):
 			result[index] *= float(definition(id).parameters.multiplier)
+	var excluded := classes.find(banned_class())
+	if excluded >= 0:
+		result[excluded] = 0.0
+		# An edited weight table may leave every eligible class at zero.
+		if result.count(0.0) == result.size():
+			result.fill(1.0)
+			result[excluded] = 0.0
 	return result
+
+func banned_class() -> String:
+	return state.ban if not effects("class_ban").is_empty() else ""
 
 func effective_rarities(base: Array) -> Array:
 	var weights := base.duplicate()
@@ -107,13 +131,14 @@ func dispatch(event: Event, context: Dictionary = {}, only_id := "") -> void:
 		return a < b if first == second else first < second)
 	for id: String in ids:
 		var core := definition(id)
-		if not available(id):
+		if not available(id) or (core.has("requires_core") and not equipped(core.requires_core)):
 			continue
 		var conditions: Dictionary = core.get("conditions", {})
 		if conditions.has("paid_spin") and int(conditions.paid_spin) != state.wave_paid:
 			continue
-		var handler: Callable = handlers[core.effect]
-		handler.call(id, core.parameters, context)
+		if handlers.has(core.effect):
+			var handler: Callable = handlers[core.effect]
+			handler.call(id, core.parameters, context)
 
 func available(id: String) -> bool:
 	var core := definition(id)
@@ -173,12 +198,12 @@ func _gold(id: String, parameters: Dictionary, context: Dictionary) -> void:
 	activate(id, "+%d Gold for the matching line." % int(parameters.amount))
 
 func _twin(id: String, parameters: Dictionary, context: Dictionary) -> void:
-	if context.random.randf() < float(parameters.chance):
-		context.extra = true
+	if context.count == 1 and context.random.randf() < float(parameters.chance):
+		context.count = 2
 		activate(id, "An extra %s joins the army." % context["class"])
 
 func _cascade(id: String, parameters: Dictionary, context: Dictionary) -> void:
-	if not context.paid or context.lines.is_empty() or context.refills >= mini(int(parameters.refills), int(rules.cascade_safety_limit)):
+	if not context.paid or context.lines.is_empty() or context.refills >= cascade_limit(int(parameters.refills)):
 		return
 	context.cascade = true
 	activate(id, "Cascade %d · winning symbols cleared." % (context.refills + 1))
@@ -236,12 +261,23 @@ func equip(socket: int, id: String) -> void:
 	var old: String = state.sockets[socket]
 	if definition(old).get("effect") == "absorption_guarantee":
 		state.blood = ""
+	if definition(old).get("effect") == "memory":
+		clear_memory()
 	state.sockets[socket] = id
 	dispatch(Event.WAVE_PREPARATION_STARTED, {}, id)
 
 func status(id: String) -> String:
 	var core := definition(id)
+	if core.has("requires_core") and not equipped(core.requires_core):
+		return "Needs Cascade"
 	match core.effect:
+		"class_ban":
+			return state.ban if not state.ban.is_empty() else "Choose class"
+		"memory":
+			if int(state.memory_cell) >= 0:
+				return "Cell %d locked" % (int(state.memory_cell) + 1)
+		"harvest":
+			return "%d/%d absorbed" % [int(state.soul_progress), int(core.parameters.threshold)]
 		"absorption_guarantee":
 			if not state.blood.is_empty():
 				return "%s primed" % state.blood
@@ -279,7 +315,7 @@ func valid_state(data: Variant, classes: Array) -> bool:
 		if not id is String or not rules.cores.has(id) or seen.has(id):
 			return false
 		seen[id] = true
-	for field in ["magnet", "blood"]:
+	for field in ["magnet", "blood", "ban", "memory_symbol"]:
 		if data[field] != "" and data[field] not in classes:
 			return false
 	if data.offer.is_empty():
@@ -298,7 +334,131 @@ func valid_state(data: Variant, classes: Array) -> bool:
 	for id in data.uses:
 		if not rules.cores.has(id) or not _count(data.uses[id]):
 			return false
+	if not _count(data.soul_progress) or not _count(data.soul_pending) or data.memory_cell < -1 or data.memory_cell >= 9:
+		return false
+	if (data.memory_cell == -1) != data.memory_symbol.is_empty():
+		return false
+	for symbol in data.wild_classes.values():
+		if symbol not in classes:
+			return false
 	return data.base_nudges_spent <= 1 and data.spent.spin <= data.grants.spin and data.spent.nudge <= data.grants.nudge
 
 static func _count(value: Variant) -> bool:
 	return (value is int or value is float) and value >= 0 and value == floor(value)
+
+func clear_memory() -> void:
+	state.memory_cell = -1
+	state.memory_symbol = ""
+
+func _memory(id: String, _parameters: Dictionary, context: Dictionary) -> void:
+	if int(state.memory_cell) >= 0:
+		context.memory_cell = int(state.memory_cell)
+		context.memory_symbol = state.memory_symbol
+		activate(id, "Held %s in cell %d." % [state.memory_symbol, int(state.memory_cell) + 1])
+		clear_memory()
+
+func _ban_notice(id: String, _parameters: Dictionary, _context: Dictionary) -> void:
+	if not state.ban.is_empty():
+		_notice_once(id, "%s excluded from random symbols." % state.ban)
+
+func _wild(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.free.is_empty() or context.random.randf() >= float(parameters.chance):
+		return
+	var cell: int = context.free.pop_at(context.random.randi_range(0, context.free.size() - 1))
+	context.board[cell] = WILD
+	activate(id, "Cell %d became Wild." % (cell + 1))
+
+func _corner(id: String, _parameters: Dictionary, context: Dictionary) -> void:
+	var corners := [0, 2, 6, 8]
+	for cell: int in corners:
+		if cell not in context.free:
+			continue
+		var others := corners.filter(func(index): return index != cell)
+		var symbol: String = context.board[others[0]]
+		if symbol == WILD or symbol == banned_class() or context.board[cell] == symbol:
+			continue
+		if others.all(func(index): return context.board[index] == symbol):
+			context.board[cell] = symbol
+			activate(id, "Matched the fourth corner to %s." % symbol)
+			return
+
+func _repair(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if not context.lines.is_empty():
+		return
+	var board: Array = context.repair.call(parameters)
+	if board.is_empty():
+		return
+	activate(id, "Copied an adjacent symbol." if not parameters.has("cells") else "Regenerated %d cells." % int(parameters.cells))
+	context.apply_board.call(id, board, context)
+
+func cascade_limit(base: int) -> int:
+	for id: String in effects("cascade_limit"):
+		var core := definition(id)
+		if equipped(core.requires_core):
+			base = maxi(base, int(core.parameters.refills))
+	return mini(base, int(rules.cascade_safety_limit))
+
+func _endless(id: String, _parameters: Dictionary, context: Dictionary) -> void:
+	if context.refill > int(definition("cascade").parameters.refills):
+		_notice_once(id, "Extended the cascade chain.")
+
+func _triple(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.random.randf() < float(parameters.chance):
+		context.count = 3
+		activate(id, "Three %s recruits from one line." % context["class"])
+
+func _ascend(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.next_rarity >= 0 and context.random.randf() < float(parameters.chance):
+		context.rarity = context.next_rarity
+		activate(id, "Upgraded a %s recruit." % context["class"])
+
+func _resonance(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	for symbol: String in context.classes:
+		if int(context.classes[symbol]) >= int(parameters.threshold):
+			context.bonus.append(symbol)
+			activate(id, "Resonance summoned one more %s." % symbol)
+
+func _harvest(id: String, parameters: Dictionary, _context: Dictionary) -> void:
+	state.soul_progress += 1
+	if state.soul_progress >= int(parameters.threshold):
+		state.soul_progress -= int(parameters.threshold)
+		state.soul_pending += 1
+		activate(id, "Free summon charged.")
+
+func _reverse(id: String, _parameters: Dictionary, context: Dictionary) -> void:
+	if context.reverse:
+		activate(id, "Nudged upward.")
+
+func _nudge_refund(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.success == parameters.success and not context.refunded and context.random.randf() < float(parameters.chance):
+		context.refunded = true
+		activate(id, "Nudge charge refunded.")
+
+func _spin_refund(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.random.randf() < float(parameters.chance):
+		context.refund = context.cost
+		activate(id, "Refunded %d Gold." % int(context.cost))
+
+func _cross(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	var rows: Array = context.lines.filter(func(index): return index < 3)
+	var columns: Array = context.lines.filter(func(index): return index >= 3 and index < 6)
+	if rows.is_empty() or columns.is_empty() or not context.fresh.any(func(index): return index < 6):
+		return
+	context.gold += int(parameters.gold)
+	activate(id, "+%d Gold for intersecting lines." % int(parameters.gold))
+
+func _diagonal(id: String, parameters: Dictionary, context: Dictionary) -> void:
+	if context.line_index >= 6:
+		_gold(id, parameters, context)
+
+func can_restore(id: String) -> bool:
+	return equipped("echo_crystal") and available("echo_crystal") and equipped(id) and (
+		id in definition("echo_crystal").parameters.targets and int(state.uses.get(id, 0)) > 0
+		and (id != "blood" or state.blood.is_empty()))
+
+func restore_activation(id: String) -> bool:
+	if not can_restore(id):
+		return false
+	state.uses[id] -= 1
+	activate("echo_crystal", "%s activation restored." % definition(id).name)
+	return true

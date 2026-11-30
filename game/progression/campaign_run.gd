@@ -3,9 +3,10 @@ extends "res://game/progression/run.gd"
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 
 var cores := Cores.new()
+var last_harvest: Array[Dictionary] = []
 
 var save_path := ""
 var run_id := ""
@@ -33,6 +34,7 @@ func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> vo
 	if load_run():
 		if not pending.is_empty():
 			settle_pending()
+		last_harvest = finish_absorption_session()
 	else:
 		start(1, "Easy")
 		unreadable_checkpoint = FileAccess.file_exists(save_path) and not save_path.is_empty()
@@ -65,6 +67,8 @@ func reset_reels() -> void:
 	nudged = false
 	grid = []
 	credited_lines = {}
+	cores.state.wild_classes = {}
+	cores.clear_memory()
 
 func economy_value(setting: String) -> int:
 	var value := int(BALANCE[setting])
@@ -154,6 +158,31 @@ func select_magnet(symbol: String) -> bool:
 	cores.state.magnet = symbol
 	return _save_core_change(before)
 
+func select_ban(symbol: String) -> bool:
+	if not can_manage_cores() or has_core_offer() or not cores.equipped("ban") or symbol not in CATALOG.classes:
+		return false
+	var before := cores.state.duplicate(true)
+	cores.state.ban = symbol
+	return _save_core_change(before)
+
+func lock_memory(cell: int) -> bool:
+	if not can_manage_cores() or has_core_offer() or not cores.equipped("memory") or not cores.available("memory"):
+		return false
+	if cell < 0 or cell >= grid.size() or grid[cell] not in CATALOG.classes:
+		return false
+	var before := cores.state.duplicate(true)
+	cores.state.memory_cell = cell
+	cores.state.memory_symbol = grid[cell]
+	return _save_core_change(before)
+
+func restore_core_activation(id: String) -> bool:
+	if not can_manage_cores() or has_core_offer() or not cores.can_restore(id):
+		return false
+	var before := cores.state.duplicate(true)
+	cores.begin_action()
+	cores.restore_activation(id)
+	return _save_core_change(before)
+
 func _save_core_change(before: Dictionary) -> bool:
 	if save():
 		return true
@@ -213,25 +242,39 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 	spins += 1
 	cores.state.paid += 1
 	cores.state.wave_paid += 1
-	cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, {"cost": price, "base_cost": base_price})
+	var context := {"cost": price, "base_cost": base_price, "memory_cell": -1, "memory_symbol": "",
+		"guaranteed": "", "pick_class": func(): return _pick_symbol()}
+	cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, context)
 	grid = roll_grid() if symbols.is_empty() else symbols.duplicate()
-	var context := {"guaranteed": "", "pick_class": func():
-		return CATALOG.classes[rng.rand_weighted(cores.effective_classes(symbol_weights, CATALOG.classes))]
-	}
+	_apply_memory(grid, context)
 	cores.consume_blood(context)
 	cores.dispatch(Cores.Event.AFTER_INITIAL_SYMBOLS_GENERATED, context)
+	var protected := [context.memory_cell]
 	if not context.guaranteed.is_empty():
-		for cell: int in LINES[rng.randi_range(0, LINES.size() - 1)]:
+		var choices := LINES.filter(func(line):
+			return context.memory_cell not in line or context.memory_symbol == context.guaranteed)
+		var guaranteed: Array = choices[rng.randi_range(0, choices.size() - 1)]
+		for cell: int in guaranteed:
 			grid[cell] = context.guaranteed
+		protected.append_array(guaranteed)
+	var free := _unprotected(protected)
+	cores.dispatch(Cores.Event.INITIAL_BOARD_TRANSFORMED, {"board": grid, "free": free, "random": rng})
 
 	var frames := []
-	var wins := winning_lines(grid)
+	var wins := board_lines(grid)
 	var initial := grid.duplicate()
 	if wins.is_empty():
 		var failure := {"lines": wins, "remaining": int(cores.rules.reroll_safety_limit),
+			"repair": func(parameters: Dictionary): return _repair_board(grid, _unprotected(protected), parameters),
+			"apply_board": func(id: String, board: Array, action: Dictionary):
+				grid = board
+				action.lines = board_lines(grid)
+				frames.append({"kind": "reroll", "board": grid.duplicate(), "lines": action.lines,
+					"id": id, "message": "Board adjusted"}),
 			"reroll": func(id: String, attempt: int, action: Dictionary):
 				grid = roll_grid()
-				action.lines = winning_lines(grid)
+				_apply_memory(grid, context)
+				action.lines = board_lines(grid)
 				frames.append({"kind": "reroll", "board": grid.duplicate(), "lines": action.lines,
 					"id": id, "message": "Free reroll %d" % attempt})
 				cores.notices.append({"id": id, "message": "Free reroll %d." % attempt})
@@ -243,6 +286,7 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 	var refills := 0
 	while true:
 		credited_lines = {}
+		cores.state.wild_classes = {}
 		var board_result := {"kind": "resolve", "board": grid.duplicate(), "lines": wins,
 			"refills": refills, "summons": [], "notices": []}
 		var first_notice := cores.notices.size()
@@ -250,26 +294,83 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		summons.append_array(board_result.summons)
 		var evaluation := {"paid": true, "lines": wins, "refills": refills, "cascade": false}
 		cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, evaluation)
+		var cascading: bool = evaluation.cascade and refills < int(cores.rules.cascade_safety_limit)
+		if cascading:
+			refills += 1
+			cores.dispatch(Cores.Event.CASCADE_STARTED, {"refill": refills, "lines": wins})
 		board_result.notices = cores.notices.slice(first_notice)
 		frames.append(board_result)
-		if not evaluation.cascade or refills >= int(cores.rules.cascade_safety_limit):
+		if not cascading:
 			break
-		refills += 1
-		cores.dispatch(Cores.Event.CASCADE_STARTED, {"refill": refills, "lines": wins})
 		var refill := cascade_refill(grid, wins)
 		grid = refill.board
-		wins = winning_lines(grid)
+		wins = board_lines(grid)
 		refill.merge({"kind": "fall", "refills": refills, "lines": wins})
 		frames.append(refill)
 		cores.dispatch(Cores.Event.CASCADE_COMPLETED, refill)
-	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, {"summons": summons, "refills": refills})
+	var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
+	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
+	gold += int(settlement.refund)
 	cores.create_offer(profile, rng)
 	if not save():
 		_restore_snapshot(before)
 		rng.state = random_state
 		return {}
 	return {"lines": wins, "recruited": summons.size(), "summons": summons, "initial": initial,
-		"frames": frames, "refills": refills, "notices": cores.notices.duplicate(true)}
+		"frames": frames, "refills": refills, "memory_cell": context.memory_cell, "notices": cores.notices.duplicate(true)}
+
+static func natural_class(symbols: Array, line: Array) -> String:
+	var matched := ""
+	for cell: int in line:
+		var symbol: String = symbols[cell]
+		if symbol == Cores.WILD:
+			continue
+		if not matched.is_empty() and matched != symbol:
+			return ""
+		matched = symbol
+	return Cores.WILD if matched.is_empty() else matched
+
+static func board_lines(symbols: Array) -> Array:
+	if Cores.WILD not in symbols:
+		return winning_lines(symbols)
+	var wins := []
+	if symbols.size() == 9:
+		for line: Array in LINES:
+			if not natural_class(symbols, line).is_empty():
+				wins.append(line)
+	return wins
+
+func _pick_symbol() -> String:
+	return CATALOG.classes[rng.rand_weighted(cores.effective_classes(symbol_weights, CATALOG.classes))]
+
+func _apply_memory(board: Array, context: Dictionary) -> void:
+	if int(context.memory_cell) >= 0:
+		board[context.memory_cell] = context.memory_symbol
+
+func _unprotected(protected: Array) -> Array:
+	return range(9).filter(func(cell): return cell not in protected)
+
+func _repair_board(board: Array, free: Array, parameters: Dictionary) -> Array:
+	var copy := board.duplicate()
+	if parameters.has("cells"):
+		var count := int(parameters.cells)
+		if free.size() < count:
+			return []
+		for index in count:
+			var cell: int = free.pop_at(rng.randi_range(0, free.size() - 1))
+			copy[cell] = _pick_symbol()
+		return copy
+	for cell: int in free:
+		for neighbor: int in [cell - 3, cell + 3, cell - 1, cell + 1]:
+			if neighbor < 0 or neighbor >= 9 or (absi(neighbor - cell) == 1 and floori(neighbor / 3.0) != floori(cell / 3.0)):
+				continue
+			if board[neighbor] == Cores.WILD or board[neighbor] == board[cell]:
+				continue
+			copy[cell] = board[neighbor]
+			if not board_lines(copy).is_empty():
+				return copy
+			copy[cell] = board[cell]
+	return []
 
 func cascade_refill(symbols: Array, wins: Array) -> Dictionary:
 	var removed := {}
@@ -318,25 +419,33 @@ static func new_recruit(id: int) -> Dictionary:
 		"imprints": [], "promotions": []
 	}
 
-func nudge(reel: int) -> Dictionary:
+func nudge(reel: int, reverse := false) -> Dictionary:
 	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
+		return {}
+	if reverse and not cores.equipped("reverse"):
 		return {}
 	var before := snapshot().duplicate(true)
 	var random_state := rng.state
 	cores.begin_action()
-	if cores.state.base_nudges_spent == 0:
+	var spent_base: bool = cores.state.base_nudges_spent == 0
+	if spent_base:
 		cores.state.base_nudges_spent = 1
 	else:
 		cores.state.spent.nudge += 1
 	nudged = true
-	var bottom: String = grid[reel + 6]
-	grid[reel + 6] = grid[reel + 3]
-	grid[reel + 3] = grid[reel]
-	grid[reel] = bottom
-	cores.dispatch(Cores.Event.NUDGE_PERFORMED, {"reel": reel})
-	var wins := winning_lines(grid)
+	var column := [grid[reel], grid[reel + 3], grid[reel + 6]]
+	for row in 3:
+		grid[reel + row * 3] = column[(row + (1 if reverse else 2)) % 3]
+	var wins := board_lines(grid)
 	cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, {"paid": false, "lines": wins})
 	var summons := _resolve_lines(wins)
+	var context := {"reel": reel, "reverse": reverse, "success": not summons.is_empty(), "refunded": false, "random": rng}
+	cores.dispatch(Cores.Event.NUDGE_PERFORMED, context)
+	if context.refunded:
+		if spent_base:
+			cores.state.base_nudges_spent = 0
+		else:
+			cores.state.spent.nudge -= 1
 	if not save():
 		_restore_snapshot(before)
 		rng.state = random_state
@@ -347,33 +456,84 @@ func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 	var summons: Array[Dictionary] = []
 	var base := profile.odds()
 	var distribution := cores.effective_rarities(base)
+	var board := {"lines": [], "fresh": [], "classes": {}, "bonus": [], "gold": 0}
 	for line: Array in wins:
-		var symbol: String = grid[line[0]]
-		var key := "%d:%s" % [LINES.find(line), symbol]
+		var line_index := LINES.find(line)
+		board.lines.append(line_index)
+		var symbol := natural_class(grid, line)
+		if symbol == Cores.WILD:
+			var cache_key := str(line_index)
+			if not cores.state.wild_classes.has(cache_key):
+				cores.state.wild_classes[cache_key] = _pick_symbol()
+			symbol = cores.state.wild_classes[cache_key]
+		var key := "%d:%s" % [line_index, symbol]
 		if credited_lines.has(key):
 			continue
 		credited_lines[key] = true
-		var context := {"class": symbol, "line": line, "gold": 0, "extra": false, "random": rng}
+		board.fresh.append(line_index)
+		board.classes[symbol] = int(board.classes.get(symbol, 0)) + 1
+		var context := {"class": symbol, "line": line, "line_index": line_index, "gold": 0, "count": 1, "random": rng}
 		cores.dispatch(Cores.Event.SUCCESSFUL_MATCHING_LINE, context)
-		gold += context.gold
-		for index in 1 + int(context.extra):
-			var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() else (
-				CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
-			var pool: Array = pools["%s:%s" % [symbol, rarity]].filter(
-				func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
-			var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
-			var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
-			if slot < 0:
-				slot = army.size()
-				army.append(entry)
-			else:
-				army[slot] = entry
-			var chance := float(distribution[CONFIG.rarities.find(rarity)])
-			var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": rarity,
-				"basis_points": roundi(chance * 10000), "extra": index > 0}
-			summons.append(summon)
-			cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
+		gold += int(context.gold)
+		for index in int(context.count):
+			summons.append(_summon(symbol, base, distribution, preferred, index > 0, true))
+	cores.dispatch(Cores.Event.BOARD_RESOLVED, board)
+	gold += int(board.gold)
+	for symbol: String in board.bonus:
+		summons.append(_summon(symbol, base, distribution, preferred, true, true))
 	return summons
+
+func _summon(symbol: String, base: Array, distribution: Array, preferred: int, extra: bool, from_reels: bool) -> Dictionary:
+	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() else (
+		CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
+	var index: int = CONFIG.rarities.find(rarity)
+	var context := {"class": symbol, "rarity": index, "next_rarity": -1, "random": rng}
+	if from_reels and cores.equipped("ascension"):
+		for next in range(index + 1, CONFIG.rarities.size()):
+			if profile.rarity_unlocked(next):
+				context.next_rarity = next
+				break
+		cores.dispatch(Cores.Event.CHARACTER_RARITY_ROLLED, context)
+	var final_rarity: String = CONFIG.rarities[context.rarity]
+	var pool: Array = pools["%s:%s" % [symbol, final_rarity]].filter(
+		func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
+	var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
+	var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
+	if slot < 0:
+		slot = army.size()
+		army.append(entry)
+	else:
+		army[slot] = entry
+	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
+		"original_rarity": rarity, "basis_points": roundi(float(distribution[index]) * 10000), "extra": extra}
+	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
+	return summon
+
+func _claim_harvest() -> Array[Dictionary]:
+	var summons: Array[Dictionary] = []
+	if int(cores.state.soul_pending) == 0:
+		return summons
+	var base := profile.odds()
+	var distribution := cores.effective_rarities(base)
+	for index in int(cores.state.soul_pending):
+		var symbol := _pick_symbol()
+		summons.append(_summon(symbol, base, distribution, -1, true, false))
+		cores.activate("soul", "Free %s recruited." % symbol)
+	cores.state.soul_pending = 0
+	return summons
+
+func finish_absorption_session() -> Array[Dictionary]:
+	if int(cores.state.soul_pending) == 0 or not can_manage_cores():
+		return []
+	var before := snapshot().duplicate(true)
+	var random_state := rng.state
+	cores.begin_action()
+	var summons := _claim_harvest()
+	if save():
+		return summons
+	_restore_snapshot(before)
+	rng.state = random_state
+	return []
 
 func arrange(source: int, target: int) -> void:
 	if not can_manage_cores() or has_core_offer() or source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
@@ -472,7 +632,7 @@ func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected), "imprints": candidates,
 		"slots": Growth.unlocked_slots(Growth.level(projected))}
 
-func confirm_absorption(target_key: String, source_key: String, imprint := "", replace := -1) -> bool:
+func confirm_absorption(target_key: String, source_key: String, imprint := "", replace := -1, defer_harvest := false) -> bool:
 	var preview := preview_absorption(target_key, source_key)
 	if preview.is_empty():
 		return false
@@ -498,9 +658,15 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	compact_reserves()
 	cores.begin_action()
 	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class})
+	var random_state := rng.state
+	last_harvest.clear()
+	if not defer_harvest:
+		last_harvest = _claim_harvest()
 	if save():
 		return true
 	army.assign(previous)
+	last_harvest = []
+	rng.state = random_state
 	cores.state = core_previous
 	cores.begin_action()
 	return false
@@ -633,7 +799,7 @@ func load_run() -> bool:
 	if save_path.is_empty() or not FileAccess.file_exists(save_path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, SAVE_VERSION]:
+	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, SAVE_VERSION]:
 		return false
 	if not data.get("run_id") is String or data.run_id.length() != 32:
 		return false
@@ -694,7 +860,7 @@ func load_run() -> bool:
 			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id) or id == native_imprint(entry):
 				return false
 			seen[id] = true
-	if not data.get("grid") is Array or not data.grid.size() in [0, 9] or data.grid.any(func(symbol): return not symbol in CATALOG.classes):
+	if not data.get("grid") is Array or not data.grid.size() in [0, 9] or data.grid.any(func(symbol): return symbol not in CATALOG.classes and symbol != Cores.WILD):
 		return false
 	if not data.get("credited_lines") is Dictionary or not data.get("nudged") is bool:
 		return false
@@ -713,10 +879,14 @@ func load_run() -> bool:
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 	data.pending = outcome
-	if data.version < SAVE_VERSION:
+	if data.version < 3:
 		cores.reset(data.nudged, int(data.spins))
 		data.rune_cores = cores.state
-	elif not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
+	elif data.version == 3 and data.get("rune_cores") is Dictionary:
+		var migrated_cores := Cores.new().state
+		migrated_cores.merge(data.rune_cores, true)
+		data.rune_cores = migrated_cores
+	if not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
 		return false
 	_restore_snapshot(data)
 	if pending.is_empty():
