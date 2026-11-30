@@ -7,7 +7,7 @@ const TINTS := {"N": Display.RARITIES.N[1], "R": Display.RARITIES.R[1], "SR": Di
 
 var rarity_color := Color("#514265")
 
-func setup(hero: Dictionary, atlas: Texture2D, selected: bool) -> void:
+func setup(hero: Dictionary, _atlas: Texture2D, selected: bool) -> void:
 	custom_minimum_size = Vector2(130, 128)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -27,20 +27,7 @@ func setup(hero: Dictionary, atlas: Texture2D, selected: bool) -> void:
 		tooltip_text = "Empty deployment slot"
 		return
 
-	var art := TextureRect.new()
-	art.mouse_filter = MOUSE_FILTER_IGNORE
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	if hero.has("portrait_path"):
-		art.texture = load(hero.portrait_path) as Texture2D
-	elif atlas != null:
-		var crop := AtlasTexture.new()
-		var cell := atlas.get_size() / Vector2(3, 2)
-		var index := int(hero.portrait) % 6
-		crop.atlas = atlas
-		crop.region = Rect2(Vector2(index % 3, floori(index / 3.0)) * cell, cell)
-		crop.filter_clip = true
-		art.texture = crop
+	var art := Sprites.Art.image(Sprites.portrait(hero["class"]))
 	UI.place(self, art, 0, 0, 1, 1, 3, 3, -3, -3)
 
 	var gradient := Gradient.new()

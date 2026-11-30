@@ -1,5 +1,7 @@
 extends Control
 
+const Art := preload("res://game/components/visual_assets.gd")
+const Visuals := preload("res://game/components/visual_settings.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const ICONS := {"Knight": "⚔", "Archer": "➶", "Mage": "✦", "Assassin": "☽", "Healer": "✚", "Tank": "⬡", "Wild": "✷"}
 const COLORS := {"Knight": "#e8bc7a", "Archer": "#82d3b1", "Mage": "#b8aafa", "Assassin": "#dca4ed", "Healer": "#efabac", "Tank": "#9bc4eb", "Wild": "#fff0a0"}
@@ -9,6 +11,7 @@ const STEP := Vector2(160, 79)
 var symbols: Array = []
 var wins: Array = []
 var cards: Array[PanelContainer] = []
+var symbols_art: Array[TextureRect] = []
 var glyphs: Array[Label] = []
 var names: Array[Label] = []
 var lines: Node2D
@@ -39,6 +42,10 @@ func _ready() -> void:
 		var glyph := UI.label("", 31)
 		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(glyph)
+		var image := Art.image(null)
+		image.custom_minimum_size.y = 38
+		group.add_child(image)
+		symbols_art.append(image)
 		var caption := UI.label("", 16, UI.MUTED)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(caption)
@@ -75,6 +82,9 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1, loc
 			style.shadow_color = Color("#edb66966")
 			style.shadow_size = 5
 		cards[index].add_theme_stylebox_override("panel", style)
+		symbols_art[index].texture = Art.texture("symbols", symbol.to_lower())
+		symbols_art[index].visible = symbols_art[index].texture != null
+		glyphs[index].visible = not symbols_art[index].visible
 		glyphs[index].text = ICONS.get(symbol, "◇")
 		glyphs[index].add_theme_color_override("font_color", tint)
 		names[index].text = symbol + " · Locked" if index == locked_cell else symbol
@@ -93,7 +103,7 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1, loc
 	if glow != null:
 		glow.kill()
 	lines.modulate.a = 1.0
-	if not wins.is_empty():
+	if not wins.is_empty() and Visuals.decorative():
 		glow = create_tween()
 		glow.tween_property(lines, "modulate:a", 0.52, 0.28)
 		glow.tween_property(lines, "modulate:a", 1.0, 0.33)

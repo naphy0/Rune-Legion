@@ -1,10 +1,10 @@
 extends RefCounted
 
 const IVORY := Color("#f4e8d6")
-const GOLD := Color("#e7be7c")
+const GOLD := Color("#f0c882")
 const MUTED := Color("#a7a1ba")
 const PURPLE := Color("#baa6f5")
-const LINE := Color("#3e3353")
+const LINE := Color("#716088")
 const SERIF := preload("res://assets/fonts/LiberationSerif-Regular.ttf")
 
 static func surface(fill: Color, stroke: Color, radius: int = 14) -> StyleBoxFlat:
@@ -12,6 +12,7 @@ static func surface(fill: Color, stroke: Color, radius: int = 14) -> StyleBoxFla
 	style.bg_color = fill
 	style.border_color = stroke
 	style.set_border_width_all(1)
+	style.anti_aliasing = true
 	style.set_corner_radius_all(radius)
 	style.content_margin_left = 20
 	style.content_margin_right = 20
@@ -33,7 +34,7 @@ static func button(value: String, kind := "secondary") -> Button:
 	item.text = value
 	item.custom_minimum_size.y = 58
 	item.add_theme_font_size_override("font_size", 22)
-	var fill := Color("#211a34")
+	var fill := Color("#302044")
 	var border := LINE
 	var ink := IVORY
 	match kind:
@@ -55,6 +56,11 @@ static func button(value: String, kind := "secondary") -> Button:
 			tint = Color("#38284e")
 			stroke = Color("#866746")
 		var style := surface(tint, stroke, 10)
+		style.set_border_width_all(2)
+		style.border_width_bottom = 4
+		style.shadow_color = Color("#08051078")
+		style.shadow_size = 4
+		style.shadow_offset = Vector2(0, 3)
 		if state == "focus":
 			style.draw_center = false
 			style.border_color = GOLD
@@ -62,8 +68,22 @@ static func button(value: String, kind := "secondary") -> Button:
 		item.add_theme_stylebox_override(state, style)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		item.add_theme_color_override(state, ink)
+	var disabled := surface(Color("#251e35"), Color("#574966"), 10)
+	item.add_theme_stylebox_override("disabled", disabled)
+	item.add_theme_color_override("font_disabled_color", Color("#b6a8c1"))
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return item
+
+static func style_choice(item: OptionButton) -> void:
+	item.add_theme_stylebox_override("normal", surface(Color("#291d3d"), LINE, 10))
+	item.add_theme_stylebox_override("hover", surface(Color("#3d2958"), PURPLE, 10))
+	item.add_theme_stylebox_override("pressed", surface(Color("#251733"), GOLD, 10))
+	item.add_theme_color_override("font_color", IVORY)
+	var popup := item.get_popup()
+	popup.add_theme_stylebox_override("panel", surface(Color("#21172f"), LINE, 10))
+	popup.add_theme_stylebox_override("hover", surface(Color("#412c5b"), PURPLE, 7))
+	popup.add_theme_color_override("font_color", IVORY)
+	popup.add_theme_font_size_override("font_size", 21)
 
 static func stack(vertical: bool, spacing: int) -> BoxContainer:
 	var box: BoxContainer = VBoxContainer.new() if vertical else HBoxContainer.new()

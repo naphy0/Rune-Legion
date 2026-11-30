@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Visuals := preload("res://game/components/visual_settings.gd")
 const Relics := preload("res://game/progression/combat_relics.gd")
 const COLORS := {
 	"burn": Color("#ffa042"), "damage_reduction": Color("#ffdc88"),
@@ -117,7 +118,8 @@ static func _draw_event(canvas: CanvasItem, event: Dictionary) -> void:
 				("+" if heals else "−") + str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color(tint, fade))
 
 static func _particles(canvas: CanvasItem, point: Vector2, tint: Color, time: float, count: int, shape: String) -> void:
-	for index in count:
+	var density := count if Visuals.decorative() else mini(2, count)
+	for index in density:
 		var phase := fposmod(time * 1.7 + index * 0.173, 1.0)
 		var center := point + Vector2(sin(index * 4.7 + phase * 3.4) * 24.0, -phase * 41.0)
 		var color := Color(tint, (1.0 - phase) * 0.82)

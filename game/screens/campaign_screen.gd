@@ -5,6 +5,9 @@ const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
+const Art := preload("res://game/components/visual_assets.gd")
+const Visuals := preload("res://game/components/visual_settings.gd")
+const Veil := preload("res://game/components/visual_veil.gdshader")
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const Field := preload("res://game/screens/campaign_field.gd")
 const Grid := preload("res://game/screens/rune_grid.gd")
@@ -37,9 +40,11 @@ var battle: Battle
 var ui := Control.new()
 var overlay: Control
 var hud: Label
+var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
 var inspection_sprite: TextureRect
+var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
 var detail: Label
@@ -103,12 +108,13 @@ func _ready() -> void:
 		profile = Profile.new()
 	var launch := run == null
 	if launch:
+		Visuals.restore()
 		run = Run.new(profile, "user://legion_active_run.json", false)
 	add_child(ui)
 	resized.connect(_fit)
 	_fit()
 	var background := ColorRect.new()
-	background.color = Color("#100c1c")
+	background.color = Color("#150e21")
 	place(ui, background, 0, 0, 1920, 1080)
 	var header := panel(ui, 24, 18, 1872, 112)
 	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 58)
@@ -118,7 +124,18 @@ func _ready() -> void:
 	help_button.pressed.connect(_help)
 	place(header, help_button, 24, 74, 217, 31)
 	hud = UI.label("", 21)
-	place(header, hud, 300, 12, 951, 32)
+	place(header, hud, 842, 12, 408, 32)
+	currencies = UI.stack(false, 12)
+	for id in ["gold", "essence", "crystals"]:
+		var group := UI.stack(false, 6)
+		group.add_child(Art.image(Art.texture("currency", id)))
+		group.get_child(0).custom_minimum_size = Vector2(29, 29)
+		var counter := UI.label("", 21, UI.GOLD)
+		counter.name = id
+		counter.custom_minimum_size.x = 96
+		group.add_child(counter)
+		currencies.add_child(group)
+	place(header, currencies, 300, 12, 522, 32)
 	relic_shop_panel = RelicShopPanel.new(self, header)
 	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
 	permanent_research = ResearchPanel.new(self)
@@ -164,11 +181,12 @@ func _ready() -> void:
 	hero_panel = Control.new()
 	place(console, hero_panel, 0, 0, 544, 884)
 	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
+	inspection_frame = panel(hero_panel, 33, 92, 474, 239)
 	inspection_sprite = TextureRect.new()
 	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(hero_panel, inspection_sprite, 403, 13, 92, 92)
+	place(inspection_frame, inspection_sprite, 8, 7, 458, 224)
 	detail = UI.label("", 23)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -177,7 +195,7 @@ func _ready() -> void:
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	place(hero_panel, detail_scroll, 35, 107, 474, 606)
+	place(hero_panel, detail_scroll, 35, 344, 474, 369)
 	promotion_button = button(hero_panel, "Choose promotion", _show_promotion, 35, 720, 474, "gold")
 	return_button = button(hero_panel, "Return to reels", _show_machine, 35, 790, 474)
 	_show_machine()
@@ -273,8 +291,10 @@ func refresh() -> void:
 	var absorbing := not absorb_target.is_empty()
 	var pending_promotion := run.next_promotion() >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
-	hud.text = "Gold %d   Essence %d   Lives %d   Army %d/%d   Wave %s   Crystals +%d" % [
-		run.gold, int(run.shop.state.essence), run.lives, run.army_count(), run.capacity, wave_text, run.earned + run.bonuses]
+	hud.text = "Lives %d    Army %d/%d    Wave %s" % [run.lives, run.army_count(), run.capacity, wave_text]
+	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
+		var counter: Label = currencies.find_child(entry[0], true, false)
+		counter.text = "%s %d" % [entry[1], entry[2]]
 	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
 		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
 		run.difficulty, run.wave_kind()]
@@ -326,7 +346,9 @@ func refresh() -> void:
 	if hero_panel.visible:
 		machine.hide()
 		odds_panel.hide()
-		inspection_sprite.texture = Sprites.icon(hero)
+		inspection_sprite.texture = Sprites.portrait(hero["class"])
+		var tint := Color(Display.RARITIES[hero.rarity][1])
+		inspection_frame.add_theme_stylebox_override("panel", UI.surface(Color("#281b3c"), tint, 14))
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
@@ -348,6 +370,10 @@ func refresh() -> void:
 		item.custom_minimum_size = Vector2(101, 40)
 		if not member.is_empty():
 			item.icon = Sprites.icon(member)
+			if style == "secondary":
+				var border := item.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+				border.border_color = Color(Display.RARITIES[member.rarity][1]).darkened(0.2)
+				item.add_theme_stylebox_override("normal", border)
 			item.add_theme_constant_override("icon_max_width", 38)
 			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
@@ -358,7 +384,7 @@ func refresh() -> void:
 	field.selected = selected
 	field.source = run.slot_for(source_key)
 	field.absorbing = absorbing
-	field.queue_redraw()
+	field.refresh_preview()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
@@ -730,9 +756,13 @@ func _show_absorb_preview(key: String) -> void:
 	place(card, warning, 25, 125, 740, 42)
 	place(card, UI.label(_experience_text(preview.experience), 22, UI.MUTED), 25, 173, 740, 42)
 	var choice := OptionButton.new()
+	UI.style_choice(choice)
 	choice.add_theme_font_size_override("font_size", 21)
 	choice.add_item("Continue without inheriting an imprint")
 	var choices := [{"id": "", "replace": -1}]
+	var imprint_icon := Art.texture("research", "evolution")
+	choice.add_theme_constant_override("icon_max_width", 27)
+	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
 	var full: bool = recipient.imprints.size() >= preview.slots
 	for id: String in preview.imprints:
 		if preview.slots == 0:
@@ -742,9 +772,13 @@ func _show_absorb_preview(key: String) -> void:
 			for index in recipient.imprints.size():
 				var replaced: Dictionary = Growth.DATA.imprints[recipient.imprints[index]]
 				choice.add_item("%s replaces %s" % [imprint.name, replaced.name])
+				if imprint_icon != null:
+					choice.set_item_icon(choice.item_count - 1, imprint_icon)
 				choices.append({"id": id, "replace": index})
 		else:
 			choice.add_item("Inherit " + imprint.name)
+			if imprint_icon != null:
+				choice.set_item_icon(choice.item_count - 1, imprint_icon)
 			choices.append({"id": id, "replace": -1})
 	var heading := "Choose an imprint to inherit" if choices.size() > 1 else "No eligible imprint to inherit"
 	if full and choices.size() > 1:
@@ -801,6 +835,7 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	selected = run.slot_for(target)
 	if not continuous:
 		absorb_target = ""
+	field.celebrate(selected, UI.PURPLE)
 	_tutorial_event("absorb")
 	if preview.get("slots", 0) > 0 and not preview.get("imprints", []).is_empty():
 		_tutorial_event("imprint")
@@ -831,7 +866,8 @@ func _show_promotion() -> void:
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
-		place(column, UI.label(option.name, 27, UI.GOLD, true), 16, 9, 331, 49)
+		place(column, Art.image(Art.texture("research", "evolution")), 13, 16, 37, 37)
+		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
 		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
 		place(column, UI.label("Passive   +%d%% %s" % [
 			roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 111, 331, 44)
@@ -849,6 +885,7 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	growth_dialog = false
 	selected = run.slot_for(key)
 	status("Promoted to %s." % run.hero_at(selected).subclass)
+	field.celebrate(selected, UI.GOLD)
 	_tutorial_event("promotion")
 	refresh()
 	if not run.promotion_options(selected).is_empty():
@@ -963,10 +1000,15 @@ func _show_summons(results: Array) -> void:
 		summon_rows.remove_child(child)
 		child.queue_free()
 	summon_panel.visible = not results.is_empty()
+	if summon_panel.visible and Visuals.decorative():
+		var featured := results.any(func(result): return result.rarity in ["SSR", "UR"])
+		var glow := Color("#ffe1aa") if featured else Color("#dab9ff")
+		summon_panel.modulate = glow
+		create_tween().tween_property(summon_panel, "modulate", Color.WHITE, 0.38)
 	for result: Dictionary in results:
 		var row := HBoxContainer.new()
 		var sprite := TextureRect.new()
-		sprite.texture = Sprites.icon({"class": result["class"], "role": result.get("role", ""), "rarity": result.rarity})
+		sprite.texture = Sprites.portrait(result["class"])
 		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		sprite.custom_minimum_size = Vector2(47, 54)
@@ -1032,6 +1074,8 @@ func _speed() -> void:
 	speed_button.text = "Speed ×%d" % speed
 
 func _process(delta: float) -> void:
+	if not is_instance_valid(overlay):
+		field.animate(delta)
 	if held_input != null:
 		hold_time += delta
 		if not long_press and hold_time >= ABSORB_HOLD:
@@ -1104,7 +1148,9 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	place(ui, shade, 0, 0, 1920, 1080)
 	_update_tutorial()
 	var card := panel(shade, 46, 40, 1828, 1000)
-	place(card, UI.label(title, 50, UI.GOLD, true), 28, 17, 1470, 65)
+	if title == "Rune Legion" or title in ["Victory", "Defeat"]:
+		_paint(card, Art.texture("environment", "sanctum", Art.SANCTUM), Rect2(2, 2, 1824, 996))
+	place(card, UI.label(title, 62 if title == "Rune Legion" else 50, UI.GOLD, true), 28, 12, 1470, 73)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
 	button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
 	return card
@@ -1133,16 +1179,55 @@ func _main_menu() -> void:
 	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
 	resume.disabled = not can_resume
 	var checkpoint := "%s   ·   %s   ·   Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if not resume.disabled else "No resumable campaign"
-	place(card, UI.label(checkpoint, 26, UI.IVORY), 410, 175, 1180, 58)
+	place(card, UI.label(checkpoint, 22, UI.IVORY), 42, 141, 1080, 28)
 	button(card, "Campaign", _campaign, 40, 250, 345)
 	button(card, "Permanent Research", _research, 40, 325, 345)
 	button(card, "Help & Tutorials", guide.help, 40, 400, 345)
+	button(card, "Settings", _settings, 40, 475, 345)
 	if not run.result.is_empty():
-		button(card, "Run Results", _results, 40, 475, 345)
+		button(card, "Run Results", _results, 40, 550, 345)
 	if not can_resume:
 		for item in card.get_children():
 			if item is Button and item.text == "Back":
 				item.hide()
+
+func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -> void:
+	var image := Art.image(asset, true)
+	image.modulate = Color(strength, strength, strength)
+	place(parent, image, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	var shade := ColorRect.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Visuals.quality > 0:
+		var veil := ShaderMaterial.new()
+		veil.shader = Veil
+		shade.material = veil
+	else:
+		shade.color = Color("#150a23a9")
+	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+
+func _settings() -> void:
+	var card := _modal("Visual Settings", "Choose the presentation that works best on your display.", true, _main_menu)
+	var quality := OptionButton.new()
+	UI.style_choice(quality)
+	quality.add_item("Low")
+	quality.add_item("High")
+	quality.select(Visuals.quality)
+	quality.add_theme_font_size_override("font_size", 24)
+	place(card, UI.label("Visual quality", 25), 45, 174, 220, 64)
+	place(card, quality, 290, 174, 260, 64)
+	var reduced := CheckButton.new()
+	reduced.text = "Reduced effects"
+	reduced.button_pressed = Visuals.reduced
+	reduced.add_theme_font_size_override("font_size", 25)
+	place(card, reduced, 45, 254, 465, 64)
+	var feedback := UI.label("", 21, UI.MUTED)
+	place(card, feedback, 45, 324, 1100, 52)
+	quality.item_selected.connect(func(value):
+		Visuals.quality = value
+		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
+	reduced.toggled.connect(func(value):
+		Visuals.reduced = value
+		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 
 func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
@@ -1168,6 +1253,7 @@ func _campaign(mode_index := 0) -> void:
 	var mode: String = Campaign.MODES[mode_index]
 	var card := _modal("Campaign Map", "Choose a chapter and difficulty. Permanent research carries into each campaign.", false, _main_menu)
 	var modes := OptionButton.new()
+	UI.style_choice(modes)
 	for difficulty: String in Campaign.MODES:
 		modes.add_item(difficulty)
 	modes.select(mode_index)
@@ -1184,6 +1270,7 @@ func _campaign(mode_index := 0) -> void:
 func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> void:
 	var card := panel(parent, 30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351)
 	var endless := chapter == Campaign.ENDLESS
+	_paint(card, Art.background("abyssal_realm" if endless else chapter), Rect2(2, 2, 571, 347), 0.48)
 	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
 	var tint := Color(definition.get("color", "#bf9df1"))
 	var name_text: String = definition.get("name", "Endless Mode")
@@ -1191,6 +1278,7 @@ func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -
 	var available := Campaign.available(profile.campaign_records, chapter, mode)
 	var line := ColorRect.new()
 	line.color = tint
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(card, line, 14, 14, 4, 319)
 	place(card, UI.label(name_text, 32, tint, true), 31, 20, 510, 48)
 	if endless:
@@ -1257,6 +1345,9 @@ func _research(_focus := "rare") -> void:
 
 func _results() -> void:
 	var card := _modal(run.result, "%s  ·  %s" % [run.chapter_name(), run.difficulty], true, _main_menu)
+	if Visuals.decorative():
+		card.modulate = Color("#d9c9ff") if run.result == "Defeat" else Color("#ffe2ad")
+		create_tween().tween_property(card, "modulate", Color.WHITE, 0.55)
 	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
 		"Highest wave reached   %s" % peak,

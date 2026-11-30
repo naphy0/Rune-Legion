@@ -3,6 +3,7 @@ extends RefCounted
 const Map := preload("res://game/screens/permanent_research_map.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
 const Guide := preload("res://game/screens/tutorial_guide.gd")
+const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 
 var screen: Control
@@ -46,6 +47,9 @@ func open(confirm_reset := false) -> void:
 	for branch: String in filters:
 		var label: String = "All branches" if branch.is_empty() else Research.DATA.branches[branch].name
 		var item := UI.button(label)
+		if not branch.is_empty():
+			item.icon = Art.texture("research", branch)
+			item.add_theme_constant_override("icon_max_width", 28)
 		item.custom_minimum_size.x = 231
 		item.pressed.connect(_filter.bind(branch))
 		filter_row.add_child(item)

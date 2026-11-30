@@ -211,7 +211,7 @@ func _interface() -> void:
 	screen.run = run
 	root.add_child(screen)
 	await process_frame
-	check(screen.hud.text.contains("Essence 1000") and not screen.shop_button.disabled, "Preparation displays balance and enables Skill Shop")
+	check(screen.currencies.find_child("essence", true, false).text == "Essence 1000" and not screen.shop_button.disabled, "Preparation displays balance and enables Skill Shop")
 	var panel: RefCounted = screen.relic_shop_panel
 	check(panel.stock_glow.visible and panel.stock_label.visible, "Fresh shop shows glow and NEW STOCK")
 	check(panel.relic_buttons.size() == 8 and panel.relic_buttons[4].tooltip_text == "Locked relic slot",
@@ -262,14 +262,14 @@ func _interface() -> void:
 	check(run.shop.level("flame_orb") == 1 and run.shop.level("war_drum") == 0
 		and run.shop.state.essence == 950 and run.shop.state.stock[0].sold,
 		"Confirm replaces the relic, updates Essence and shows sold stock")
-	check(panel.relic_buttons[0].text == "♨ 1" and panel.relic_detail.text.is_empty(),
+	check(panel.relic_buttons[0].icon != null and panel.relic_buttons[0].text == "1" and panel.relic_detail.text.is_empty(),
 		"Replacement updates the icon and clears inspection of the discarded relic")
 	run.shop.state.stock[0].sold = false
 	screen.relic_shop_panel.show_shop()
 	offer = screen.overlay.find_child("RelicOffer0", true, false) as Button
 	if offer != null:
 		offer.pressed.emit()
-	check(panel.relic_buttons[0].text == "♨ 2", "Upgrade immediately updates the slot level")
+	check(panel.relic_buttons[0].text == "2", "Upgrade immediately updates the slot level")
 	run.shop.state.slots[1] = {}
 	run.shop.state.stock = [{"id": "war_drum", "sold": false}]
 	screen.refresh()
@@ -278,7 +278,7 @@ func _interface() -> void:
 	offer = screen.overlay.find_child("RelicOffer0", true, false) as Button
 	if offer != null:
 		offer.pressed.emit()
-	check(panel.relic_buttons[1].text == "◉ 1", "New purchase immediately fills the slot")
+	check(panel.relic_buttons[1].icon != null and panel.relic_buttons[1].text == "1", "New purchase immediately fills the slot")
 	screen.queue_free()
 	await process_frame
 

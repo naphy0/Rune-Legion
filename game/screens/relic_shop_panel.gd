@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Relics := preload("res://game/progression/combat_relics.gd")
@@ -53,6 +54,8 @@ func refresh_bar() -> void:
 		var locked: bool = slot >= int(shop.state.unlocked)
 		item.disabled = relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
+		item.icon = Art.texture("relics", relic.id) if not relic.is_empty() else null
+		item.add_theme_constant_override("icon_max_width", 17)
 		if relic.is_empty():
 			item.text = "🔒" if locked else "◇"
 		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
@@ -78,7 +81,7 @@ func update_relic_activity() -> void:
 			item.modulate = tint
 			continue
 		var definition: Dictionary = screen.run.shop.definition(relic.id)
-		var caption := "%s %d" % [definition.icon, int(relic.level)]
+		var caption := str(int(relic.level)) if item.icon != null else "%s %d" % [definition.icon, int(relic.level)]
 		if battle != null:
 			var kind: String = definition.effect.type
 			var elapsed: float = battle.elapsed
@@ -135,7 +138,7 @@ func show_shop() -> void:
 		return
 	var shop := run.shop
 	var next := shop.next_refresh()
-	var refresh_text := "Next refresh · Wave %d" % next if next <= run.wave_limit() else "Final stock for this campaign"
+	var refresh_text := "Next refresh · Wave %d" % next if (run.wave_limit() == 0 or next <= run.wave_limit()) else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
 	screen.place(card, UI.label("Equipped relics grant army-wide combat abilities.", 22, UI.MUTED), 30, 131, 1730, 34)
 	var columns := 4 if shop.state.stock.size() > 6 else 3
@@ -163,7 +166,12 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 	var capped := level >= int(Run.Shop.DATA.max_level)
 	var tint: Color = COLORS[relic.rarity]
 	var tile := _tile(card, pos, Vector2(width, 233), tint)
-	screen.place(tile, UI.label(relic.name, 28 if width < 500 else 33, UI.IVORY, true), 20, 10, width - 40, 47)
+	var icon := Art.texture("relics", offer.id)
+	if icon != null:
+		screen.place(tile, Art.image(icon), 17, 12, 43, 43)
+	var heading := UI.label(relic.name, 26 if width < 500 else 30, UI.IVORY, true)
+	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	screen.place(tile, heading, 68 if icon != null else 20, 10, width - 87 if icon != null else width - 40, 47)
 	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, width - 40, 37)
 	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
