@@ -210,7 +210,7 @@ func _interface() -> void:
 	check(panel.relic_detail.text.contains("War Drum · Level 4"), "Hover reveals the equipped name and level")
 	panel.relic_buttons[0].pressed.emit()
 	panel.relic_buttons[0].mouse_exited.emit()
-	check(panel.relic_detail.text.contains("Increase attack speed.") and screen.overlay == null,
+	check(panel.relic_detail.text.contains("20% faster attacks.") and screen.overlay == null,
 		"Click or tap pins the ability description without opening shop")
 	check(panel.relic_buttons[1].get_theme_stylebox("normal").border_color == panel.COLORS.SSR,
 		"Equipped slot has the item's rarity border")

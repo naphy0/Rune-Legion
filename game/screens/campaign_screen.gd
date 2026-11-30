@@ -89,6 +89,7 @@ var rolling := false
 var paused := false
 var speed := 1
 var accumulator := 0.0
+var relic_finish_time := 0.0
 
 func _ready() -> void:
 	if profile == null:
@@ -893,7 +894,8 @@ func _start_battle() -> void:
 
 func _pause() -> void:
 	if battle != null and battle.finished:
-		_settle()
+		if relic_finish_time <= 0.0:
+			_settle()
 	elif not run.pending.is_empty():
 		if run.settle_pending():
 			status("Recovered the completed battle.")
@@ -924,12 +926,20 @@ func _process(delta: float) -> void:
 	if battle == null or paused:
 		return
 	if battle.finished:
+		if relic_finish_time > 0.0:
+			relic_finish_time -= delta
+			for event: Dictionary in battle.relics.events:
+				event.age += delta
+			field.queue_redraw()
+			if relic_finish_time <= 0.0:
+				_finish_battle()
 		return
 	accumulator += minf(delta, 0.25) * speed
 	while accumulator >= 1.0 / 60.0 and not battle.finished:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
 	field.queue_redraw()
+	relic_shop_panel.update_relic_activity()
 	if battle.finished:
 		_settle()
 
@@ -938,6 +948,14 @@ func _settle() -> void:
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
 		return
+	if not battle.relics.events.is_empty():
+		battle.relics.meteor_warning = false
+		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
+		pause_button.disabled = true
+		return
+	_finish_battle()
+
+func _finish_battle() -> void:
 	var won := battle.victory
 	battle = null
 	run.preparation_locked = false
