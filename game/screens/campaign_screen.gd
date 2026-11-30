@@ -136,8 +136,20 @@ func _ready() -> void:
 	place(ui, background, 0, 0, 1920, 1080)
 	var banner := Art.image(Art.premium_texture("ui/header_background.webp"), true)
 	banner.clip_contents = true
-	place(ui, banner, 0, 0, 1920, 184)
-	place(ui, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 490, -12, 940, 192)
+	banner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	place(ui, banner, 108, 0, 1704, 184)
+	var edge_fade := GradientTexture2D.new()
+	edge_fade.width = 256
+	edge_fade.height = 1
+	edge_fade.gradient = Gradient.new()
+	edge_fade.gradient.offsets = PackedFloat32Array([0.0, 0.09, 0.91, 1.0])
+	edge_fade.gradient.colors = PackedColorArray([background.color, Color.TRANSPARENT, Color.TRANSPARENT, background.color])
+	var banner_mask := TextureRect.new()
+	banner_mask.texture = edge_fade
+	banner_mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	banner_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(ui, banner_mask, 108, 0, 1704, 184)
+	place(ui, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 490, -4, 940, 178)
 	var header := Control.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(ui, header, 20, 158, 1880, 62)
@@ -263,7 +275,7 @@ func _ready() -> void:
 	field.absorption_dropped.connect(_drop_absorption)
 	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
 	field.scale = battlefield.size / Vector2(1269, 666)
-	premium_panel(stage_panel, Rect2(0, 0, 1456, 686), "battlefield_frame", Vector2(47, 21), false)
+	place(stage_panel, Premium.battlefield_frame(), 0, 0, 1456, 686)
 
 	absorb_halo = Panel.new()
 	absorb_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -15,6 +15,10 @@ signal absorption_dropped(donor: String, target: String)
 
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
+const FRIENDLY_SCALE := 1.24
+const SPRITE_EXTENT := 108.0
+const FOOT_OFFSET := 33.0
+const REGULAR_FACTOR := 0.86
 static var outlines := {}
 var forest_background: Texture2D
 # Project the combat plane onto the foreground of the chapter artwork.
@@ -79,7 +83,7 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(index: int, point: Vector2) -> void:
 	pointer = index
 	press_point = point
-	dragged_slot = _hit(point)
+	dragged_slot = _hit(point, -1, false, true)
 	if dragged_slot >= 0 and selected >= 0 and selected < run.capacity and not run.unit_key(selected).is_empty():
 		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
@@ -107,7 +111,7 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			_release_pointer(inverse * event.position)
 
-func _hit(point: Vector2, exclude := -1, cycle := false) -> int:
+func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false) -> int:
 	var best := -1
 	var distance := 40.0
 	for slot in run.capacity:
@@ -123,7 +127,28 @@ func _hit(point: Vector2, exclude := -1, cycle := false) -> int:
 				var slot := (selected + offset) % run.capacity
 				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
 					return slot
+	if best < 0 and include_sprite:
+		# Keep the existing ground hit priority. A tap higher on the art
+		# selects the frontmost character whose enlarged sprite it touches.
+		var front := -INF
+		for slot in run.capacity:
+			if slot == exclude or run.unit_key(slot).is_empty():
+				continue
+			var anchor := ground_point(run.deployment_position(slot))
+			if anchor.y < front:
+				continue
+			var art := Sprites.icon({"class": run.hero_at(slot)["class"]})
+			var extent := sprite_extent(art) * REGULAR_FACTOR * FRIENDLY_SCALE
+			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
+			var bounds := Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
+			if bounds.has_point(point):
+				best = slot
+				front = anchor.y
 	return best
+
+static func sprite_extent(asset: Texture2D) -> Vector2:
+	var dimensions := asset.get_size()
+	return dimensions * (SPRITE_EXTENT / maxf(dimensions.x, dimensions.y))
 
 func _move_pointer(point: Vector2) -> void:
 	if drag_key.is_empty():
@@ -153,7 +178,7 @@ func _release_pointer(point: Vector2) -> void:
 		else:
 			deployed.emit(key, destination)
 	elif point.distance_to(press_point) < DRAG_DISTANCE:
-		picked.emit(_hit(point, -1, not absorbing or source < run.capacity))
+		picked.emit(_hit(point, -1, not absorbing or source < run.capacity, true))
 
 func cancel_pointer() -> void:
 	pointer = -2
@@ -216,14 +241,14 @@ func _draw() -> void:
 		if not hero.is_empty():
 			var point := ground_point(run.deployment_position(selected))
 			var stats := "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
-			var card := Rect2(point + Vector2(45, -72), Vector2(198, 31))
+			var card := Rect2(point + Vector2(58, -86), Vector2(198, 31))
 			draw_rect(card, Color("#191223ee"))
 			draw_rect(card, UI.LINE, false, 1.0)
 			draw_string(ThemeDB.fallback_font, card.position + Vector2(8, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, 182, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
 		var point := ground_point(run.deployment_position(drop_slot))
 		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
-		var badge := Rect2(point + Vector2(-56, -83), Vector2(112, 30))
+		var badge := Rect2(point + Vector2(-56, -108), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
@@ -275,7 +300,8 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 func _draw_unit(unit: Dictionary) -> void:
 	var point: Vector2 = unit.position
 	var alive: bool = unit.hp > 0
-	var factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else 0.86)
+	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	var factor := base_factor * (FRIENDLY_SCALE if unit.friendly else (1.08 if unit.boss else 1.16))
 	var phase := visual_time if battle == null else battle.elapsed
 	var pivot := point
 	var fade := 1.0
@@ -311,17 +337,17 @@ func _draw_unit(unit: Dictionary) -> void:
 		return
 	if fade <= 0.0:
 		return
-	pivot = ground_point(point) + (pivot - point)
+	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - factor))
 	point = ground_point(point)
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:
 		if battle != null or unit.slot in [selected, source]:
-			draw_arc(point + Vector2(0, 32), 30, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
+			draw_arc(point + Vector2(0, 32), 34, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		var intense := rarity in ["SSR", "UR"]
 		draw_set_transform(point + Vector2(0, 28), 0.0, Vector2(1, 0.3))
-		draw_circle(Vector2.ZERO, 33 if intense else 27, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
-		draw_arc(Vector2.ZERO, 33 if intense else 27, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
+		draw_circle(Vector2.ZERO, 39 if intense else 32, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
+		draw_arc(Vector2.ZERO, 39 if intense else 32, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
 		draw_set_transform(Vector2.ZERO)
 	var asset := Sprites.icon({"class": unit.kind}) if unit.friendly else Art.texture(
 		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
@@ -333,9 +359,8 @@ func _draw_unit(unit: Dictionary) -> void:
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
 	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor)
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
-	var dimensions := asset.get_size()
-	var extent := dimensions * (108.0 / maxf(dimensions.x, dimensions.y))
-	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, 33 - extent.y), extent)
+	var extent := sprite_extent(asset)
+	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
 	if unit.friendly:
 		var mask := silhouette(asset)
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
@@ -348,7 +373,8 @@ func _draw_unit(unit: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
-	var bar := Rect2(point + Vector2(-26,-55 * factor), Vector2(52, 5))
+	var bar_width := 52.0 * factor / base_factor
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * factor - 7)), Vector2(bar_width, 5))
 	draw_rect(bar, Color("#171123"))
 	bar.size.x *= float(unit.hp) / float(unit.max_hp)
 	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))

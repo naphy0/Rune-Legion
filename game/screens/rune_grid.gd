@@ -42,19 +42,24 @@ func _ready() -> void:
 		card.position.y = point(i).y
 		card.size = cell_size
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var group := UI.stack(true, 0)
+		var group: Control = Control.new() if use_preparation_theme else UI.stack(true, 0)
 		group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(group)
-		var glyph := UI.label("", 31)
+		var glyph := UI.label("", 27 if use_preparation_theme else 31)
 		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(glyph)
 		var image := Art.image(null)
-		image.custom_minimum_size.y = 31 if use_preparation_theme else 38
+		image.custom_minimum_size.y = 37 if use_preparation_theme else 38
 		group.add_child(image)
 		symbols_art.append(image)
-		var caption := UI.label("", 14 if use_preparation_theme else 16, Premium.DARK_INK if use_preparation_theme else UI.MUTED)
+		var caption := UI.label("", 11 if use_preparation_theme else 16, Premium.DARK_INK if use_preparation_theme else UI.MUTED)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(caption)
+		if use_preparation_theme:
+			glyph.size = Vector2(cell_size.x, 37)
+			image.size = Vector2(cell_size.x, 37)
+			caption.position.y = 36
+			caption.size.x = cell_size.x
 		sleeves[i % 3].add_child(card)
 		cards.append(card)
 		glyphs.append(glyph)
@@ -83,8 +88,8 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1, loc
 			var base := UI.surface(Color("#ffd97666") if lit else Color.TRANSPARENT,
 				Color("#008b99") if index == locked_cell else Color("#a56a3166"), 6)
 			base.set_border_width_all(2 if lit or index == locked_cell else 0)
-			base.content_margin_top = 1
-			base.content_margin_bottom = 1
+			base.content_margin_top = 0
+			base.content_margin_bottom = 0
 			base.content_margin_left = 0
 			base.content_margin_right = 0
 			style = base

@@ -78,6 +78,29 @@ func _run() -> void:
 		check(Rect2(Vector2.ZERO, screen.size).encloses(item.get_global_rect()) and item.get_global_rect().size.y >= screen.size.y * 0.042,
 			"Primary controls fit the landscape frame at touch-friendly heights")
 
+	var anchor: Vector2 = screen.field.ground_point(run.deployment_position(2))
+	var body := anchor - Vector2(0, 63)
+	var point: Vector2 = root.get_final_transform() * (screen.field.get_global_transform_with_canvas() * body)
+	for touch in [false, true]:
+		for down in [true, false]:
+			var event: InputEvent
+			if touch:
+				event = InputEventScreenTouch.new()
+			else:
+				event = InputEventMouseButton.new()
+				event.button_index = MOUSE_BUTTON_LEFT
+				event.global_position = point
+			event.position = point
+			event.pressed = down
+			event.window_id = root.get_window_id()
+			Input.parse_input_event(event)
+			Input.flush_buffered_events()
+			await process_frame
+		check(screen.selected == 2 and screen.hero_panel.visible, "Enlarged sprite body opens inspection with %s" % ("touch" if touch else "mouse"))
+		screen.return_button.pressed.emit()
+	check(screen.grid.wins.size() == 1 and screen.grid.symbols_art[0].size.y == 37
+		and screen.grid.cards[0].size.y <= screen.grid.cell_step.y, "Expanded symbol and win line fit inside the reel row")
+
 	if not capture.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		var image := root.get_texture().get_image()

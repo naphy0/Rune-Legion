@@ -82,3 +82,33 @@ static func premium_button(item: Button, file: String, margins: Vector2, tint :=
 	var focus := UI.surface(Color.TRANSPARENT, Color("#fff0ae"), 8)
 	focus.set_border_width_all(2)
 	item.add_theme_stylebox_override("focus", focus)
+
+
+static func battlefield_frame() -> Control:
+	var frame := Control.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var texture := Artwork.premium_texture("ui/battlefield_frame.png")
+	frame.draw.connect(_draw_battlefield_frame.bind(frame, texture))
+	return frame
+
+static func _draw_battlefield_frame(frame: Control, texture: Texture2D) -> void:
+	# Preserve corners and the center medallions at their source size.
+	var source_x := [0, 100, 335, 420, 655, 755]
+	var middle := frame.size.x * 0.5
+	var target_x := [0.0, 100.0, middle - 42, middle + 43, frame.size.x - 100, frame.size.x]
+	for row in [Vector3(0, 0, 40), Vector3(90, frame.size.y - 36, 36)]:
+		for column in 5:
+			var source := Rect2(source_x[column], row.x, source_x[column + 1] - source_x[column], row.z)
+			var target := Rect2(target_x[column], row.y, target_x[column + 1] - target_x[column], row.z)
+			frame.draw_texture_rect_region(texture, target, source)
+
+	# Extend only the plain edge profiles above and below the side ornaments.
+	var side_y := floorf((frame.size.y - 50) * 0.5)
+	var side_rows := [
+		Vector4(40, 1, 40, side_y - 40),
+		Vector4(40, 50, side_y, 50),
+		Vector4(89, 1, side_y + 50, frame.size.y - 36 - side_y - 50),
+	]
+	for edge in [Vector2(0, 0), Vector2(655, frame.size.x - 100)]:
+		for row: Vector4 in side_rows:
+			frame.draw_texture_rect_region(texture, Rect2(edge.y, row.z, 100, row.w), Rect2(edge.x, row.x, 100, row.y))
