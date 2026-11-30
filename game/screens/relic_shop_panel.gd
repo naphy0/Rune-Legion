@@ -109,7 +109,7 @@ func _relic_text(relic: Dictionary) -> String:
 			suffix = " · Impact in %ds" % maxi(0, ceili(relics.meteor_due - screen.battle.elapsed))
 		elif definition.effect.type == "revive":
 			suffix = " · %d charges left" % relics.phoenix_charges
-	return "%s · Level %d%s\n%s" % [definition.name, int(relic.level), suffix, Relics.describe(definition, int(relic.level))]
+	return "%s · Level %d%s\n%s" % [definition.name, int(relic.level), suffix, Relics.describe(definition, int(relic.level), screen.run.research_snapshot.get("bonuses", {}))]
 
 func _hover(slot: int) -> void:
 	hovered = slot
@@ -138,8 +138,10 @@ func show_shop() -> void:
 	var refresh_text := "Next refresh · Wave %d" % next if next <= run.wave_limit() else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
 	screen.place(card, UI.label("Equipped relics grant army-wide combat abilities.", 22, UI.MUTED), 30, 131, 1730, 34)
+	var columns := 4 if shop.state.stock.size() > 6 else 3
+	var step := 1776.0 / columns
 	for index in shop.state.stock.size():
-		_offer(card, index, Vector2(30 + (index % 3) * 592, 175 + floori(index / 3.0) * 254))
+		_offer(card, index, Vector2(30 + (index % columns) * step, 175 + floori(float(index) / columns) * 254), step - 21)
 	screen.place(card, UI.label("Equipped Combat Relics", 28, UI.GOLD, true), 30, 690, 1100, 45)
 	for slot in shop.state.slots.size():
 		var relic: Dictionary = shop.state.slots[slot]
@@ -153,27 +155,29 @@ func show_shop() -> void:
 		screen.place(part, label, 10, 9, 190, 57)
 		screen.place(part, UI.label(detail, 18, UI.MUTED), 10, 71, 190, 33)
 
-func _offer(card: Panel, index: int, pos: Vector2) -> void:
+func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 	var shop: Run.Shop = screen.run.shop
 	var offer: Dictionary = shop.state.stock[index]
 	var relic := shop.definition(offer.id)
 	var level := shop.level(offer.id)
 	var capped := level >= int(Run.Shop.DATA.max_level)
 	var tint: Color = COLORS[relic.rarity]
-	var tile := _tile(card, pos, Vector2(568, 233), tint)
-	screen.place(tile, UI.label(relic.name, 33, UI.IVORY, true), 20, 10, 520, 47)
-	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, 520, 37)
-	var copy := UI.label(Relics.describe(relic, maxi(1, level)), 20, UI.MUTED)
+	var tile := _tile(card, pos, Vector2(width, 233), tint)
+	screen.place(tile, UI.label(relic.name, 28 if width < 500 else 33, UI.IVORY, true), 20, 10, width - 40, 47)
+	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, width - 40, 37)
+	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(tile, copy, 20, 100, 528, 61)
+	screen.place(tile, copy, 20, 100, width - 40, 61)
 	var action := "SOLD" if offer.sold else "Max Level" if capped else "Upgrade to %d" % (level + 1) if level > 0 else "Buy"
-	var buy: Button = screen.button(tile, action, _choose_offer.bind(index), 20, 161, 258, "gold")
+	var buy: Button = screen.button(tile, action, _choose_offer.bind(index), 20, 161, 178 if width < 500 else 258, "gold")
 	buy.name = "RelicOffer%d" % index
 	buy.disabled = not shop.can_buy(index)
 	var detail := "Max Level · %d" % level if capped else "Level %d" % level if level > 0 else "New · Level 1"
 	if buy.disabled and not offer.sold and not capped:
 		detail += " · Need %d more" % (shop.price(offer.id) - int(shop.state.essence))
-	screen.place(tile, UI.label(detail, 18, UI.MUTED), 293, 172, 255, 35)
+	var detail_label := UI.label(detail, 17 if width < 500 else 18, UI.MUTED)
+	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	screen.place(tile, detail_label, 210 if width < 500 else 293, 168, width - (220 if width < 500 else 303), 51)
 
 func _choose_offer(index: int) -> void:
 	var shop: Run.Shop = screen.run.shop
@@ -204,7 +208,7 @@ func _compare(card: Panel, pos: Vector2, action: String, id: String, level: int)
 	var tile := _tile(card, pos, Vector2(625, 220), COLORS[relic.rarity])
 	screen.place(tile, UI.label("%s · Level %d" % [action, level], 23, COLORS[relic.rarity]), 20, 14, 565, 40)
 	screen.place(tile, UI.label(relic.name, 33, UI.IVORY, true), 20, 66, 565, 50)
-	var ability := UI.label(Relics.describe(relic, level), 20, UI.MUTED)
+	var ability := UI.label(Relics.describe(relic, level, screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
 	ability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, ability, 20, 136, 565, 65)
 

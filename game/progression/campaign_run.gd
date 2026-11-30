@@ -4,8 +4,10 @@ const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 
+var research_snapshot := {}
+var campaign_profile: Profile
 var cores := Cores.new()
 var shop := Shop.new()
 var last_harvest: Array[Dictionary] = []
@@ -19,6 +21,7 @@ var highest := 0
 var defeated := 0
 var bosses := 0
 var earned := 0
+var crystal_fraction := 0.0
 var bonuses := 0
 var result := ""
 var capacity := 0
@@ -29,7 +32,7 @@ var resumed_checkpoint := false
 var pending: Dictionary = {}
 var symbol_weights := PackedFloat32Array()
 
-func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> void:
+func _init(player: Profile, checkpoint := "user://legion_active_run.json", auto_start := true) -> void:
 	super(player)
 	for symbol: String in CATALOG.classes:
 		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
@@ -40,15 +43,22 @@ func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> vo
 			settle_pending()
 		last_harvest = finish_absorption_session()
 	else:
-		start(1, "Easy")
 		unreadable_checkpoint = FileAccess.file_exists(save_path) and not save_path.is_empty()
-		if not unreadable_checkpoint:
-			save()
+		if auto_start or unreadable_checkpoint:
+			start(1, "Easy")
+			if not unreadable_checkpoint:
+				save()
+		else:
+			active = false
+			profile.campaign_active = false
+			shop.reset(false)
 
 func start(next_stage := 1, mode := "Easy") -> bool:
 	if not super.start(next_stage, mode):
 		return false
 	preparation_locked = false
+	profile.campaign_active = true
+	_configure_research(_snapshot_research(true))
 	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
 	gold = economy_value("starting_gold")
 	lives = economy_value("starting_lives")
@@ -59,14 +69,77 @@ func start(next_stage := 1, mode := "Easy") -> bool:
 	defeated = 0
 	bosses = 0
 	earned = 0
+	crystal_fraction = 0.0
 	bonuses = 0
 	result = ""
 	pending = {}
 	cores.reset()
+	cores.state.unlocked = int(Cores.DATA.starting_sockets) + int(bonus("core_socket"))
 	shop.reset(true)
+	shop.state.unlocked = int(Shop.DATA.starting_slots) + int(bonus("relic_slot"))
+	shop.state.essence += int(bonus("starting_essence") + bonus("economic_master"))
 	shop.refresh(wave, run_id)
 	reset_reels()
 	return true
+
+func _snapshot_research(include_new: bool) -> Dictionary:
+	return {"stage": profile.stage, "levels": profile.levels.duplicate(),
+		"core_unlocks": profile.core_unlocks.duplicate(),
+		"bonuses": Profile.Research.bonuses(profile.research_ledger) if include_new else {}}
+
+func _configure_research(snapshot_data: Dictionary) -> void:
+	research_snapshot = snapshot_data
+	campaign_profile = Profile.new("")
+	campaign_profile.stage = int(snapshot_data.stage)
+	campaign_profile.levels = snapshot_data.levels.duplicate()
+	campaign_profile.core_unlocks = snapshot_data.core_unlocks.duplicate()
+	campaign_profile.core_unlocks.append_array(snapshot_data.bonuses.get("core_unlock", []))
+	cores.rules = Cores.DATA.duplicate()
+	cores.rules.rarity_weights = _tier_weights(Cores.DATA.rarity_weights, bonus("core_rarity"))
+	cores.rules.milestones = Cores.DATA.milestones.duplicate()
+	for threshold in snapshot_data.bonuses.get("core_milestone", []):
+		if not cores.rules.milestones.any(func(value): return int(value) == int(threshold)):
+			cores.rules.milestones.append(threshold)
+	cores.rules.milestones.sort()
+	cores.rules.offer_size = int(Cores.DATA.offer_size) + int(bonus("core_choices"))
+	cores.base_nudges = 1 + int(bonus("nudges"))
+	shop.offer_count = int(Shop.DATA.offer_count) + int(bonus("shop_offers"))
+	shop.rarity_weights = _tier_weights(Shop.DATA.rarity_weights, bonus("shop_rarity"))
+	shop.discount = bonus("shop_discount")
+
+func _tier_weights(base: Dictionary, higher: float) -> Dictionary:
+	var weights := base.duplicate()
+	for tier: String in weights:
+		if tier != "Common":
+			weights[tier] *= 1.0 + higher
+	return weights
+
+func stat_profile() -> Profile:
+	return campaign_profile if campaign_profile != null else profile
+
+func bonus(id: String) -> float:
+	return float(research_snapshot.get("bonuses", {}).get(id, 0.0))
+
+func rarity_unlocked(index: int) -> bool:
+	return stat_profile().rarity_unlocked(index) or research_snapshot.get("bonuses", {}).get("rarity_discovery", {}).has(CONFIG.rarities[index])
+
+func _rarity_weights() -> Array:
+	var weights := stat_profile().odds()
+	var bonuses: Dictionary = research_snapshot.get("bonuses", {})
+	for index in range(1, weights.size()):
+		var rarity: String = CONFIG.rarities[index]
+		var base := maxi(int(weights[index]), int(bonuses.get("rarity_discovery", {}).get(rarity, 0)))
+		var boosted := base + int(bonuses.get("rarity_points", {}).get(rarity, 0)) if rarity_unlocked(index) else 0
+		weights[0] -= boosted - int(weights[index])
+		weights[index] = boosted * (1.0 + bonus("rarity_relative"))
+	return weights
+
+func class_weights() -> PackedFloat32Array:
+	var base := symbol_weights.duplicate()
+	var affinities: Dictionary = research_snapshot.get("bonuses", {}).get("class_weight", {})
+	for index in base.size():
+		base[index] *= 1.0 + float(affinities.get(CATALOG.classes[index], 0.0))
+	return cores.effective_classes(base, CATALOG.classes)
 
 func reset_reels() -> void:
 	spins = 0
@@ -80,20 +153,23 @@ func economy_value(setting: String) -> int:
 	var value := int(BALANCE[setting])
 	var modifiers: Dictionary = BALANCE.economy_research[setting]
 	for id: String in modifiers:
-		value += int(modifiers[id]) * profile.level(id)
+		value += int(modifiers[id]) * stat_profile().level(id)
+	value += floori(bonus(setting) + 0.00001)
+	if setting == "starting_gold":
+		value += int(bonus("economic_master"))
 	return value
 
 func spins_remaining() -> int:
 	return maxi(0, economy_value("spins") - spins) + cores.allowance("spin")
 
 func base_spin_cost() -> int:
-	return maxi(1, economy_value("spin_cost") + spins * economy_value("spin_step"))
+	return maxi(1, roundi((economy_value("spin_cost") + spins * economy_value("spin_step")) * (1.0 - bonus("spin_discount"))))
 
 func spin_cost() -> int:
 	return cores.adjusted_cost(base_spin_cost())
 
 func nudges_remaining() -> int:
-	return maxi(0, 1 - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
+	return maxi(0, cores.base_nudges - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
 
 func can_manage_cores() -> bool:
 	return active and pending.is_empty() and not preparation_locked
@@ -102,7 +178,7 @@ func has_core_offer() -> bool:
 	return not cores.state.offer.is_empty()
 
 func choose_core(id: String) -> bool:
-	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, profile):
+	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, stat_profile()):
 		return false
 	var before := cores.state.duplicate(true)
 	cores.begin_action()
@@ -127,7 +203,7 @@ func choose_core_replacement(socket: int) -> bool:
 func confirm_core_replacement() -> bool:
 	var id: String = cores.state.incoming
 	var slot := int(cores.state.replace)
-	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, profile) or slot < 0 or slot >= cores.state.unlocked:
+	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, stat_profile()) or slot < 0 or slot >= cores.state.unlocked:
 		return false
 	var before := cores.state.duplicate(true)
 	cores.begin_action()
@@ -206,7 +282,7 @@ func overflow() -> int:
 	return maxi(0, army_count() - capacity)
 
 func symbol_probability(index: int) -> float:
-	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
+	var weights := class_weights()
 	var total := 0.0
 	for weight in weights:
 		total += weight
@@ -217,13 +293,13 @@ func roll_grid() -> Array:
 
 func roll_symbols(random: RandomNumberGenerator) -> Array:
 	var symbols := []
-	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
+	var weights := class_weights()
 	for cell in 9:
 		symbols.append(CATALOG.classes[random.rand_weighted(weights)])
 	return symbols
 
 func rarity_probabilities() -> Array:
-	return cores.effective_rarities(profile.odds())
+	return cores.effective_rarities(_rarity_weights())
 
 static func valid_grid(symbols: Array) -> bool:
 	return symbols.size() == 9 and not symbols.any(func(symbol): return not symbol in CATALOG.classes)
@@ -317,7 +393,7 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 	var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
 	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
 	gold += int(settlement.refund)
-	cores.create_offer(profile, rng)
+	cores.create_offer(stat_profile(), rng)
 	if not save():
 		_restore_snapshot(before)
 		rng.state = random_state
@@ -347,7 +423,7 @@ static func board_lines(symbols: Array) -> Array:
 	return wins
 
 func _pick_symbol() -> String:
-	return CATALOG.classes[rng.rand_weighted(cores.effective_classes(symbol_weights, CATALOG.classes))]
+	return CATALOG.classes[rng.rand_weighted(class_weights())]
 
 func _apply_memory(board: Array, context: Dictionary) -> void:
 	if int(context.memory_cell) >= 0:
@@ -386,7 +462,7 @@ func cascade_refill(symbols: Array, wins: Array) -> Dictionary:
 	var board := symbols.duplicate()
 	var origins := []
 	origins.resize(9)
-	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
+	var weights := class_weights()
 	for column in 3:
 		var target := 2
 		for row in range(2, -1, -1):
@@ -412,7 +488,7 @@ func call_starter() -> bool:
 		return false
 	var pool: Array = pools["Knight:N"]
 	for id: int in pool:
-		if profile.faction_unlocked(CATALOG.heroes[id].faction):
+		if stat_profile().faction_unlocked(CATALOG.heroes[id].faction):
 			army[0] = new_recruit(id)
 			save()
 			return true
@@ -433,9 +509,9 @@ func nudge(reel: int, reverse := false) -> Dictionary:
 	var before := snapshot().duplicate(true)
 	var random_state := rng.state
 	cores.begin_action()
-	var spent_base: bool = cores.state.base_nudges_spent == 0
+	var spent_base: bool = int(cores.state.base_nudges_spent) < cores.base_nudges
 	if spent_base:
-		cores.state.base_nudges_spent = 1
+		cores.state.base_nudges_spent += 1
 	else:
 		cores.state.spent.nudge += 1
 	nudged = true
@@ -449,7 +525,7 @@ func nudge(reel: int, reverse := false) -> Dictionary:
 	cores.dispatch(Cores.Event.NUDGE_PERFORMED, context)
 	if context.refunded:
 		if spent_base:
-			cores.state.base_nudges_spent = 0
+			cores.state.base_nudges_spent -= 1
 		else:
 			cores.state.spent.nudge -= 1
 	if not save():
@@ -460,7 +536,7 @@ func nudge(reel: int, reverse := false) -> Dictionary:
 
 func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 	var summons: Array[Dictionary] = []
-	var base := profile.odds()
+	var base := _rarity_weights()
 	var distribution := cores.effective_rarities(base)
 	var board := {"lines": [], "fresh": [], "classes": {}, "bonus": [], "gold": 0}
 	for line: Array in wins:
@@ -490,19 +566,19 @@ func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 	return summons
 
 func _summon(symbol: String, base: Array, distribution: Array, preferred: int, extra: bool, from_reels: bool) -> Dictionary:
-	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() else (
+	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() and bonus("rarity_relative") == 0.0 else (
 		CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
 	var index: int = CONFIG.rarities.find(rarity)
 	var context := {"class": symbol, "rarity": index, "next_rarity": -1, "random": rng}
 	if from_reels and cores.equipped("ascension"):
 		for next in range(index + 1, CONFIG.rarities.size()):
-			if profile.rarity_unlocked(next):
+			if rarity_unlocked(next):
 				context.next_rarity = next
 				break
 		cores.dispatch(Cores.Event.CHARACTER_RARITY_ROLLED, context)
 	var final_rarity: String = CONFIG.rarities[context.rarity]
 	var pool: Array = pools["%s:%s" % [symbol, final_rarity]].filter(
-		func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
+		func(id: int): return stat_profile().faction_unlocked(CATALOG.heroes[id].faction))
 	var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
 	var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
 	if slot < 0:
@@ -519,7 +595,7 @@ func _claim_harvest() -> Array[Dictionary]:
 	var summons: Array[Dictionary] = []
 	if int(cores.state.soul_pending) == 0:
 		return summons
-	var base := profile.odds()
+	var base := _rarity_weights()
 	var distribution := cores.effective_rarities(base)
 	for index in int(cores.state.soul_pending):
 		var symbol := _pick_symbol()
@@ -615,9 +691,15 @@ func _absorption_experience(source: int, target: int) -> Dictionary:
 	var base := int(balance.source_base_by_rarity[rarity])
 	@warning_ignore("integer_division")
 	var transferred := int(donor.xp) * int(balance.source_transfer_percent) / 100
-	var awakening := int(balance.awakening_bonus) * profile.level("awakening")
-	return {"rarity": rarity, "base": base, "accumulated": transferred,
-		"awakening": awakening, "total": base + transferred + awakening}
+	var awakening := int(balance.awakening_bonus) * stat_profile().level("awakening")
+	# Only fresh XP receives research multipliers. Stored donor XP transfers exactly once.
+	var awakening_bonus := float(awakening if awakening > 0 else Profile.Research.DATA.awakening_reference_xp) * bonus("awakening_xp")
+	var new_xp := roundi((base * (1.0 + bonus("training_xp")) + awakening + awakening_bonus) * (1.0 + bonus("absorb_xp")))
+	var experience := {"rarity": rarity, "base": base, "accumulated": transferred,
+		"awakening": awakening, "total": new_xp + transferred}
+	if new_xp > base + awakening:
+		experience.research = new_xp - base - awakening
+	return experience
 
 # The UI and scripted tutorial both use stable instance keys and this preview/commit pair.
 func preview_absorption(target_key: String, source_key: String) -> Dictionary:
@@ -702,15 +784,17 @@ func hero_at(slot: int) -> Dictionary:
 	if not hero.native_imprint.is_empty():
 		imprint_ids.append(hero.native_imprint)
 	for id: String in imprint_ids:
-		_add_effect(hero.combat_effects, Growth.DATA.imprints[id])
+		_add_effect(hero.combat_effects, Growth.DATA.imprints[id], 1.0 + bonus("imprint_power"))
 	for tier in entry.promotions.size():
 		var choice: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][entry.promotions[tier]]
 		hero.subclass = choice.name
 		_add_effect(hero.combat_effects, choice)
+	hero.hp = roundi(hero.hp * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
+	hero.attack = roundi(hero.attack * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))
 	return hero
 
-static func _add_effect(effects: Dictionary, definition: Dictionary) -> void:
-	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value)
+static func _add_effect(effects: Dictionary, definition: Dictionary, scale := 1.0) -> void:
+	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value) * scale
 
 func promotion(hero: Dictionary) -> String:
 	return hero.get("subclass", hero["class"])
@@ -786,14 +870,24 @@ func settle_pending() -> bool:
 		var last := wave == wave_limit()
 		var unlock := mini(stage + 1, CONFIG.stages.size()) if last else stage
 		var milestone := "phase4_%d_%s_%d" % [stage, difficulty, wave] if kind != "Wave" else ""
-		var reward := int(BALANCE.crystals.get(str(wave), BALANCE.participation)) + profile.level("crystals")
-		var receipt := profile.credit_wave(run_id, wave, reward, unlock, milestone, int(BALANCE.first_clear))
+		var base_reward := int(BALANCE.crystals.get(str(wave), BALANCE.participation)) + stat_profile().level("crystals")
+		var multiplier := 1.0 + self.bonus("crystal_reward")
+		var first_bonus := int(BALANCE.first_clear) * multiplier
+		var prior_receipt: Dictionary = profile.wave_receipts.get(run_id, {})
+		var first_clear: bool = not milestone.is_empty() and (not profile.milestones.has(milestone)
+			or (int(prior_receipt.get("wave", 0)) == wave and int(prior_receipt.get("bonus", 0)) > 0))
+		var accrued := base_reward * multiplier + crystal_fraction
+		if first_clear:
+			accrued += first_bonus - floorf(first_bonus)
+		var reward := floori(accrued + 0.00001)
+		var receipt := profile.credit_wave(run_id, wave, reward, unlock, milestone, floori(first_bonus))
 		if receipt.is_empty():
 			return false
+		crystal_fraction = maxf(0.0, accrued - reward)
 		amount = int(receipt.amount)
 		bonus = int(receipt.bonus)
 		var payout := float(BALANCE.wave_gold if kind == "Wave" else BALANCE.milestone_gold)
-		gold += roundi(payout * (1.0 + 0.20 * profile.level("reward")))
+		gold += roundi(payout * (1.0 + 0.20 * stat_profile().level("reward") + self.bonus("gold_reward")))
 		earned += amount
 		bonuses += bonus
 		bosses += int(kind == "Boss")
@@ -809,7 +903,7 @@ func settle_pending() -> bool:
 	defeated += kills
 	active = result.is_empty()
 	if active:
-		shop.state.essence += int(pending.get("essence_kills", 0)) + (int(Shop.DATA.rewards.victory) if victory else 0)
+		shop.state.essence += roundi((int(pending.get("essence_kills", 0)) + (int(Shop.DATA.rewards.victory) if victory else 0)) * (1.0 + self.bonus("essence_reward")))
 	else:
 		var receipts: Dictionary = shop.state.attempt_receipts
 		shop.reset(false)
@@ -832,17 +926,18 @@ func settle_pending() -> bool:
 	reset_reels()
 	pending = {}
 	if save():
+		profile.campaign_active = active
 		return true
 	_restore_snapshot(before)
 	return false
 
 func snapshot() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
+		"version": SAVE_VERSION, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
 		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
-		"bosses": bosses, "earned": earned, "bonuses": bonuses, "result": result, "pending": pending
+		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "bonuses": bonuses, "result": result, "pending": pending
 	}
 
 func save() -> bool:
@@ -853,7 +948,7 @@ func load_run() -> bool:
 	if save_path.is_empty() or not FileAccess.file_exists(save_path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, SAVE_VERSION]:
+	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, SAVE_VERSION]:
 		return false
 	if not data.get("run_id") is String or data.run_id.length() != 32:
 		return false
@@ -935,6 +1030,15 @@ func load_run() -> bool:
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 	data.pending = outcome
+	data.merge({"crystal_fraction": 0.0})
+	if not (data.crystal_fraction is float or data.crystal_fraction is int) or data.crystal_fraction < 0.0 or data.crystal_fraction >= 1.0:
+		return false
+	if not data.has("research_snapshot") and data.version < SAVE_VERSION:
+		data.research_snapshot = _snapshot_research(false)
+	var frozen: Variant = data.get("research_snapshot")
+	if not frozen is Dictionary or not Profile._integer(frozen.get("stage")) or not frozen.get("levels") is Dictionary or not frozen.get("bonuses") is Dictionary or not frozen.get("core_unlocks") is Array:
+		return false
+	_configure_research(frozen)
 	if data.version < 3:
 		cores.reset(data.nudged, int(data.spins))
 		data.rune_cores = cores.state
@@ -947,6 +1051,8 @@ func load_run() -> bool:
 	var ongoing: bool = data.result.is_empty()
 	if not data.has("relic_shop") and data.version < SAVE_VERSION:
 		var migrated_shop := Shop.new()
+		migrated_shop.offer_count = shop.offer_count
+		migrated_shop.rarity_weights = shop.rarity_weights
 		migrated_shop.reset(ongoing)
 		if ongoing:
 			migrated_shop.refresh(int(data.wave), data.run_id)
@@ -956,6 +1062,7 @@ func load_run() -> bool:
 	# A pre-indicator shop already has stock, with no known unread state.
 	data.relic_shop.merge({"unread_stock": false})
 	_restore_snapshot(data)
+	profile.campaign_active = active
 	if pending.is_empty():
 		compact_reserves()
 	if data.version < SAVE_VERSION:

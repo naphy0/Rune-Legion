@@ -4,6 +4,9 @@ const DATA := preload("res://game/data/combat_relics.json").data
 const Profile := preload("res://game/progression/profile.gd")
 
 var state: Dictionary
+var offer_count := int(DATA.offer_count)
+var rarity_weights: Dictionary = DATA.rarity_weights
+var discount := 0.0
 
 func _init() -> void:
 	reset(false)
@@ -19,7 +22,7 @@ func definition(id: String) -> Dictionary:
 	return DATA.relics.get(id, {})
 
 func price(id: String) -> int:
-	return int(DATA.prices[definition(id).rarity])
+	return maxi(1, roundi(float(DATA.prices[definition(id).rarity]) * (1.0 - discount)))
 
 func slot_of(id: String) -> int:
 	return state.slots.find_custom(func(relic): return relic.get("id") == id)
@@ -42,9 +45,9 @@ func refresh(wave: int, run_id: String) -> void:
 		return
 	var random := RandomNumberGenerator.new()
 	random.seed = hash("%s:relics:%d" % [run_id, period])
-	var candidates: Array = DATA.relics.keys().filter(func(id): return level(id) < int(DATA.max_level) and float(DATA.rarity_weights[definition(id).rarity]) > 0)
+	var candidates: Array = DATA.relics.keys().filter(func(id): return level(id) < int(DATA.max_level) and float(rarity_weights[definition(id).rarity]) > 0)
 	state.stock = []
-	for draw in mini(int(DATA.offer_count), candidates.size()):
+	for draw in mini(offer_count, candidates.size()):
 		var counts := {}
 		for id: String in candidates:
 			var rarity: String = definition(id).rarity
@@ -52,7 +55,7 @@ func refresh(wave: int, run_id: String) -> void:
 		var weights := PackedFloat32Array()
 		for id: String in candidates:
 			var rarity: String = definition(id).rarity
-			weights.append(float(DATA.rarity_weights[rarity]) / int(counts[rarity]))
+			weights.append(float(rarity_weights[rarity]) / int(counts[rarity]))
 		state.stock.append({"id": candidates.pop_at(random.rand_weighted(weights)), "sold": false})
 	state.refresh_wave = period
 	state.unread_stock = not state.stock.is_empty()
@@ -96,7 +99,7 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 		return false
 	if not value.get("slots") is Array or value.slots.size() != int(DATA.max_slots):
 		return false
-	if not value.get("stock") is Array or value.stock.size() > int(DATA.offer_count):
+	if not value.get("stock") is Array or value.stock.size() > offer_count:
 		return false
 	if active:
 		if value.refresh_wave < 1 or value.refresh_wave > wave or (int(value.refresh_wave) - 1) % int(DATA.refresh_interval) != 0:

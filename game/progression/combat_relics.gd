@@ -13,13 +13,12 @@ var meteor_target := Vector2.ZERO
 var meteor_warning := false
 var healing_due := 0.0
 
-func _init(slots: Array) -> void:
+func _init(slots: Array, research: Dictionary = {}) -> void:
 	for relic: Dictionary in slots:
 		if relic.is_empty():
 			continue
-		var effect: Dictionary = DATA.relics[relic.id].effect.duplicate()
+		var effect := _scaled_effect(DATA.relics[relic.id], int(relic.level), research)
 		effect.id = relic.id
-		effect.value = float(effect.levels[int(relic.level) - 1])
 		equipped[effect.type] = effect
 	if equipped.has("revive"):
 		phoenix_charges = int(value("revive"))
@@ -245,9 +244,26 @@ func active(kind: String, battle) -> bool:
 			return meteor_warning
 	return false
 
-static func describe(definition: Dictionary, level: int) -> String:
-	var effect: Dictionary = definition.effect
-	var amount := float(effect.levels[level - 1])
+static func _scaled_effect(definition: Dictionary, level: int, research: Dictionary) -> Dictionary:
+	var effect: Dictionary = definition.effect.duplicate()
+	effect.value = float(effect.levels[level - 1])
+	var damage_scale := 1.0 + float(research.get("relic_damage", 0.0))
+	match effect.type:
+		"shield":
+			effect.value *= 1.0 + float(research.get("relic_shield", 0.0))
+		"burn", "poison", "explosion", "meteor":
+			effect.value *= damage_scale
+		"chain_lightning", "ricochet":
+			effect.fraction *= damage_scale
+		"health_regeneration", "life_steal":
+			effect.value *= (1.0 + float(research.get("relic_heal", 0.0))) * (1.0 + float(research.get("army_healing", 0.0)))
+	if effect.type == "meteor":
+		effect.interval *= 1.0 - float(research.get("relic_cooldown", 0.0))
+	return effect
+
+static func describe(definition: Dictionary, level: int, research: Dictionary = {}) -> String:
+	var effect := _scaled_effect(definition, level, research)
+	var amount := float(effect.value)
 	var percent := _percent(amount)
 	match effect.type:
 		"burn", "poison":

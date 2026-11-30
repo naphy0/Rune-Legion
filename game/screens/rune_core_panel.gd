@@ -189,11 +189,14 @@ func show_offer() -> void:
 		return
 
 	var card := _dialog("Choose a Rune Core", "Campaign reward · %d paid spins" % int(state.milestone))
+	var columns := maxi(3, state.offer.size())
+	var step := 1542.0 / columns
+	var width := step - 15.0
 	for index in range(state.offer.size()):
 		var id: String = state.offer[index]
-		var x := 30 + index * 514
-		_core_card(card, id, x, 155, 492)
-		screen.button(card, "Equip this core", _choose.bind(id), x + 22, 457, 448, "gold").name = "Offer" + id
+		var x := 30 + index * step
+		_core_card(card, id, x, 155, width)
+		screen.button(card, "Equip this core", _choose.bind(id), x + 14, 457, width - 28, "gold").name = "Offer" + id
 	screen.button(card, "Decline…", _request_decline, 30, 620, 193).name = "DeclineOffer"
 
 func _replacement() -> void:
@@ -245,10 +248,14 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var surface := UI.surface(Color("#20172e"), tint, 13)
 	surface.set_border_width_all(2)
 	tile.add_theme_stylebox_override("panel", surface)
-	screen.place(tile, UI.label(core.icon, 66, tint), 23, 9, 93, 91)
-	screen.place(tile, UI.label(core.name, 35, UI.IVORY, true), 106, 16, width - 125, 57)
-	screen.place(tile, UI.label(core.rarity, 21, tint), 108, 68, width - 133, 36)
-	var description := UI.label(core.description, 24)
+	var compact := width < 400
+	var heading := UI.label(core.name, 26 if compact else 35, UI.IVORY, true)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var left := 70 if compact else 106
+	screen.place(tile, UI.label(core.icon, 42 if compact else 66, tint), 16, 9, left - 18, 77)
+	screen.place(tile, heading, left, 16, width - left - 15, 57)
+	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 76, width - left - 18, 32)
+	var description := UI.label(core.description, 19 if compact else 24)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	screen.place(tile, description, 24, 124, width - 48, 140)

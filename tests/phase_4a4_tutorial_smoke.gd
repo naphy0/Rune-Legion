@@ -42,7 +42,7 @@ func _rules() -> void:
 	var player := Profile.new("")
 	var model := Tutorial.new(player, false)
 	var facts := {"safe": true, "preparation": true, "hero": true, "overflow": true}
-	check(Tutorial.ids().size() == 14, "Fourteen distinct lesson definitions")
+	check(Tutorial.ids().size() == 15, "Fifteen distinct lesson definitions")
 	check(lesson(model, facts) == "capacity", "Overflow takes priority over simultaneous introductions")
 	check(lesson(model, {"safe": false, "preparation": true, "overflow": true}).is_empty(), "Unsafe context suppresses guidance")
 	model.event("clear_overflow")
@@ -55,7 +55,7 @@ func _rules() -> void:
 	model.event("spin")
 	check(player.tutorial.completed.count("summon") == 1, "Repeated gameplay events never duplicate flags")
 	model.skip_all()
-	check(lesson(model, facts).is_empty() and player.tutorial.skipped.size() + player.tutorial.completed.size() == 14, "Skip All clears the queue and keeps completions")
+	check(lesson(model, facts).is_empty() and player.tutorial.skipped.size() + player.tutorial.completed.size() == 15, "Skip All clears the queue and keeps completions")
 	check(model.replay() and lesson(model, facts) == "welcome", "Replay clears course history and starts again")
 	for row: Dictionary in Tutorial.LESSONS:
 		model.replay()

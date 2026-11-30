@@ -22,7 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var profile := Profile.new("")
-	var run := Run.new(profile, "")
+	var run := Run.new(profile, "", false)
 	statistics(run)
 	opening()
 	legacy_save()
@@ -42,9 +42,9 @@ func _run() -> void:
 
 	await click(screen.info_button)
 	check(screen.odds_panel.visible and screen.odds_text.text.contains("95.00%") and screen.odds_text.text.contains("UR   0.00%  · Locked"), "Skull opens odds with default and locked rarities")
-	check(profile.buy("rare"), "Buy Rare Chance")
+	check(not profile.buy("rare"), "Research is blocked during an active campaign")
 	screen.refresh()
-	check(screen.odds_text.text.contains("90.00%") and screen.odds_text.text.contains("10.00%") and screen.odds_text.text.contains("Rare Chance"), "Live researched rarity odds and modifier")
+	check(screen.odds_text.text.contains("95.00%") and screen.odds_text.text.contains("5.00%"), "Active campaign retains its rarity odds")
 	for index in Run.CATALOG.classes.size():
 		var name: String = Run.CATALOG.classes[index]
 		check(screen.odds_text.text.contains("%s   %.2f%%" % [name, run.symbol_probability(index) * 100]), "Odds panel uses actual symbol weight for " + name)

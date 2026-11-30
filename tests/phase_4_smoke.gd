@@ -112,12 +112,12 @@ func _run() -> void:
 	await fight()
 	check(run.result == "Defeat" and profile.crystals == balance, "Boss defeat ends run and retains crystals")
 	await capture("06-defeat.png")
-	screen._research("gold")
-	var tree: Control = screen.overlay.get_child(0).get_child(-1)
-	tree.buy_button.pressed.emit()
-	check(profile.level("gold") == 1, "Existing research accepts earned crystals")
+	screen._research()
+	screen.permanent_research._select("starting_gold_1")
+	screen.permanent_research.buy.pressed.emit()
+	check(profile.research_level("starting_gold_1") == 1, "Permanent research accepts earned crystals")
 	screen._new_run(1, "Easy")
-	check(run.gold == 700 and run.wave == 1 and run.earned == 0, "Retry applies starting gold research")
+	check(run.gold == 550 and run.wave == 1 and run.earned == 0, "Retry applies starting gold research")
 	checkpoint_recovery()
 	difficulty_schedule(profile)
 	role_checks(profile)
@@ -186,13 +186,14 @@ func checkpoint_recovery() -> void:
 	run.spin(TWO_LINES)
 	var before := run.profile.crystals
 	var saved_id := run.run_id
+	var expected_gold := run.gold + int(Run.BALANCE.wave_gold)
 	# Simulate exit between the permanent award and active checkpoint replacement.
 	run.pending = {"victory": true, "survivors": {"0": 0.5}, "kills": 1}
 	run.save()
 	run.profile.credit_wave(run.run_id, 1, 1, 1, "", 0)
 	var restored := Run.new(Profile.new(profile_path), checkpoint)
 	check(restored.run_id == saved_id and restored.wave == 2 and restored.earned == 1, "Resume settles an interrupted battle")
-	check(restored.profile.crystals == before + 1 and restored.gold == 845, "Resuming credits gold and never duplicates crystals")
+	check(restored.profile.crystals == before + 1 and restored.gold == expected_gold, "Resuming credits gold and never duplicates crystals")
 	var reopened := Run.new(Profile.new(profile_path), checkpoint)
 	check(reopened.wave == 2 and reopened.profile.crystals == before + 1, "Repeated resume retains a single reward")
 
