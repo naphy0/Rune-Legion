@@ -68,8 +68,8 @@ func _draw_unit(unit: Dictionary) -> void:
 	draw_rect(bar, Color("#171123"))
 	bar.size.x *= float(unit.hp) / float(unit.max_hp)
 	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))
-	if unit.friendly:
-		var label: String = unit.display_name
+	if unit.friendly or unit.get("elite", false):
+		var label: String = unit.display_name if unit.friendly else "Elite"
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14
 		var plate := Rect2(point + Vector2(-width / 2, 46), Vector2(width, 22))

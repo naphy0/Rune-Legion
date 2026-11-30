@@ -15,6 +15,9 @@ const CorePanel := preload("res://game/screens/rune_core_panel.gd")
 signal spin_visual_stage(kind: String, frame: Dictionary)
 
 var core_debug: RefCounted
+const RelicShopPanel := preload("res://game/screens/relic_shop_panel.gd")
+var relic_shop_panel: RelicShopPanel
+var shop_button: Button
 var core_panel: CorePanel
 var cascade_label: Label
 var summon_scroll: ScrollContainer
@@ -100,8 +103,10 @@ func _ready() -> void:
 	place(ui, background, 0, 0, 1920, 1080)
 	var header := panel(ui, 24, 18, 1872, 112)
 	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 84)
-	hud = UI.label("", 24)
-	place(header, hud, 300, 14, 1120, 84)
+	hud = UI.label("", 21)
+	place(header, hud, 300, 14, 951, 84)
+	relic_shop_panel = RelicShopPanel.new(self)
+	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
 	research_button = button(header, "Research", _research, 1445, 27, 165)
 	campaign_button = button(header, "Campaign", _campaign, 1625, 27, 218)
 
@@ -248,8 +253,8 @@ func refresh() -> void:
 	var overflow := run.overflow()
 	var absorbing := not absorb_target.is_empty()
 	var pending_promotion := run.next_promotion() >= 0
-	hud.text = "Gold %d     Lives %d     Army %d/%d     Wave %d/%d     Stage %d     Crystals +%d" % [
-		run.gold, run.lives, run.army_count(), run.capacity, run.wave, run.wave_limit(),
+	hud.text = "Gold %d   Essence %d   Lives %d   Army %d/%d   Wave %d/%d   Stage %d   Crystals +%d" % [
+		run.gold, int(run.shop.state.essence), run.lives, run.army_count(), run.capacity, run.wave, run.wave_limit(),
 		run.stage, run.earned + run.bonuses]
 	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
 		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
@@ -268,6 +273,7 @@ func refresh() -> void:
 	wave_button.text = "Fight " + run.wave_kind() if run.wave_kind() != "Wave" else "Next Wave"
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
+	shop_button.disabled = not ready or absorbing
 	pause_button.disabled = battle == null and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	speed_button.text = "Speed ×%d" % speed
@@ -927,7 +933,7 @@ func _process(delta: float) -> void:
 		_settle()
 
 func _settle() -> void:
-	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills):
+	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills, battle.essence_kills, battle.attempt_id):
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
 		return
@@ -942,8 +948,14 @@ func _settle() -> void:
 	if not run.active:
 		_results()
 
-func _modal(title: String, subtitle: String) -> Panel:
+func _open_skill_shop() -> void:
+	if not shop_button.disabled and not is_instance_valid(overlay):
+		relic_shop_panel.show_shop()
+
+func _modal(title: String, subtitle: String, modal_focus := false, back := Callable()) -> Panel:
 	_close()
+	if modal_focus:
+		_cover_keyboard_focus()
 	var shade := ColorRect.new()
 	shade.color = Color("#090712ed")
 	overlay = shade
@@ -951,7 +963,7 @@ func _modal(title: String, subtitle: String) -> Panel:
 	var card := panel(shade, 46, 40, 1828, 1000)
 	place(card, UI.label(title, 50, UI.GOLD, true), 28, 17, 1470, 65)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
-	button(card, "Back", _close, 1650, 25, 145)
+	button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
 	return card
 
 func _close() -> void:

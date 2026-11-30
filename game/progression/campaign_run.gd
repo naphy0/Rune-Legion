@@ -3,9 +3,11 @@ extends "res://game/progression/run.gd"
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
-const SAVE_VERSION := 4
+const Shop := preload("res://game/progression/relic_shop.gd")
+const SAVE_VERSION := 5
 
 var cores := Cores.new()
+var shop := Shop.new()
 var last_harvest: Array[Dictionary] = []
 
 var save_path := ""
@@ -59,6 +61,8 @@ func start(next_stage := 1, mode := "Easy") -> bool:
 	result = ""
 	pending = {}
 	cores.reset()
+	shop.reset(true)
+	shop.refresh(wave, run_id)
 	reset_reels()
 	return true
 
@@ -717,7 +721,20 @@ func wave_kind() -> String:
 		return "Boss"
 	return "Judgment" if wave % 10 == 5 else "Wave"
 
-func complete_battle(victory: bool, survivors: Dictionary, kills: int) -> bool:
+func buy_relic(offer: int, replacement := -1) -> bool:
+	if not can_manage_cores() or has_core_offer():
+		return false
+	var before := shop.state.duplicate(true)
+	if not shop.purchase(offer, replacement):
+		return false
+	if save():
+		return true
+	shop.state = before
+	return false
+
+func complete_battle(victory: bool, survivors: Dictionary, kills: int, essence_kills := -1, attempt_id := "") -> bool:
+	if not attempt_id.is_empty() and shop.state.attempt_receipts.has(attempt_id):
+		return true
 	if not active or has_core_offer():
 		return false
 	# Persist the outcome before touching permanent currency so a restart
@@ -726,12 +743,28 @@ func complete_battle(victory: bool, survivors: Dictionary, kills: int) -> bool:
 		var ratios := {}
 		for slot: int in survivors:
 			ratios[str(slot)] = survivors[slot]
-		pending = {"victory": victory, "survivors": ratios, "kills": kills}
+		var reward := essence_kills
+		if reward < 0:
+			reward = kills * int(Shop.DATA.rewards.normal)
+			if victory and kills > 0 and wave_kind() != "Wave":
+				reward += enemy_essence(true, false) - int(Shop.DATA.rewards.normal)
+		pending = {"victory": victory, "survivors": ratios, "kills": kills,
+			"essence_kills": reward, "attempt_id": attempt_id}
 	if not save():
 		return false
 	return settle_pending()
 
+func enemy_essence(leader: bool, elite: bool) -> int:
+	var reward := "normal"
+	if leader:
+		reward = "final_boss" if wave == wave_limit() else "judgment"
+	elif elite:
+		reward = "elite"
+	return int(Shop.DATA.rewards[reward])
+
 func settle_pending() -> bool:
+	if pending.is_empty():
+		return false
 	var victory: bool = pending.victory
 	var before := snapshot().duplicate(true)
 	var kills: int = int(pending.kills)
@@ -764,6 +797,15 @@ func settle_pending() -> bool:
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
+	if active:
+		shop.state.essence += int(pending.get("essence_kills", 0)) + (int(Shop.DATA.rewards.victory) if victory else 0)
+	else:
+		var receipts: Dictionary = shop.state.attempt_receipts
+		shop.reset(false)
+		shop.state.attempt_receipts = receipts
+	var settled_attempt: String = pending.get("attempt_id", "")
+	if not settled_attempt.is_empty():
+		shop.state.attempt_receipts[settled_attempt] = true
 	if victory or active:
 		for entry in army:
 			if not entry.is_empty():
@@ -771,6 +813,7 @@ func settle_pending() -> bool:
 	if victory and active:
 		wave += 1
 		cores.begin_wave()
+		shop.refresh(wave, run_id)
 	else:
 		# A rematch resets the legacy base allowance. Core effects remain once per wave.
 		cores.begin_action()
@@ -784,7 +827,7 @@ func settle_pending() -> bool:
 
 func snapshot() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
+		"version": SAVE_VERSION, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
 		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
@@ -799,7 +842,7 @@ func load_run() -> bool:
 	if save_path.is_empty() or not FileAccess.file_exists(save_path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, SAVE_VERSION]:
+	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, SAVE_VERSION]:
 		return false
 	if not data.get("run_id") is String or data.run_id.length() != 32:
 		return false
@@ -872,6 +915,8 @@ func load_run() -> bool:
 			return false
 		if not Profile._integer(outcome.get("kills")) or outcome.kills < 0 or not data.result.is_empty():
 			return false
+		if not Profile._integer(outcome.get("essence_kills", 0)) or outcome.get("essence_kills", 0) < 0 or not outcome.get("attempt_id", "") is String:
+			return false
 		for slot: String in outcome.survivors:
 			var ratio: Variant = outcome.survivors[slot]
 			if not slot.is_valid_int() or int(slot) < 0 or int(slot) >= data.capacity or data.army[int(slot)].is_empty():
@@ -888,6 +933,15 @@ func load_run() -> bool:
 		data.rune_cores = migrated_cores
 	if not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
 		return false
+	var ongoing: bool = data.result.is_empty()
+	if not data.has("relic_shop") and data.version < SAVE_VERSION:
+		var migrated_shop := Shop.new()
+		migrated_shop.reset(ongoing)
+		if ongoing:
+			migrated_shop.refresh(int(data.wave), data.run_id)
+		data.relic_shop = migrated_shop.state
+	if not shop.valid(data.get("relic_shop"), int(data.wave), ongoing):
+		return false
 	_restore_snapshot(data)
 	if pending.is_empty():
 		compact_reserves()
@@ -898,8 +952,9 @@ func load_run() -> bool:
 func _restore_snapshot(data: Dictionary) -> void:
 	army.assign(data.army)
 	for field in snapshot():
-		if field not in ["version", "army", "rune_cores"]:
+		if field not in ["version", "army", "rune_cores", "relic_shop"]:
 			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
 	active = result.is_empty()
 	cores.state = data.rune_cores
+	shop.state = data.relic_shop
 	cores.begin_action()

@@ -11,6 +11,8 @@ var elapsed := 0.0
 var finished := false
 var victory := false
 var kills := 0
+var essence_kills := 0
+var attempt_id := Crypto.new().generate_random_bytes(16).hex_encode()
 var rng := RandomNumberGenerator.new()
 
 static func formation(slot: int) -> Vector2:
@@ -42,6 +44,7 @@ func _init(run: Run) -> void:
 	for index in count + int(milestone):
 		var leader := milestone and index == count
 		var boss := leader and run.wave_kind() == "Boss"
+		var elite := milestone and index == 0
 		var ranged := not leader and index % 3 == 2
 		var hp := (float(opening.get("hp", 190.0)) if not leader else (690.0 if boss else 460.0)) * scale
 		units.append({
@@ -50,7 +53,8 @@ func _init(run: Run) -> void:
 			"max_hp": hp, "hp": hp, "attack": (float(opening.get("attack", 26.0)) if not leader else 48.0) * scale,
 			"defense": float(opening.get("defense", 19.0)) * scale, "range": 280.0 if ranged else 66.0,
 			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
-			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {}
+			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {},
+			"elite": elite, "essence_reward": run.enemy_essence(leader, elite)
 		})
 
 func advance(dt: float) -> void:
@@ -121,9 +125,13 @@ func _act(unit: Dictionary, dt: float) -> void:
 		"ranged": unit.range > 100, "age": 0.0})
 
 func _damage(target: Dictionary, amount: float) -> void:
+	if target.hp <= 0:
+		return
 	target.hp = maxf(0.0, float(target.hp) - amount)
-	if target.hp == 0 and not target.friendly:
+	if target.hp == 0 and not target.friendly and not target.get("rewarded", false):
+		target.rewarded = true
 		kills += 1
+		essence_kills += int(target.essence_reward)
 
 func _chain(primary: Dictionary, origin: Vector2, amount: float) -> void:
 	var closest := {}
