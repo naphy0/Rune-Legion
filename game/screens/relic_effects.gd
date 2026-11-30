@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Visuals := preload("res://game/components/visual_settings.gd")
 const Relics := preload("res://game/progression/combat_relics.gd")
 const COLORS := {
 	"burn": Color("#ffa042"), "damage_reduction": Color("#ffdc88"),
@@ -45,24 +46,24 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary) -> void:
 		if time < unit.get("relic_slow_until", 0.0):
 			_particles(canvas, point, COLORS.slow, time, 5, "ice")
 
-static func draw_events(canvas: CanvasItem, battle) -> void:
+static func draw_events(canvas: CanvasItem, battle, project: Callable) -> void:
 	for event: Dictionary in battle.relics.events:
-		_draw_event(canvas, event)
+		_draw_event(canvas, event, project)
 	if battle.relics.meteor_warning:
 		var remaining: float = battle.relics.meteor_due - battle.elapsed
 		var warning: float = battle.relics.equipped.meteor.warning
 		var fall := clampf(1.0 - remaining / (warning * 0.45), 0.0, 1.0)
 		if fall > 0.0:
-			var center: Vector2 = battle.relics.meteor_target
+			var center: Vector2 = project.call(battle.relics.meteor_target)
 			var start := center + Vector2(100, -230)
 			_projectile(canvas, start, start.lerp(center, fall), COLORS.meteor, 13)
 
-static func _draw_event(canvas: CanvasItem, event: Dictionary) -> void:
+static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable) -> void:
 	var lifetime := float(Relics.DATA.visuals.duration)
 	var progress := clampf(float(event.age) / lifetime, 0.0, 1.0)
 	var fade := 1.0 - progress
-	var target: Vector2 = event.to
-	var origin: Vector2 = event.from
+	var target: Vector2 = project.call(event.to)
+	var origin: Vector2 = project.call(event.from)
 	var tint: Color = COLORS[event.kind]
 	match event.kind:
 		"burn", "poison", "slow":
@@ -117,7 +118,8 @@ static func _draw_event(canvas: CanvasItem, event: Dictionary) -> void:
 				("+" if heals else "−") + str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 21, Color(tint, fade))
 
 static func _particles(canvas: CanvasItem, point: Vector2, tint: Color, time: float, count: int, shape: String) -> void:
-	for index in count:
+	var density := count if Visuals.decorative() else mini(2, count)
+	for index in density:
 		var phase := fposmod(time * 1.7 + index * 0.173, 1.0)
 		var center := point + Vector2(sin(index * 4.7 + phase * 3.4) * 24.0, -phase * 41.0)
 		var color := Color(tint, (1.0 - phase) * 0.82)

@@ -13,6 +13,9 @@ var body: Label
 var clock := 0.0
 var card_position := Vector2(1041, 444)
 var on_dismiss := Callable()
+var absorption_pair := Vector2i(-1, -1)
+var acknowledge_button: Button
+var skip_buttons: Array[Button] = []
 
 func _init(campaign: Control, progress: Tutorial) -> void:
 	screen = campaign
@@ -38,6 +41,10 @@ func _ready() -> void:
 		button.add_theme_font_size_override("font_size", 17)
 		button.pressed.connect(item[3])
 		screen.place(card, button, item[1], 184, item[2], 44)
+		if item[0] == "Got it":
+			acknowledge_button = button
+		else:
+			skip_buttons.append(button)
 
 func show_lesson(lesson: Dictionary, anchor: Control) -> void:
 	if lesson.is_empty():
@@ -50,6 +57,9 @@ func show_lesson(lesson: Dictionary, anchor: Control) -> void:
 		clock = 0.0
 		title.text = lesson.title
 		body.text = lesson.text
+	acknowledge_button.visible = not lesson.get("required", false)
+	for item in skip_buttons:
+		item.visible = not lesson.get("feedback", false)
 	current = lesson
 	target = anchor
 	show()
@@ -66,6 +76,8 @@ func _draw() -> void:
 		return
 	if current.get("dim", false):
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#09061122"))
+	if absorption_pair.x >= 0 and not screen.field.dragging:
+		_draw_absorption_path()
 	var pulse := 0.5 + 0.5 * sin(clock * 4.0)
 	if not is_instance_valid(target) or not target.is_visible_in_tree():
 		return
@@ -80,6 +92,24 @@ func _draw() -> void:
 		tip + Vector2(-3, 14 * stem), tip + Vector2(-3, 24 * stem), tip + Vector2(3, 24 * stem),
 		tip + Vector2(3, 14 * stem), tip + Vector2(9, 14 * stem)]), UI.GOLD)
 
+func _draw_absorption_path() -> void:
+	var field: Control = screen.field
+	var to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+	var from: Vector2 = to_guide * field.ground_point(screen.run.deployment_position(absorption_pair.x))
+	var to: Vector2 = to_guide * field.ground_point(screen.run.deployment_position(absorption_pair.y))
+	draw_arc(from, 38, 0, TAU, 32, UI.PURPLE, 3, true)
+	draw_arc(to, 43, 0, TAU, 34, UI.GOLD, 3, true)
+	var progress := fposmod(clock / (TAU / 3), 1.0)
+	var lift := clampf(108.0 - from.distance_to(to) * 0.23, 38, 108)
+	var tip := from.lerp(to, progress) + Vector2(0, -sin(progress * PI) * lift)
+	var direction := (to - from + Vector2(0, -cos(progress * PI) * PI * lift)).normalized()
+	var tail := tip - direction * 24
+	var wing := direction.orthogonal() * 10
+	draw_colored_polygon(PackedVector2Array([tip, tail + wing, tail - wing]), UI.GOLD)
+	draw_line(tail, tail - direction * 15, UI.GOLD, 4, true)
+	draw_string(ThemeDB.fallback_font, from + Vector2(-29, -58), "SOURCE", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.PURPLE)
+	draw_string(ThemeDB.fallback_font, to + Vector2(-29, 49), "TARGET", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD)
+
 func _draw_rune() -> void:
 	var center := Vector2(41, 35)
 	var pulse := 0.5 + 0.5 * sin(clock * 4.0)
@@ -91,6 +121,8 @@ func _draw_rune() -> void:
 	card.draw_circle(center, 3.0 + pulse * 1.8, UI.GOLD, true, -1, true)
 
 func _acknowledge(skipped: bool) -> void:
+	if not skipped and current.get("required", false):
+		return
 	model.resolve(current.get("id", ""), skipped)
 	_dismiss()
 
@@ -113,6 +145,8 @@ func help() -> void:
 	scroll.add_child(list)
 	screen.place(panel, scroll, 34, 156, 1750, 733)
 	for lesson: Dictionary in Tutorial.LESSONS:
+		if lesson.get("obsolete", false):
+			continue
 		list.add_child(UI.label(lesson.title, 28, UI.GOLD, true))
 		var description := UI.label(lesson.text, 23, UI.IVORY)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -5,6 +5,9 @@ const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
+const Art := preload("res://game/components/visual_assets.gd")
+const Visuals := preload("res://game/components/visual_settings.gd")
+const Veil := preload("res://game/components/visual_veil.gdshader")
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const Field := preload("res://game/screens/campaign_field.gd")
 const Grid := preload("res://game/screens/rune_grid.gd")
@@ -37,9 +40,11 @@ var battle: Battle
 var ui := Control.new()
 var overlay: Control
 var hud: Label
+var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
 var inspection_sprite: TextureRect
+var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
 var detail: Label
@@ -69,21 +74,17 @@ var reverse_buttons: Array[Button] = []
 var selected := -1
 var absorb_target := ""
 var source_key := ""
-var continuous := false
-var hold_time := -1.0
-var held_input: InputEvent
-var long_press := false
-var authorized_target := ""
-var next_absorb := 0.0
-var imprint_decision := {}
-var stop_button: Button
-var move_button: Button
+var wave_indicator: Label
+var absorb_indicator: Label
+var absorb_instruction: Label
+var absorb_glow: StyleBoxFlat
+var absorb_clock := 0.0
+var tutorial_absorption_gain := 0
+var reserve_scroll: ScrollContainer
+var absorption_mode := false
 var promotion_button: Button
-var moving := false
 var growth_dialog := false
 var covered_focus: Array[Control] = []
-const ABSORB_HOLD := 0.45
-const ABSORB_INTERVAL := 0.30
 const BASE_SKILLS := {
 	"Knight": "Fast melee strikes",
 	"Archer": "Long-range bow attacks",
@@ -103,12 +104,14 @@ func _ready() -> void:
 		profile = Profile.new()
 	var launch := run == null
 	if launch:
+		Visuals.restore()
 		run = Run.new(profile, "user://legion_active_run.json", false)
+	speed = Visuals.battle_speed
 	add_child(ui)
 	resized.connect(_fit)
 	_fit()
 	var background := ColorRect.new()
-	background.color = Color("#100c1c")
+	background.color = Color("#150e21")
 	place(ui, background, 0, 0, 1920, 1080)
 	var header := panel(ui, 24, 18, 1872, 112)
 	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 58)
@@ -118,14 +121,24 @@ func _ready() -> void:
 	help_button.pressed.connect(_help)
 	place(header, help_button, 24, 74, 217, 31)
 	hud = UI.label("", 21)
-	place(header, hud, 300, 12, 951, 32)
-	relic_shop_panel = RelicShopPanel.new(self, header)
-	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
+	place(header, hud, 858, 35, 526, 42)
+	currencies = UI.stack(false, 12)
+	for id in ["gold", "essence", "crystals"]:
+		var group := UI.stack(false, 6)
+		group.add_child(Art.image(Art.texture("currency", id)))
+		group.get_child(0).custom_minimum_size = Vector2(29, 29)
+		var counter := UI.label("", 21, UI.GOLD)
+		counter.name = id
+		counter.custom_minimum_size.x = 96
+		group.add_child(counter)
+		currencies.add_child(group)
+	place(header, currencies, 310, 38, 533, 36)
 	permanent_research = ResearchPanel.new(self)
 	research_button = button(header, "Research", _research, 1445, 27, 165)
 	campaign_button = button(header, "Main Menu", _main_menu, 1625, 27, 218)
 
 	var console := panel(ui, 24, 148, 544, 884)
+	console.scale.x = 0.85
 	machine = Control.new()
 	place(console, machine, 0, 0, 544, 884)
 	place(machine, UI.label("Rune Foundry", 43, UI.GOLD, true), 33, 29, 393, 65)
@@ -164,11 +177,12 @@ func _ready() -> void:
 	hero_panel = Control.new()
 	place(console, hero_panel, 0, 0, 544, 884)
 	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
+	inspection_frame = panel(hero_panel, 33, 92, 474, 239)
 	inspection_sprite = TextureRect.new()
 	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(hero_panel, inspection_sprite, 403, 13, 92, 92)
+	place(inspection_frame, inspection_sprite, 8, 7, 458, 224)
 	detail = UI.label("", 23)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -177,18 +191,44 @@ func _ready() -> void:
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	place(hero_panel, detail_scroll, 35, 107, 474, 606)
+	place(hero_panel, detail_scroll, 35, 344, 474, 369)
 	promotion_button = button(hero_panel, "Choose promotion", _show_promotion, 35, 720, 474, "gold")
 	return_button = button(hero_panel, "Return to reels", _show_machine, 35, 790, 474)
 	_show_machine()
 
-	var stage_panel := panel(ui, 587, 148, 1309, 884)
+	var stage_panel := panel(ui, 504, 148, 1392, 884)
 	field = Field.new()
 	field.run = run
 	field.clip_contents = true
 	field.picked.connect(_pick_battlefield)
+	field.deployed.connect(_deploy_hero)
+	field.absorption_dropped.connect(_drop_absorption)
 	place(stage_panel, field, 20, 20, 1269, 666)
-	summon_panel = panel(stage_panel, 901, 79, 374, 128)
+	field.scale = Vector2(1352.0 / 1269.0, 1.15)
+	absorb_button = button(stage_panel, "", _choose_absorption, 36, 35, 68, "battle")
+	absorb_button.icon = Art.texture("cores", "soul")
+	absorb_button.add_theme_constant_override("icon_max_width", 38)
+	absorb_button.toggle_mode = true
+	absorb_glow = UI.surface(Color("#531e7c"), UI.GOLD, 10)
+	absorb_glow.set_border_width_all(3)
+	absorb_glow.shadow_size = 13
+	absorb_button.add_theme_stylebox_override("pressed", absorb_glow)
+	absorb_button.add_theme_stylebox_override("hover_pressed", absorb_glow)
+	absorb_indicator = UI.label("ABSORPTION ACTIVE", 22, UI.GOLD, true)
+	absorb_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(stage_panel, absorb_indicator, 154, 34, 340, 35)
+	absorb_instruction = UI.label("Drag a character onto another to absorb.", 18, UI.IVORY)
+	absorb_instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(stage_panel, absorb_instruction, 154, 67, 390, 34)
+	wave_indicator = UI.label("", 28, UI.GOLD, true)
+	wave_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var wave_plate := panel(stage_panel, 501, 35, 390, 51)
+	wave_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(wave_plate, wave_indicator, 5, 0, 380, 51)
+	wave_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	relic_shop_panel = RelicShopPanel.new(self, stage_panel)
+	shop_button = button(stage_panel, "Skill Shop", _open_skill_shop, 619, 808, 168)
+	summon_panel = panel(stage_panel, 993, 106, 374, 128)
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
 	place(summon_panel, summon_title, 19, 10, 240, 50)
@@ -207,27 +247,27 @@ func _ready() -> void:
 	formation_row = HFlowContainer.new()
 	formation_row.add_theme_constant_override("h_separation", 7)
 	formation_row.add_theme_constant_override("v_separation", 5)
-	var reserves := ScrollContainer.new()
-	reserves.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	reserve_scroll = ScrollContainer.new()
+	reserve_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	formation_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reserves.add_child(formation_row)
-	place(stage_panel, reserves, 20, 726, 1269, 74)
-	overflow_label = UI.label("", 21, Color("#ff929d"))
-	place(stage_panel, overflow_label, 20, 689, 1269, 33)
+	reserve_scroll.add_child(formation_row)
+	place(stage_panel, reserve_scroll, 680, 613, 654, 82)
+	overflow_label = UI.label("", 20, Color("#ffadb6"))
+	place(stage_panel, overflow_label, 680, 575, 654, 35)
+	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_label = UI.label("", 20, UI.GOLD)
 	place(ui, status_label, 45, 1032, 1820, 46)
-	wave_button = button(stage_panel, "Next Wave", _start_battle, 1080, 812, 209, "gold")
-	pause_button = button(stage_panel, "Pause", _pause, 901, 812, 160, "battle")
-	speed_button = button(stage_panel, "Speed ×1", _speed, 723, 812, 160, "battle")
-	lock_button = button(stage_panel, "Lock", _lock, 20, 812, 156)
-	absorb_button = button(stage_panel, "Absorb · Hold for auto", _choose_absorption, 192, 812, 272)
-	get_window().focus_exited.connect(_release_absorb)
-	stop_button = button(stage_panel, "Stop / Cancel", _stop_absorption, 480, 812, 219)
-	move_button = button(stage_panel, "Move formation", _choose_move, 480, 812, 219)
+	wave_button = button(stage_panel, "Start Battle", _start_battle, 1131, 706, 221, "gold")
+	pause_button = button(stage_panel, "Pause", _pause, 1049, 808, 144, "battle")
+	speed_button = button(stage_panel, "×1", _speed, 1208, 808, 144, "battle")
+	lock_button = button(hero_panel, "Protect", _lock, 35, 718, 200)
+	promotion_button.position.y = 653
+	detail_scroll.size.y = 298
+	get_window().focus_exited.connect(field.cancel_pointer)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
 	place(ui, guide, 0, 0, 1920, 1080)
-	status("Summon heroes and choose their formation." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
+	status("Spin to summon heroes." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
 	if launch:
 		_main_menu()
@@ -238,6 +278,8 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
+		if is_instance_valid(field):
+			field.cancel_pointer()
 		if run != null and run.active and not run.unreadable_checkpoint:
 			run.save()
 
@@ -270,11 +312,14 @@ func status(message: String) -> void:
 func refresh() -> void:
 	var ready := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
 	var overflow := run.overflow()
-	var absorbing := not absorb_target.is_empty()
-	var pending_promotion := run.next_promotion() >= 0
+	var absorbing := absorption_mode or not absorb_target.is_empty()
+	var promotion_slot := run.next_promotion()
+	var pending_promotion := promotion_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
-	hud.text = "Gold %d   Essence %d   Lives %d   Army %d/%d   Wave %s   Crystals +%d" % [
-		run.gold, int(run.shop.state.essence), run.lives, run.army_count(), run.capacity, wave_text, run.earned + run.bonuses]
+	hud.text = "Lives %d    Army %d/%d    Wave %s" % [run.lives, run.army_count(), run.capacity, wave_text]
+	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
+		var counter: Label = currencies.find_child(entry[0], true, false)
+		counter.text = "%s %d" % [entry[1], entry[2]]
 	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
 		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
 		run.difficulty, run.wave_kind()]
@@ -285,25 +330,24 @@ func refresh() -> void:
 	else:
 		briefing.tooltip_text = ""
 	starter_button.visible = ready and not absorbing and run.can_call_starter()
-	overflow_label.text = "ARMY %d/%d  ·  Spin and battle paused. Select a recipient first to absorb reserve heroes." % [
-		run.army_count(), run.capacity] if overflow > 0 else ""
+	wave_indicator.text = "%s  ·  %s" % [run.wave_kind(), wave_text]
+	reserve_scroll.visible = overflow > 0 and battle == null
+	overflow_label.text = "%d in reserve · Absorb an ally to free space" % overflow if overflow > 0 else ""
 	if pending_promotion and overflow == 0:
-		overflow_label.text = "PROMOTION READY  ·  Choose a subclass before the next battle."
+		overflow_label.text = "Promotion ready · Select the highlighted character"
 	if odds_panel.visible:
 		_update_odds()
 	spin_button.text = "Spin  ·  %d Gold" % run.spin_cost()
 	spin_button.disabled = not ready or absorbing or not run.can_spin()
 	info_button.disabled = not ready or absorbing
 	wave_button.disabled = not ready or absorbing or pending_promotion or overflow > 0
-	wave_button.text = "Fight " + run.wave_kind() if run.wave_kind() != "Wave" else "Next Wave"
+	wave_button.text = "Fight " + run.wave_kind() if run.wave_kind() != "Wave" else "Start Battle"
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
 	shop_button.disabled = not ready or absorbing
 	help_button.disabled = battle != null or rolling or absorbing or not _tutorial_enabled()
 	relic_shop_panel.refresh_bar()
-	pause_button.disabled = battle == null and run.pending.is_empty()
-	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
-	speed_button.text = "Speed ×%d" % speed
+	_refresh_battle_controls()
 	var reverse := run.cores.equipped("reverse")
 	for reel in 3:
 		var item := nudge_buttons[reel]
@@ -315,18 +359,23 @@ func refresh() -> void:
 		reverse_buttons[reel].disabled = item.disabled
 	var hero := run.hero_at(selected)
 	lock_button.disabled = not ready or absorbing or hero.is_empty()
-	lock_button.text = "Unlock" if hero.get("locked", false) else "Lock"
-	absorb_button.disabled = not ready or hero.is_empty() or (absorbing and not continuous) or not run.promotion_options(selected).is_empty()
-	stop_button.visible = absorbing or moving
-	move_button.visible = not stop_button.visible
-	move_button.disabled = lock_button.disabled
+	lock_button.text = "Unlock" if hero.get("locked", false) else "Protect"
+	absorb_button.disabled = not ready
+	absorb_button.set_pressed_no_signal(absorption_mode)
+	absorb_indicator.visible = absorption_mode
+	absorb_instruction.visible = absorption_mode
+	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
+	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
+	absorb_button.modulate = Color("#eed4ff") if absorption_mode else Color.WHITE
 	promotion_button.visible = not run.promotion_options(selected).is_empty()
 	promotion_button.disabled = not ready
 	hero_panel.visible = not hero.is_empty()
 	if hero_panel.visible:
 		machine.hide()
 		odds_panel.hide()
-		inspection_sprite.texture = Sprites.icon(hero)
+		inspection_sprite.texture = Sprites.portrait(hero["class"])
+		var tint := Color(Display.RARITIES[hero.rarity][1])
+		inspection_frame.add_theme_stylebox_override("panel", UI.surface(Color("#281b3c"), tint, 14))
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
@@ -336,29 +385,36 @@ func refresh() -> void:
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
-	for slot in run.army.size():
+	for slot in range(run.capacity, run.army.size()):
 		var member := run.hero_at(slot)
-		var name := ("Slot %d" if slot < run.capacity else "Reserve %d") % (slot + 1 if slot < run.capacity else slot - run.capacity + 1)
+		var name := "Reserve %d" % (slot - run.capacity + 1)
 		if not member.is_empty():
-			name = "%s · %s%s" % ["Reserve %d" % (slot - run.capacity + 1) if slot >= run.capacity else str(slot + 1), Display.unit_name(member), " 🔒" if member.locked else ""]
+			name = "%s · %s%s" % [name, Display.unit_name(member), " 🔒" if member.locked else ""]
 		var style := "gold" if selected == slot else "secondary"
 		if not source_key.is_empty() and run.unit_key(slot) == source_key:
 			style = "battle"
 		var item := UI.button(name, style)
-		item.custom_minimum_size = Vector2(101, 40)
+		item.custom_minimum_size = Vector2(101, 47)
 		if not member.is_empty():
 			item.icon = Sprites.icon(member)
+			if style == "secondary":
+				var border := item.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+				border.border_color = Color(Display.RARITIES[member.rarity][1]).darkened(0.2)
+				item.add_theme_stylebox_override("normal", border)
 			item.add_theme_constant_override("icon_max_width", 38)
 			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
-		item.disabled = not ready or continuous
-		item.pressed.connect(_pick.bind(slot))
+		item.disabled = not ready
+		item.pressed.connect(_pick_reserve.bind(slot))
 		formation_row.add_child(item)
 	core_panel.refresh(ready and not absorbing)
-	field.selected = selected
+	field.selected = promotion_slot if selected < 0 else selected
 	field.source = run.slot_for(source_key)
-	field.absorbing = absorbing
-	field.queue_redraw()
+	field.absorbing = absorption_mode
+	field.interactive = ready and not growth_dialog
+	if not field.interactive:
+		field.cancel_pointer()
+	field.refresh_preview()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
@@ -374,7 +430,7 @@ func _update_tutorial() -> void:
 		return
 	var preparation := run.active
 	var clear := run.can_manage_cores() and not run.has_core_offer()
-	var safe := clear and battle == null and not rolling and not is_instance_valid(overlay) and absorb_target.is_empty() and not run.unreadable_checkpoint
+	var safe := preparation and clear and battle == null and not rolling and not is_instance_valid(overlay) and not growth_dialog and not run.unreadable_checkpoint
 	var owned: bool = run.shop.state.slots.any(func(item): return not item.is_empty())
 	var duplicate := false
 	if preparation and not tutorial.is_done("upgrade"):
@@ -383,21 +439,42 @@ func _update_tutorial() -> void:
 				duplicate = true
 				break
 	var promotion_ready := run.next_promotion() >= 0
+	var teaching_absorption := safe and not tutorial.is_done(Tutorial.ABSORPTION_LESSON)
+	var pair := _absorption_pair() if teaching_absorption else Vector2i(-1, -1)
 	var facts := {
 		"safe": safe, "preparation": preparation, "hero": run.army_count() > 0,
+		"victory": run.wave > 1, "reinforce": run.wave > 1 and run.can_spin(),
+		"essence": int(run.shop.state.essence) > 0, "judgment": run.wave_kind() != "Wave",
+		"resume": run.highest > 0,
 		"nudge": not run.grid.is_empty() and run.nudges_remaining() > 0 and run.overflow() == 0,
 		"battle": run.army_count() > 0 and run.overflow() == 0 and not promotion_ready,
-		"absorb": safe and not tutorial.is_done("absorb") and _has_absorption_pair(),
+		"absorb_drag_v2": pair.x >= 0,
 		"overflow": run.overflow() > 0, "core": run.has_core_offer() or not run.cores.state.receipts.is_empty(),
 		"duplicate": duplicate, "relic": owned, "promotion": promotion_ready,
 		"crystals": run.earned + run.bonuses > 0 or profile.crystals > 0
 	}
 	tutorial.observe(facts)
 	var lesson := tutorial.next_lesson(facts)
+	guide.absorption_pair = Vector2i(-1, -1)
+	var lesson_id: String = lesson.get("id", "")
+	if safe and absorption_mode and tutorial_absorption_gain > 0:
+		lesson = {"title": "%d XP gained" % tutorial_absorption_gain, "text": "Tap the absorption icon again to return to normal placement.",
+			"target": "absorb", "required": true, "feedback": true}
+	elif lesson_id == Tutorial.ABSORPTION_LESSON:
+		lesson = lesson.duplicate()
+		if absorption_mode:
+			lesson.title = "Drag, then release"
+			lesson.text = "Drag the highlighted source onto the target. Release when the XP preview appears to absorb it."
+			lesson.erase("target")
+			guide.absorption_pair = pair
+		else:
+			lesson.text = "Tap the purple absorption icon to enter absorption mode."
+	elif absorption_mode and lesson_id != "capacity":
+		lesson = {}
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else return_button,
-		"formation": formation_row.get_parent(), "nudge": nudge_buttons[1], "battle": wave_button,
-		"absorb": absorb_button if selected >= 0 else formation_row.get_parent(), "shop": shop_button,
-		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() else formation_row.get_parent()}
+		"formation": field, "wave": wave_indicator, "reserves": reserve_scroll, "nudge": nudge_buttons[1], "battle": wave_button,
+		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
+		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() else field}
 	for socket in core_panel.sockets:
 		if not socket.disabled:
 			anchors.cores = socket
@@ -408,16 +485,24 @@ func _update_tutorial() -> void:
 			break
 	guide.show_lesson(lesson, anchors.get(lesson.get("target", "")))
 
-func _has_absorption_pair() -> bool:
-	if run.army_count() < 2:
-		return false
-	for source in run.army.size():
-		if run.unit_key(source).is_empty() or run.army[source].locked or not run.promotion_options(source).is_empty():
+func _absorption_pair() -> Vector2i:
+	var closest := INF
+	var pair := Vector2i(-1, -1)
+	var overlap := Vector2i(-1, -1)
+	for donor in run.capacity:
+		if run.unit_key(donor).is_empty() or run.army[donor].locked:
 			continue
-		for target in run.army.size():
-			if run.absorb_value(source, target) > 0:
-				return true
-	return false
+		var from := Field.ground_point(run.deployment_position(donor))
+		for recipient in run.capacity:
+			if run.absorb_value(donor, recipient) <= 0:
+				continue
+			var distance := from.distance_to(Field.ground_point(run.deployment_position(recipient)))
+			if distance < 50:
+				overlap = Vector2i(donor, recipient)
+			elif distance < closest:
+				closest = distance
+				pair = Vector2i(donor, recipient)
+	return pair if pair.x >= 0 else overlap
 
 func _tutorial_event(action: String) -> void:
 	if _tutorial_enabled():
@@ -429,14 +514,9 @@ func _help() -> void:
 		guide.help()
 
 func _show_machine() -> void:
-	imprint_decision = {}
-	held_input = null
-	authorized_target = ""
 	selected = -1
 	absorb_target = ""
 	source_key = ""
-	continuous = false
-	moving = false
 	odds_panel.hide()
 	hero_panel.hide()
 	machine.show()
@@ -485,7 +565,7 @@ func _character_text(hero: Dictionary) -> String:
 	var lines := PackedStringArray([
 		Display.unit_name(hero), "%s  ·  Level %d" % [Display.rarity_label(hero.rarity), hero.level],
 		"Base class   %s" % hero["class"],
-		experience, "Stars   %d" % hero.stars, "",
+		experience, "Stars %d  ·  %s" % [hero.stars, "Protected" if hero.locked else "Unlocked"], "",
 		"Attack   %d        Defense   %d" % [hero.attack, hero.defense],
 		"Health   %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
 		"Attack speed   %d  ·  %.2f attacks/s" % [hero.speed, 1.0 / Battle.attack_period(hero)], "",
@@ -509,143 +589,73 @@ func _character_text(hero: Dictionary) -> String:
 ".join(lines)
 
 func _pick_battlefield(slot: int) -> void:
+	if absorption_mode and not source_key.is_empty() and run.slot_for(source_key) >= run.capacity:
+		_drop_absorption(source_key, run.unit_key(slot))
+		return
 	_pick(slot)
+
+func _pick_reserve(slot: int) -> void:
+	if not absorption_mode:
+		_pick(slot)
+		return
+	if run.army[slot].locked or not run.promotion_options(slot).is_empty():
+		status("That reserve is protected.")
+		return
+	source_key = run.unit_key(slot)
+	status("Tap a battlefield recipient for this reserve.")
+	refresh()
 
 func _pick(slot: int) -> void:
 	if not run.active or battle != null or rolling or not run.pending.is_empty() or is_instance_valid(overlay):
 		return
 	summon_panel.hide()
-	if not absorb_target.is_empty():
-		if not continuous:
-			_show_absorb_preview(run.unit_key(slot))
+	selected = slot if not run.hero_at(slot).is_empty() else -1
+	if not run.promotion_options(selected).is_empty() and absorption_mode:
+		_stop_absorption()
+	if selected >= 0:
+		_tutorial_event("select_hero")
+	refresh()
+
+func _deploy_hero(key: String, point: Vector2) -> void:
+	if absorption_mode or is_instance_valid(overlay):
 		return
-	if selected >= 0 and (moving or run.hero_at(slot).is_empty()):
-		var key := run.unit_key(selected)
-		var previous := selected
-		run.arrange(selected, slot)
-		moving = false
-		selected = run.slot_for(key)
-		status("Formation updated.")
-		if selected != previous:
-			_tutorial_event("arrange")
+	if run.deploy(key, point):
+		summon_panel.hide()
+		status("Deployment saved.")
+		_tutorial_event("arrange")
+		refresh()
 	else:
-		selected = slot if not run.hero_at(slot).is_empty() else -1
-	refresh()
-	if authorized_target != run.unit_key(selected):
-		authorized_target = ""
-		imprint_decision = {}
-	if not run.promotion_options(selected).is_empty():
-		_show_promotion()
+		status("Deployment must stay on friendly ground." if not run.save_failed else "Deployment could not be saved.")
 
-func _choose_move() -> void:
-	moving = true
-	status("Choose a formation or reserve slot for the selected hero.")
-	refresh()
-	_focus_formation()
-
-func _input(event: InputEvent) -> void:
-	if not is_instance_valid(absorb_button):
+func _drop_absorption(donor: String, target: String) -> void:
+	if not absorption_mode or is_instance_valid(overlay):
 		return
-	var mouse: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
-	var keyboard: bool = event is InputEventKey and event.is_action("ui_accept")
-	if not mouse and not keyboard:
+	var preview := run.preview_absorption(target, donor)
+	if preview.is_empty():
 		return
-	if held_input != null and event.get_class() == held_input.get_class() and event.device == held_input.device:
-		if (mouse or event.keycode == held_input.keycode) and not event.is_pressed():
-			_release_absorb()
-		return
-	if not event.is_pressed() or event.is_echo() or absorb_button.disabled or is_instance_valid(overlay):
-		return
-	if (mouse and Rect2(Vector2.ZERO, absorb_button.size).has_point(absorb_button.get_global_transform_with_canvas().affine_inverse() * event.position)) or (keyboard and absorb_button.has_focus()):
-		held_input = event
-		hold_time = 0.0
-		long_press = false
-
-func _release_absorb() -> void:
-	held_input = null
-	hold_time = -1.0
-	if continuous and not growth_dialog:
-		_finish_automatic("Automatic absorption stopped.")
-	elif continuous:
-		_show_harvest(run.finish_absorption_session())
+	absorb_target = target
+	source_key = donor
+	if preview.slots > 0 and not preview.imprints.is_empty():
+		_show_absorb_preview(donor)
+	else:
+		_commit_absorption(target, donor, "", -1, preview.gain)
 
 func _choose_absorption() -> void:
-	if long_press or absorb_button.disabled or run.unit_key(selected).is_empty():
+	if absorb_button.disabled or is_instance_valid(overlay):
 		return
-	imprint_decision = {}
-	absorb_target = run.unit_key(selected)
-	_absorption_status()
-	refresh()
-	_focus_formation()
-
-func _begin_automatic() -> void:
-	absorb_target = run.unit_key(selected)
-	if absorb_target != authorized_target:
-		var card := _growth_card("Enable automatic absorption",
-			"Target · " + _unit_location(run.hero_at(selected), selected), 304)
-		var warning := UI.label("Holding Absorb permanently consumes eligible unlocked allies, including reserves. Release to stop.", 24)
-		warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		place(card, warning, 25, 125, 730, 88)
-		button(card, "Cancel", _stop_absorption, 25, 224, 190).grab_focus()
-		button(card, "Enable", _authorize_automatic, 525, 224, 245, "gold")
-		refresh()
+	if absorption_mode:
+		_stop_absorption()
 		return
-	continuous = true
-	next_absorb = 0.0
+	absorption_mode = true
+	field.cancel_pointer()
+	summon_panel.hide()
+	status("Drag an unlocked source onto its recipient.")
 	refresh()
-	status("Automatic absorption running. Release Absorb to stop.")
-
-func _authorize_automatic() -> void:
-	authorized_target = absorb_target
-	_release_absorb()
-	_close()
-	growth_dialog = false
-	absorb_target = ""
-	refresh()
-	status("Hold Absorb to start automatic absorption.")
-	absorb_button.grab_focus()
-
-func _finish_automatic(message: String) -> void:
-	continuous = false
-	absorb_target = ""
-	source_key = ""
-	_show_harvest(run.finish_absorption_session())
-	refresh()
-	status(message)
 
 func _show_harvest(summons: Array) -> void:
 	if not summons.is_empty():
 		_show_summons(summons)
 		core_panel.notify(run.cores.notices)
-
-func _advance_automatic() -> void:
-	if not source_key.is_empty():
-		var preview := run.preview_absorption(absorb_target, source_key)
-		if preview.is_empty():
-			source_key = ""
-		elif imprint_decision.get("target") == absorb_target and imprint_decision.get("source") == source_key:
-			var decision := imprint_decision
-			imprint_decision = {}
-			_commit_absorption(absorb_target, source_key, decision.id, decision.replace, preview.gain)
-		elif preview.slots > 0 and not preview.imprints.is_empty():
-			_show_absorb_preview(source_key)
-		else:
-			_commit_absorption(absorb_target, source_key, "", -1, preview.gain)
-		if not continuous or growth_dialog:
-			return
-
-	# Consume reserves first, then work backward through deployed slots.
-	for slot in range(run.army.size() - 1, -1, -1):
-		var key := run.unit_key(slot)
-		var preview := run.preview_absorption(absorb_target, key)
-		if preview.is_empty():
-			continue
-		source_key = key
-		refresh()
-		status("Next: %s · +%d XP (%s) · Release Absorb to stop." % [
-			_unit_location(run.hero_at(slot), slot), preview.gain, _experience_text(preview.experience)])
-		return
-	_finish_automatic("No eligible allies remain for automatic absorption.")
 
 func _experience_text(experience: Dictionary) -> String:
 	var text := "%d %s base + %d accumulated + %d Awakening" % [
@@ -654,44 +664,46 @@ func _experience_text(experience: Dictionary) -> String:
 		text += " + %d Research" % int(experience.research)
 	return text
 
-func _focus_formation() -> void:
+func _focus_reserves() -> void:
 	for item: Button in formation_row.get_children():
 		if not item.disabled:
 			item.grab_focus()
 			return
 
-func _absorption_status() -> void:
-	status("Single absorption  ·  Choose a source hero, then confirm. The highlighted target survives.")
-
 func _stop_absorption() -> void:
-	imprint_decision = {}
+	absorption_mode = false
+	tutorial_absorption_gain = 0
+	field.cancel_pointer()
 	if growth_dialog:
 		_close()
 	growth_dialog = false
 	absorb_target = ""
 	source_key = ""
-	continuous = false
-	moving = false
-	_release_absorb()
 	_show_harvest(run.finish_absorption_session())
-	status("Formation ready.")
+	status("Drag characters to deploy them.")
 	refresh()
 	if not absorb_button.disabled:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
-		if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
+		if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 			if core_debug == null:
 				core_debug = load("res://game/screens/rune_core_debug.gd").new()
 			core_debug.open(self)
 			get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel") and (growth_dialog or not absorb_target.is_empty() or moving):
-		_stop_absorption()
-		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("ui_cancel"):
+		if growth_dialog or not absorb_target.is_empty() or absorption_mode:
+			_stop_absorption()
+			get_viewport().set_input_as_handled()
+		elif field.pointer != -2:
+			field.cancel_pointer()
+			get_viewport().set_input_as_handled()
 
 func _cover_keyboard_focus() -> void:
+	field.cancel_pointer()
+	relic_shop_panel.hide_tooltip()
 	for item: Control in ui.find_children("*", "Control", true, false):
 		if item.focus_mode == Control.FOCUS_ALL:
 			covered_focus.append(item)
@@ -712,8 +724,9 @@ func _growth_card(title: String, subtitle: String, height: float) -> Panel:
 	return card
 
 func _unit_location(hero: Dictionary, slot: int) -> String:
-	var location := "Slot %d" % (slot + 1) if slot < run.capacity else "Reserve %d" % (slot - run.capacity + 1)
-	return "%s (%s)" % [Display.unit_name(hero), location]
+	if slot < run.capacity:
+		return Display.unit_name(hero)
+	return "%s (Reserve %d)" % [Display.unit_name(hero), slot - run.capacity + 1]
 
 func _show_absorb_preview(key: String) -> void:
 	var preview := run.preview_absorption(absorb_target, key)
@@ -724,15 +737,19 @@ func _show_absorb_preview(key: String) -> void:
 	refresh()
 	var recipient := run.hero_at(run.slot_for(absorb_target))
 	var donor := run.hero_at(run.slot_for(key))
-	var card := _growth_card("Choose an imprint" if continuous else "Confirm absorption", "%s gains %d XP · Level %d" % [
+	var card := _growth_card("Confirm absorption", "%s gains %d XP · Level %d" % [
 		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
 	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
 	place(card, warning, 25, 125, 740, 42)
 	place(card, UI.label(_experience_text(preview.experience), 22, UI.MUTED), 25, 173, 740, 42)
 	var choice := OptionButton.new()
+	UI.style_choice(choice)
 	choice.add_theme_font_size_override("font_size", 21)
 	choice.add_item("Continue without inheriting an imprint")
 	var choices := [{"id": "", "replace": -1}]
+	var imprint_icon := Art.texture("research", "evolution")
+	choice.add_theme_constant_override("icon_max_width", 27)
+	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
 	var full: bool = recipient.imprints.size() >= preview.slots
 	for id: String in preview.imprints:
 		if preview.slots == 0:
@@ -742,9 +759,13 @@ func _show_absorb_preview(key: String) -> void:
 			for index in recipient.imprints.size():
 				var replaced: Dictionary = Growth.DATA.imprints[recipient.imprints[index]]
 				choice.add_item("%s replaces %s" % [imprint.name, replaced.name])
+				if imprint_icon != null:
+					choice.set_item_icon(choice.item_count - 1, imprint_icon)
 				choices.append({"id": id, "replace": index})
 		else:
 			choice.add_item("Inherit " + imprint.name)
+			if imprint_icon != null:
+				choice.set_item_icon(choice.item_count - 1, imprint_icon)
 			choices.append({"id": id, "replace": -1})
 	var heading := "Choose an imprint to inherit" if choices.size() > 1 else "No eligible imprint to inherit"
 	if full and choices.size() > 1:
@@ -761,61 +782,52 @@ func _show_absorb_preview(key: String) -> void:
 		place(card, UI.label("Imprints change combat. Inheriting one is optional.", 19, UI.GOLD), 25, 420, 745, 33)
 	var target := absorb_target
 	button(card, "Cancel", _cancel_preview, 25, 468, 216).grab_focus()
-	button(card, "Apply choice" if continuous else "Absorb source", func():
+	button(card, "Absorb source", func():
 		var decision: Dictionary = choices[choice.selected]
-		if continuous and held_input == null:
-			imprint_decision = {"target": target, "source": key, "id": decision.id, "replace": decision.replace}
-			_close()
-			growth_dialog = false
-			_finish_automatic("Imprint choice ready. Hold Absorb to continue.")
-			absorb_button.grab_focus()
-		else:
-			_commit_absorption(target, key, decision.id, decision.replace, preview.gain)
+		_commit_absorption(target, key, decision.id, decision.replace, preview.gain)
 	, 494, 468, 276, "gold")
 
 func _cancel_preview() -> void:
-	if continuous:
-		_stop_absorption()
-		return
 	_close()
 	growth_dialog = false
 	source_key = ""
-	_absorption_status()
+	absorb_target = ""
+	status("Drag an unlocked source onto its recipient.")
 	refresh()
-	_focus_formation()
+	_focus_reserves()
 
 func _commit_absorption(target: String, donor: String, imprint: String, replace: int, gain: int) -> void:
-	if target != absorb_target or (not continuous and not growth_dialog) or (growth_dialog and donor != source_key):
+	if target != absorb_target or donor != source_key:
 		return
 	var had_overflow := run.overflow() > 0
 	var preview := run.preview_absorption(target, donor)
-	if not run.confirm_absorption(target, donor, imprint, replace, continuous):
-		if continuous and not growth_dialog:
-			_finish_automatic("Absorption could not be saved. Both heroes are still available.")
-		else:
-			status("Absorption could not be saved. Both heroes are still available.")
+	var battlefield_drag := run.slot_for(donor) < run.capacity
+	if not run.confirm_absorption(target, donor, imprint, replace):
+		status("Absorption could not be saved. Both heroes are still available.")
+		if not growth_dialog:
+			absorb_target = ""
+			source_key = ""
+			refresh()
 		return
 	_close()
 	growth_dialog = false
 	source_key = ""
 	selected = run.slot_for(target)
-	if not continuous:
-		absorb_target = ""
-	_tutorial_event("absorb")
+	absorb_target = ""
+	field.celebrate(selected, UI.PURPLE)
+	if battlefield_drag and _tutorial_enabled() and not tutorial.is_done(Tutorial.ABSORPTION_LESSON):
+		tutorial_absorption_gain = gain
+		_tutorial_event("absorb_drag_v2")
 	if preview.get("slots", 0) > 0 and not preview.get("imprints", []).is_empty():
 		_tutorial_event("imprint")
 	if had_overflow and run.overflow() == 0:
 		_tutorial_event("clear_overflow")
 	core_panel.notify(run.cores.notices)
 	_show_harvest(run.last_harvest)
-	status(("Source absorbed. %d XP gained. Release Absorb to stop." if continuous else "Source absorbed. %d XP gained.") % gain)
+	status("Source absorbed. %d XP gained." % gain)
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
-	elif continuous and held_input == null:
-		_finish_automatic("Automatic absorption paused. Hold Absorb to continue.")
-	else:
-		absorb_button.grab_focus()
 
 func _show_promotion() -> void:
 	var options := run.promotion_options(selected)
@@ -831,7 +843,8 @@ func _show_promotion() -> void:
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
-		place(column, UI.label(option.name, 27, UI.GOLD, true), 16, 9, 331, 49)
+		place(column, Art.image(Art.texture("research", "evolution")), 13, 16, 37, 37)
+		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
 		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
 		place(column, UI.label("Passive   +%d%% %s" % [
 			roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 111, 331, 44)
@@ -849,12 +862,11 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	growth_dialog = false
 	selected = run.slot_for(key)
 	status("Promoted to %s." % run.hero_at(selected).subclass)
+	field.celebrate(selected, UI.GOLD)
 	_tutorial_event("promotion")
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
-	elif continuous and held_input == null:
-		_finish_automatic("Automatic absorption paused. Hold Absorb to continue.")
 
 func _lock() -> void:
 	if selected >= 0 and not run.army[selected].is_empty():
@@ -875,15 +887,13 @@ func spin_reels(final_grid: Array) -> void:
 		await _play_spin(final_grid)
 
 func _play_spin(final_grid: Array) -> void:
-	if rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
+	if absorption_mode or rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
 		return
 	summon_panel.hide()
 	cascade_label.text = ""
 	rolling = true
 	selected = -1
 	source_key = ""
-	continuous = false
-	moving = false
 	refresh()
 	var outcome := run.spin_random() if final_grid.is_empty() else run.spin(final_grid)
 	if outcome.is_empty():
@@ -893,6 +903,8 @@ func _play_spin(final_grid: Array) -> void:
 		return
 	run.preparation_locked = true
 	_tutorial_event("spin")
+	if run.wave > 1:
+		_tutorial_event("reinforce")
 	refresh()
 	var initial_notices: Array = outcome.notices.filter(func(entry):
 		return run.cores.definition(entry.id).trigger in ["before_paid_spin", "after_initial_symbols_generated", "initial_board_transformed", "absorption_completed"])
@@ -942,7 +954,7 @@ func _animate_reels(final_grid: Array, frames: int, locked_cell := -1) -> void:
 		await get_tree().create_timer(0.055).timeout
 
 func _nudge(reel: int, reverse := false) -> void:
-	if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
+	if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 		cascade_label.text = ""
 		var outcome := run.nudge(reel, reverse)
 		if not outcome.is_empty():
@@ -963,10 +975,15 @@ func _show_summons(results: Array) -> void:
 		summon_rows.remove_child(child)
 		child.queue_free()
 	summon_panel.visible = not results.is_empty()
+	if summon_panel.visible and Visuals.decorative():
+		var featured := results.any(func(result): return result.rarity in ["SSR", "UR"])
+		var glow := Color("#ffe1aa") if featured else Color("#dab9ff")
+		summon_panel.modulate = glow
+		create_tween().tween_property(summon_panel, "modulate", Color.WHITE, 0.38)
 	for result: Dictionary in results:
 		var row := HBoxContainer.new()
 		var sprite := TextureRect.new()
-		sprite.texture = Sprites.icon({"class": result["class"], "role": result.get("role", ""), "rarity": result.rarity})
+		sprite.texture = Sprites.portrait(result["class"])
 		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		sprite.custom_minimum_size = Vector2(47, 54)
@@ -989,6 +1006,8 @@ func _show_summons(results: Array) -> void:
 	summon_panel.size.y = 74 + summon_scroll.size.y
 
 func _start_battle() -> void:
+	if absorption_mode:
+		return
 	if battle != null:
 		return
 	if not run.active or run.overflow() > 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
@@ -1000,14 +1019,11 @@ func _start_battle() -> void:
 	selected = -1
 	absorb_target = ""
 	source_key = ""
-	continuous = false
-	moving = false
-	paused = false
 	accumulator = 0
 	run.preparation_locked = true
 	battle = Battle.new(run)
 	field.battle = battle
-	status("Automatic battle in progress.")
+	status("Battle paused. Tap Resume to begin." if paused else "Automatic battle in progress.")
 	_tutorial_event("battle")
 	refresh()
 
@@ -1023,26 +1039,35 @@ func _pause() -> void:
 				_results()
 		else:
 			status(profile.notice)
-	elif battle != null:
+	elif run.active:
 		paused = not paused
-		pause_button.text = "Resume" if paused else "Pause"
+		if battle != null:
+			status("Battle paused." if paused else "Automatic battle in progress.")
+		_refresh_battle_controls()
+
+func _refresh_battle_controls() -> void:
+	pause_button.disabled = not run.active and run.pending.is_empty()
+	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
+	pause_button.modulate = UI.GOLD if paused else Color.WHITE
+	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
+	speed_button.text = "Speed ×%d" % speed
+	speed_button.tooltip_text = "Battle speed · tap to cycle ×1, ×2, ×3"
 
 func _speed() -> void:
 	speed = speed % 3 + 1
-	speed_button.text = "Speed ×%d" % speed
+	Visuals.battle_speed = speed
+	if Visuals.save() != OK:
+		status("Battle speed preference could not be saved.")
+	_refresh_battle_controls()
 
 func _process(delta: float) -> void:
-	if held_input != null:
-		hold_time += delta
-		if not long_press and hold_time >= ABSORB_HOLD:
-			long_press = true
-			_begin_automatic()
-		if continuous and not growth_dialog:
-			next_absorb -= delta
-			if next_absorb <= 0.0:
-				next_absorb = ABSORB_INTERVAL
-				_advance_automatic()
-	if battle == null or paused:
+	if absorption_mode:
+		absorb_clock = fposmod(absorb_clock + delta, TAU)
+		var strength := 0.74 + sin(absorb_clock * 3.0) * 0.24 if not Visuals.reduced else 0.85
+		absorb_glow.shadow_color = Color(0.77, 0.37, 1.0, strength)
+	if not is_instance_valid(overlay):
+		field.animate(delta)
+	if battle == null:
 		return
 	if battle.finished:
 		if relic_finish_time > 0.0:
@@ -1052,6 +1077,8 @@ func _process(delta: float) -> void:
 			field.queue_redraw()
 			if relic_finish_time <= 0.0:
 				_finish_battle()
+		return
+	if paused:
 		return
 	accumulator += minf(delta, 0.25) * speed
 	while accumulator >= 1.0 / 60.0 and not battle.finished:
@@ -1104,7 +1131,9 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	place(ui, shade, 0, 0, 1920, 1080)
 	_update_tutorial()
 	var card := panel(shade, 46, 40, 1828, 1000)
-	place(card, UI.label(title, 50, UI.GOLD, true), 28, 17, 1470, 65)
+	if title == "Rune Legion" or title in ["Victory", "Defeat"]:
+		_paint(card, Art.texture("environment", "sanctum", Art.SANCTUM), Rect2(2, 2, 1824, 996))
+	place(card, UI.label(title, 62 if title == "Rune Legion" else 50, UI.GOLD, true), 28, 12, 1470, 73)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
 	button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
 	return card
@@ -1133,16 +1162,55 @@ func _main_menu() -> void:
 	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
 	resume.disabled = not can_resume
 	var checkpoint := "%s   ·   %s   ·   Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if not resume.disabled else "No resumable campaign"
-	place(card, UI.label(checkpoint, 26, UI.IVORY), 410, 175, 1180, 58)
+	place(card, UI.label(checkpoint, 22, UI.IVORY), 42, 141, 1080, 28)
 	button(card, "Campaign", _campaign, 40, 250, 345)
 	button(card, "Permanent Research", _research, 40, 325, 345)
 	button(card, "Help & Tutorials", guide.help, 40, 400, 345)
+	button(card, "Settings", _settings, 40, 475, 345)
 	if not run.result.is_empty():
-		button(card, "Run Results", _results, 40, 475, 345)
+		button(card, "Run Results", _results, 40, 550, 345)
 	if not can_resume:
 		for item in card.get_children():
 			if item is Button and item.text == "Back":
 				item.hide()
+
+func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -> void:
+	var image := Art.image(asset, true)
+	image.modulate = Color(strength, strength, strength)
+	place(parent, image, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	var shade := ColorRect.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if Visuals.quality > 0:
+		var veil := ShaderMaterial.new()
+		veil.shader = Veil
+		shade.material = veil
+	else:
+		shade.color = Color("#150a23a9")
+	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+
+func _settings() -> void:
+	var card := _modal("Visual Settings", "Choose the presentation that works best on your display.", true, _main_menu)
+	var quality := OptionButton.new()
+	UI.style_choice(quality)
+	quality.add_item("Low")
+	quality.add_item("High")
+	quality.select(Visuals.quality)
+	quality.add_theme_font_size_override("font_size", 24)
+	place(card, UI.label("Visual quality", 25), 45, 174, 220, 64)
+	place(card, quality, 290, 174, 260, 64)
+	var reduced := CheckButton.new()
+	reduced.text = "Reduced effects"
+	reduced.button_pressed = Visuals.reduced
+	reduced.add_theme_font_size_override("font_size", 25)
+	place(card, reduced, 45, 254, 465, 64)
+	var feedback := UI.label("", 21, UI.MUTED)
+	place(card, feedback, 45, 324, 1100, 52)
+	quality.item_selected.connect(func(value):
+		Visuals.quality = value
+		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
+	reduced.toggled.connect(func(value):
+		Visuals.reduced = value
+		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 
 func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
@@ -1166,8 +1234,12 @@ func _resume_campaign() -> void:
 
 func _campaign(mode_index := 0) -> void:
 	var mode: String = Campaign.MODES[mode_index]
-	var card := _modal("Campaign Map", "Choose a chapter and difficulty. Permanent research carries into each campaign.", false, _main_menu)
+	var introduction := "Choose a chapter and difficulty. Permanent research carries into each campaign."
+	if _tutorial_enabled() and not tutorial.is_done("campaign_select") and not run.active:
+		introduction = "Choose an unlocked chapter and tap Start Campaign to summon your first recruits."
+	var card := _modal("Campaign Map", introduction, false, _main_menu)
 	var modes := OptionButton.new()
+	UI.style_choice(modes)
 	for difficulty: String in Campaign.MODES:
 		modes.add_item(difficulty)
 	modes.select(mode_index)
@@ -1184,6 +1256,7 @@ func _campaign(mode_index := 0) -> void:
 func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> void:
 	var card := panel(parent, 30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351)
 	var endless := chapter == Campaign.ENDLESS
+	_paint(card, Art.background("abyssal_realm" if endless else chapter), Rect2(2, 2, 571, 347), 0.48)
 	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
 	var tint := Color(definition.get("color", "#bf9df1"))
 	var name_text: String = definition.get("name", "Endless Mode")
@@ -1191,6 +1264,7 @@ func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -
 	var available := Campaign.available(profile.campaign_records, chapter, mode)
 	var line := ColorRect.new()
 	line.color = tint
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(card, line, 14, 14, 4, 319)
 	place(card, UI.label(name_text, 32, tint, true), 31, 20, 510, 48)
 	if endless:
@@ -1227,6 +1301,8 @@ func _request_new_run(chapter: String, difficulty: String) -> void:
 	_new_run(chapter, difficulty)
 
 func _new_run(chapter: Variant, difficulty: String) -> void:
+	absorption_mode = false
+	tutorial_absorption_gain = 0
 	var started := false
 	if chapter is int:
 		started = run.start(chapter, difficulty) and run.save()
@@ -1236,17 +1312,14 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)
 		return
-	authorized_target = ""
-	imprint_decision = {}
 	summon_panel.hide()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
-	continuous = false
-	moving = false
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()
+	_tutorial_event("choose_campaign")
 	status("%s · %s campaign started." % [run.chapter_name(), difficulty])
 	_show_machine()
 
@@ -1257,6 +1330,9 @@ func _research(_focus := "rare") -> void:
 
 func _results() -> void:
 	var card := _modal(run.result, "%s  ·  %s" % [run.chapter_name(), run.difficulty], true, _main_menu)
+	if Visuals.decorative():
+		card.modulate = Color("#d9c9ff") if run.result == "Defeat" else Color("#ffe2ad")
+		create_tween().tween_property(card, "modulate", Color.WHITE, 0.55)
 	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
 		"Highest wave reached   %s" % peak,

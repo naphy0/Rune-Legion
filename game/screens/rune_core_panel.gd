@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Visuals := preload("res://game/components/visual_settings.gd")
+const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const COLORS := {"Common": Color("#aeb4be"), "Rare": Color("#7bbfea"), "SR": Color("#c49af5"), "SSR": Color("#f2c479")}
@@ -93,11 +95,13 @@ func notify(entries: Array) -> void:
 	banner_tween.tween_callback(banner.hide)
 	if pulse != null:
 		pulse.kill()
-	pulse = screen.create_tween().set_parallel()
+		pulse = null
 	for index in sockets.size():
 		var socket := sockets[index]
 		socket.modulate = Color.WHITE
-		if by_id.has(engine.state.sockets[index]):
+		if Visuals.decorative() and by_id.has(engine.state.sockets[index]):
+			if pulse == null:
+				pulse = screen.create_tween().set_parallel()
 			socket.modulate = Color(1.75, 1.42, 0.88)
 			pulse.tween_property(socket, "modulate", Color.WHITE, 0.55)
 
@@ -252,7 +256,9 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var heading := UI.label(core.name, 26 if compact else 35, UI.IVORY, true)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var left := 70 if compact else 106
-	screen.place(tile, UI.label(core.icon, 42 if compact else 66, tint), 16, 9, left - 18, 77)
+	var symbol := Art.texture("cores", id)
+	var icon: Control = Art.image(symbol) if symbol != null else UI.label(core.icon, 42 if compact else 66, tint)
+	screen.place(tile, icon, 14, 11, left - 19, 73)
 	screen.place(tile, heading, left, 16, width - left - 15, 57)
 	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 76, width - left - 18, 32)
 	var description := UI.label(core.description, 19 if compact else 24)

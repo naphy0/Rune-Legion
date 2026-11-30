@@ -31,7 +31,7 @@ func _run() -> void:
 	_summons()
 	_nudges_and_rewards()
 	_harvest()
-	await _automatic_screen()
+	await _manual_absorption_screen()
 	await _debug()
 	_clean()
 	print("Phase 4A.3.2 advanced cores: %d checks, %d failures" % [checks, failed])
@@ -259,7 +259,7 @@ func _harvest() -> void:
 	run = Run.new(run.profile, RUN_SAVE)
 	check(run.army_count() == 3, "Queued summon is not duplicated after another reload")
 
-func _automatic_screen() -> void:
+func _manual_absorption_screen() -> void:
 	var screen := Screen.instantiate()
 	var run := fresh(["soul"])
 	run.cores.state.soul_progress = 4
@@ -269,16 +269,13 @@ func _automatic_screen() -> void:
 	screen.profile = run.profile
 	root.add_child(screen)
 	await process_frame
-	screen.selected = 0
-	screen.authorized_target = run.unit_key(0)
-	screen.held_input = InputEventMouseButton.new()
-	screen._begin_automatic()
-	screen._advance_automatic()
-	screen._advance_automatic()
-	check(run.army_count() == 2 and run.cores.state.soul_pending == 1, "Campaign hold queues Harvester without creating a donor")
-	screen._advance_automatic()
-	check(run.army_count() == 2 and not screen.continuous and run.cores.state.soul_pending == 0,
-		"Ending automatic absorption grants Harvester through the campaign UI")
+	screen._choose_absorption()
+	var donor := run.unit_key(1)
+	screen._drop_absorption(donor, run.unit_key(0))
+	if is_instance_valid(screen.overlay):
+		screen._commit_absorption(run.unit_key(0), donor, "", -1, run.absorb_value(1, 0))
+	check(run.slot_for(donor) == -1 and run.army_count() == 3 and run.cores.state.soul_pending == 0,
+		"Manual absorption consumes one donor and immediately awards the Rune Core recruit")
 	screen.queue_free()
 	await process_frame
 

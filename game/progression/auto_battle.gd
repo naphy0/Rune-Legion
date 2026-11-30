@@ -27,7 +27,7 @@ var ability_events: Array[Dictionary] = []
 var reinforcements: Array[Dictionary] = []
 
 static func formation(slot: int) -> Vector2:
-	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
+	return Run.default_deployment(slot)
 
 static func attack_period(hero: Dictionary) -> float:
 	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / maxf(hero.speed, 55)
@@ -51,7 +51,7 @@ func _init(run: Run, preview := false) -> void:
 		var role: Dictionary = Run.BALANCE.roles[hero["class"]]
 		var modifiers: Dictionary = hero.combat_effects
 		units.append({
-			"slot": slot, "friendly": true, "position": formation(slot),
+			"slot": slot, "friendly": true, "position": run.deployment_position(slot),
 			"display_name": Display.unit_name(hero), "rarity": hero.rarity,
 			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),
@@ -105,6 +105,9 @@ func _build_encounter(run: Run) -> void:
 		var leader := boss and index == count
 		var elite := kind == "Elite" and index == 0
 		var id: String = roster[(run.wave - 1 + index * 2) % roster.size()]
+		var art_id: String = id
+		if leader:
+			art_id = chapter.boss if kind == "Final Boss" else "judgment"
 		var definition: Dictionary = run.boss_definition() if leader else data.archetypes[id]
 		var rank_hp := (4.0 if kind == "Final Boss" else 2.7) if leader else (1.7 if elite else 1.0)
 		var rank_damage := 1.7 if leader else (1.3 if elite else 1.0)
@@ -113,10 +116,10 @@ func _build_encounter(run: Run) -> void:
 			float(opening.get("hp", 160)) * scale * rank_hp * mode.hp,
 			float(opening.get("attack", 24)) * scale * rank_damage * mode.damage,
 			float(opening.get("defense", 17)) * scale * armor,
-			run.enemy_essence(leader, elite), leader, elite))
+			run.enemy_essence(leader, elite), leader, elite, art_id))
 
 func _enemy(definition: Dictionary, slot: int, position: Vector2, hp: float,
-		attack: float, defense: float, reward: int, boss := false, elite := false) -> Dictionary:
+		attack: float, defense: float, reward: int, boss := false, elite := false, art_id := "warrior") -> Dictionary:
 	hp *= float(definition.get("hp", 1.0))
 	return {
 		"slot": slot, "friendly": false, "position": position, "display_name": definition.name,
@@ -124,7 +127,7 @@ func _enemy(definition: Dictionary, slot: int, position: Vector2, hp: float,
 		"defense": defense * float(definition.get("armor", 1.0)), "range": definition.get("range", 66.0),
 		"period": definition.get("period", 1.22), "motion": definition.get("motion", 125.0),
 		"critical": 0, "cooldown": 0.32, "modifiers": {}, "boss": boss, "elite": elite,
-		"essence_reward": reward, "rewarded": reward == 0, "definition": definition,
+		"essence_reward": reward, "rewarded": reward == 0, "definition": definition, "art_id": art_id,
 		"ability_due": 4.0 + slot * 0.55
 	}
 
