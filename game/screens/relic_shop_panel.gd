@@ -2,6 +2,7 @@ extends RefCounted
 
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
+const Relics := preload("res://game/progression/combat_relics.gd")
 const COLORS := {"Common": Color("#aeb4be"), "Rare": Color("#7bbfea"), "SR": Color("#c49af5"), "SSR": Color("#f2c479")}
 
 var screen: Control
@@ -52,7 +53,8 @@ func refresh_bar() -> void:
 		var locked: bool = slot >= int(shop.state.unlocked)
 		item.disabled = relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
-		item.text = ("🔒" if locked else "◇") if relic.is_empty() else "%s %d" % [definition.icon, int(relic.level)]
+		if relic.is_empty():
+			item.text = "🔒" if locked else "◇"
 		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
 		var tint: Color = COLORS.get(definition.get("rarity"), UI.LINE if locked else UI.MUTED)
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
@@ -63,12 +65,51 @@ func refresh_bar() -> void:
 			style.content_margin_bottom = 2
 			style.draw_center = state != "focus"
 			item.add_theme_stylebox_override(state, style)
+	update_relic_activity()
+
+func update_relic_activity() -> void:
+	var battle = screen.battle
+	var slots: Array = screen.run.shop.state.slots
+	for index in relic_buttons.size():
+		var item := relic_buttons[index]
+		var relic: Dictionary = slots[index]
+		var tint := Color.WHITE
+		if relic.is_empty():
+			item.modulate = tint
+			continue
+		var definition: Dictionary = screen.run.shop.definition(relic.id)
+		var caption := "%s %d" % [definition.icon, int(relic.level)]
+		if battle != null:
+			var kind: String = definition.effect.type
+			var elapsed: float = battle.elapsed
+			var latest: float = battle.relics.activations.get(relic.id, -INF)
+			if elapsed - latest < float(Relics.DATA.visuals.flash_duration):
+				tint = Color(1.55, 1.27, 0.76)
+			elif battle.relics.active(kind, battle):
+				tint = Color(1.16, 1.13, 1.1)
+			match kind:
+				"meteor":
+					caption += "\n%ds" % maxi(0, ceili(battle.relics.meteor_due - elapsed))
+				"revive":
+					caption += "\n×%d" % battle.relics.phoenix_charges
+		item.modulate = tint
+		if item.text != caption:
+			item.text = caption
+			item.add_theme_font_size_override("font_size", 13 if "\n" in caption else 16)
+		if battle != null and definition.effect.type in ["meteor", "revive"]:
+			item.tooltip_text = _relic_text(relic)
 	_update_detail()
 
 func _relic_text(relic: Dictionary) -> String:
 	var definition: Dictionary = screen.run.shop.definition(relic.id)
-	return "%s · Level %d
-%s" % [definition.name, int(relic.level), definition.description]
+	var suffix := ""
+	if screen.battle != null:
+		var relics = screen.battle.relics
+		if definition.effect.type == "meteor":
+			suffix = " · Impact in %ds" % maxi(0, ceili(relics.meteor_due - screen.battle.elapsed))
+		elif definition.effect.type == "revive":
+			suffix = " · %d charges left" % relics.phoenix_charges
+	return "%s · Level %d%s\n%s" % [definition.name, int(relic.level), suffix, Relics.describe(definition, int(relic.level))]
 
 func _hover(slot: int) -> void:
 	hovered = slot
@@ -94,7 +135,7 @@ func show_shop() -> void:
 	var next := shop.next_refresh()
 	var refresh_text := "Next refresh · Wave %d" % next if next <= run.wave_limit() else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
-	screen.place(card, UI.label("Army-wide relic abilities become active in Phase 4A.3.4.", 22, UI.MUTED), 30, 131, 1730, 34)
+	screen.place(card, UI.label("Equipped relics grant army-wide combat abilities.", 22, UI.MUTED), 30, 131, 1730, 34)
 	for index in shop.state.stock.size():
 		_offer(card, index, Vector2(30 + (index % 3) * 592, 175 + floori(index / 3.0) * 254))
 	screen.place(card, UI.label("Equipped Combat Relics", 28, UI.GOLD, true), 30, 690, 1100, 45)
@@ -120,7 +161,7 @@ func _offer(card: Panel, index: int, pos: Vector2) -> void:
 	var tile := _tile(card, pos, Vector2(568, 233), tint)
 	screen.place(tile, UI.label(relic.name, 33, UI.IVORY, true), 20, 10, 520, 47)
 	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, 520, 37)
-	var copy := UI.label(relic.description, 22, UI.MUTED)
+	var copy := UI.label(Relics.describe(relic, maxi(1, level)), 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, copy, 20, 100, 528, 61)
 	var action := "SOLD" if offer.sold else "Max Level" if capped else "Upgrade to %d" % (level + 1) if level > 0 else "Buy"
@@ -161,7 +202,9 @@ func _compare(card: Panel, pos: Vector2, action: String, id: String, level: int)
 	var tile := _tile(card, pos, Vector2(625, 220), COLORS[relic.rarity])
 	screen.place(tile, UI.label("%s · Level %d" % [action, level], 23, COLORS[relic.rarity]), 20, 14, 565, 40)
 	screen.place(tile, UI.label(relic.name, 33, UI.IVORY, true), 20, 66, 565, 50)
-	screen.place(tile, UI.label(relic.description, 22, UI.MUTED), 20, 136, 565, 58)
+	var ability := UI.label(Relics.describe(relic, level), 20, UI.MUTED)
+	ability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	screen.place(tile, ability, 20, 136, 565, 65)
 
 func _buy(index: int, replacement := -1) -> void:
 	if screen.run.buy_relic(index, replacement):

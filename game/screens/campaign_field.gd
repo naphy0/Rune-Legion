@@ -4,6 +4,7 @@ const Battle := preload("res://game/progression/auto_battle.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
+const RelicEffects := preload("res://game/screens/relic_effects.gd")
 const BACKDROP := preload("res://assets/art/hollow_sanctum.webp")
 
 signal picked(slot: int)
@@ -32,7 +33,7 @@ func _draw() -> void:
 	draw_line(Vector2(478, 85), Vector2(478, 605), Color("#c8ab7355"), 2)
 	draw_string(UI.SERIF, Vector2(32, 52), "LEGION", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
 	draw_string(UI.SERIF, Vector2(1010, 52), "HOSTILE FRONT", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
-	var display := battle if battle != null else Battle.new(run)
+	var display := battle if battle != null else Battle.new(run, true)
 	if battle == null and run.active:
 		for slot in run.capacity:
 			var point := Battle.formation(slot)
@@ -48,10 +49,16 @@ func _draw() -> void:
 			draw_arc(point + Vector2(0, 36), 34, 0, TAU, 32, tint, 2, true)
 			if run.army[slot].is_empty():
 				draw_string(ThemeDB.fallback_font, point + Vector2(-6, 10), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, tint)
+	if battle != null:
+		RelicEffects.draw_ground(self, battle)
 	if run.active or battle != null:
 		for unit in display.units:
 			if unit.hp > 0:
 				_draw_unit(unit)
+				if battle != null:
+					RelicEffects.draw_states(self, battle, unit)
+	if battle != null:
+		RelicEffects.draw_events(self, battle)
 	for effect in display.effects:
 		_draw_effect(effect)
 
