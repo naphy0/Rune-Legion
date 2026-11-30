@@ -111,24 +111,68 @@ func inspect(index: int) -> void:
 	var core := run.cores.definition(id)
 	var card := _dialog("Socket %d" % (index + 1), run.cores.status(id), screen._close)
 	_core_card(card, id, 40, 155, 660)
-	if core.effect != "class_weight":
-		return
+	match core.effect:
+		"class_weight", "class_ban":
+			_class_picker(card, index, core.effect == "class_ban")
+		"memory":
+			_memory_picker(card, index)
+		"restore":
+			_echo_picker(card, index)
+
+func _class_picker(card: Panel, index: int, ban: bool) -> void:
+	var run: Run = screen.run
 	screen.place(card, UI.label("Choose a base class", 30, UI.GOLD, true), 750, 156, 735, 50)
 	for class_index in Run.CATALOG.classes.size():
 		var symbol: String = Run.CATALOG.classes[class_index]
 		var item: Button = screen.button(card, "%s  ·  %.2f%%" % [symbol, run.symbol_probability(class_index) * 100.0],
-			_select_class.bind(index, symbol), 750 + (class_index % 2) * 365, 220 + floori(class_index / 2.0) * 82, 340,
-			"gold" if run.cores.state.magnet == symbol else "secondary")
-		item.name = "ClassMagnet" + symbol
+			_select_class.bind(index, symbol, ban), 750 + (class_index % 2) * 365, 220 + floori(class_index / 2.0) * 82, 340,
+			"gold" if symbol == (run.cores.state.ban if ban else run.cores.state.magnet) else "secondary")
+		item.name = ("SymbolBan" if ban else "ClassMagnet") + symbol
 
-func _select_class(index: int, symbol: String) -> void:
+func _select_class(index: int, symbol: String, ban: bool) -> void:
 	var run: Run = screen.run
-	if not run.select_magnet(symbol):
+	if not (run.select_ban(symbol) if ban else run.select_magnet(symbol)):
 		_save_error()
 		return
 	screen.refresh()
 	notify([{"id": run.cores.state.sockets[index], "message": "%s selected." % symbol}])
 	inspect(index)
+
+func _memory_picker(card: Panel, socket: int) -> void:
+	var run: Run = screen.run
+	var title := "Choose a natural symbol" if not run.grid.is_empty() else "Spin to reveal symbols first"
+	screen.place(card, UI.label(title, 30, UI.GOLD, true), 750, 156, 735, 50)
+	for cell in run.grid.size():
+		var symbol: String = run.grid[cell]
+		var item: Button = screen.button(card, "%d · %s" % [cell + 1, symbol], _lock_cell.bind(socket, cell),
+			750 + (cell % 3) * 245, 220 + floori(cell / 3.0) * 82, 225,
+			"gold" if cell == int(run.cores.state.memory_cell) else "secondary")
+		item.disabled = symbol == Run.Cores.WILD or not run.cores.available("memory")
+
+func _lock_cell(socket: int, cell: int) -> void:
+	if not screen.run.lock_memory(cell):
+		_save_error()
+		return
+	screen.refresh()
+	inspect(socket)
+
+func _echo_picker(card: Panel, socket: int) -> void:
+	var engine: Run.Cores = screen.run.cores
+	var row := 0
+	for id: String in engine.definition("echo_crystal").parameters.targets:
+		if engine.can_restore(id):
+			screen.button(card, "Restore " + engine.definition(id).name, _restore_core.bind(socket, id), 750, 156 + row * 65, 500)
+			row += 1
+	if row == 0:
+		screen.place(card, UI.label("No spent activation available", 27, UI.MUTED), 750, 156, 735, 50)
+
+func _restore_core(socket: int, id: String) -> void:
+	if not screen.run.restore_core_activation(id):
+		_save_error()
+		return
+	screen.refresh()
+	notify(screen.run.cores.notices)
+	inspect(socket)
 
 func show_offer() -> void:
 	var run: Run = screen.run

@@ -14,6 +14,7 @@ const CorePanel := preload("res://game/screens/rune_core_panel.gd")
 
 signal spin_visual_stage(kind: String, frame: Dictionary)
 
+var core_debug: RefCounted
 var core_panel: CorePanel
 var cascade_label: Label
 var summon_scroll: ScrollContainer
@@ -54,6 +55,7 @@ var absorb_button: Button
 var campaign_button: Button
 var research_button: Button
 var nudge_buttons: Array[Button] = []
+var reverse_buttons: Array[Button] = []
 var selected := -1
 var absorb_target := ""
 var source_key := ""
@@ -118,6 +120,8 @@ func _ready() -> void:
 	place(chassis, grid, 16, 20, 469, 232)
 	for reel in 3:
 		nudge_buttons.append(button(chassis, "Nudge ↓", _nudge.bind(reel), 16 + 160 * reel, 272, 149))
+		reverse_buttons.append(button(chassis, "↑", _nudge.bind(reel, true), 94 + 160 * reel, 272, 71))
+		reverse_buttons[reel].tooltip_text = "Nudge up"
 	spin_button = button(machine, "Spin", _spin, 38, 483, 469, "gold")
 	briefing = UI.label("", 23, UI.MUTED)
 	place(machine, briefing, 38, 551, 469, 72)
@@ -267,8 +271,15 @@ func refresh() -> void:
 	pause_button.disabled = battle == null and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	speed_button.text = "Speed ×%d" % speed
-	for item in nudge_buttons:
+	var reverse := run.cores.equipped("reverse")
+	for reel in 3:
+		var item := nudge_buttons[reel]
 		item.disabled = not ready or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
+		item.text = "↓" if reverse else "Nudge ↓"
+		item.tooltip_text = "Nudge down"
+		item.size.x = 72 if reverse else 149
+		reverse_buttons[reel].visible = reverse
+		reverse_buttons[reel].disabled = item.disabled
 	var hero := run.hero_at(selected)
 	lock_button.disabled = not ready or absorbing or hero.is_empty()
 	lock_button.text = "Unlock" if hero.get("locked", false) else "Lock"
@@ -316,7 +327,7 @@ func refresh() -> void:
 	field.absorbing = absorbing
 	field.queue_redraw()
 	if not rolling:
-		grid.show_symbols(run.grid, Run.winning_lines(run.grid))
+		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
 
 func _show_machine() -> void:
 	imprint_decision = {}
@@ -331,6 +342,7 @@ func _show_machine() -> void:
 	hero_panel.hide()
 	machine.show()
 	if is_instance_valid(field):
+		_show_harvest(run.finish_absorption_session())
 		refresh()
 
 func _show_odds() -> void:
@@ -451,6 +463,8 @@ func _release_absorb() -> void:
 	hold_time = -1.0
 	if continuous and not growth_dialog:
 		_finish_automatic("Automatic absorption stopped.")
+	elif continuous:
+		_show_harvest(run.finish_absorption_session())
 
 func _choose_absorption() -> void:
 	if long_press or absorb_button.disabled or run.unit_key(selected).is_empty():
@@ -492,8 +506,14 @@ func _finish_automatic(message: String) -> void:
 	continuous = false
 	absorb_target = ""
 	source_key = ""
+	_show_harvest(run.finish_absorption_session())
 	refresh()
 	status(message)
+
+func _show_harvest(summons: Array) -> void:
+	if not summons.is_empty():
+		_show_summons(summons)
+		core_panel.notify(run.cores.notices)
 
 func _advance_automatic() -> void:
 	if not source_key.is_empty():
@@ -547,12 +567,20 @@ func _stop_absorption() -> void:
 	continuous = false
 	moving = false
 	_release_absorb()
+	_show_harvest(run.finish_absorption_session())
 	status("Formation ready.")
 	refresh()
 	if not absorb_button.disabled:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+		if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
+			if core_debug == null:
+				core_debug = load("res://game/screens/rune_core_debug.gd").new()
+			core_debug.open(self)
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel") and (growth_dialog or not absorb_target.is_empty() or moving):
 		_stop_absorption()
 		get_viewport().set_input_as_handled()
@@ -649,7 +677,7 @@ func _cancel_preview() -> void:
 func _commit_absorption(target: String, donor: String, imprint: String, replace: int, gain: int) -> void:
 	if target != absorb_target or (not continuous and not growth_dialog) or (growth_dialog and donor != source_key):
 		return
-	if not run.confirm_absorption(target, donor, imprint, replace):
+	if not run.confirm_absorption(target, donor, imprint, replace, continuous):
 		if continuous and not growth_dialog:
 			_finish_automatic("Absorption could not be saved. Both heroes are still available.")
 		else:
@@ -662,6 +690,7 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	if not continuous:
 		absorb_target = ""
 	core_panel.notify(run.cores.notices)
+	_show_harvest(run.last_harvest)
 	status(("Source absorbed. %d XP gained. Release Absorb to stop." if continuous else "Source absorbed. %d XP gained.") % gain)
 	refresh()
 	if not run.promotion_options(selected).is_empty():
@@ -743,17 +772,17 @@ func _play_spin(final_grid: Array) -> void:
 	run.preparation_locked = true
 	refresh()
 	var initial_notices: Array = outcome.notices.filter(func(entry):
-		return run.cores.definition(entry.id).trigger in ["before_paid_spin", "after_initial_symbols_generated", "absorption_completed"])
+		return run.cores.definition(entry.id).trigger in ["before_paid_spin", "after_initial_symbols_generated", "initial_board_transformed", "absorption_completed"])
 	core_panel.notify(initial_notices)
-	await _animate_reels(outcome.initial, 10)
+	await _animate_reels(outcome.initial, 10, int(outcome.memory_cell))
 	var displayed: Array = []
 	for frame: Dictionary in outcome.frames:
 		match frame.kind:
 			"reroll":
 				core_panel.notify([{"id": frame.id, "message": frame.message + " · No Gold charged."}])
-				await _animate_reels(frame.board, 6)
+				await _animate_reels(frame.board, 6, int(outcome.memory_cell))
 			"resolve":
-				grid.show_symbols(frame.board, frame.lines)
+				grid.show_symbols(frame.board, frame.lines, -1, int(outcome.memory_cell) if frame.refills == 0 else -1)
 				displayed.append_array(frame.summons)
 				core_panel.notify(frame.notices)
 				_show_summons(displayed)
@@ -764,6 +793,8 @@ func _play_spin(final_grid: Array) -> void:
 					await get_tree().create_timer(0.36).timeout
 			"fall":
 				cascade_label.text = "Cascade %d/%d" % [frame.refills, outcome.refills]
+				if frame.refills == 1 and int(outcome.memory_cell) >= 0:
+					grid.show_symbols(grid.symbols, grid.wins)
 				var fading := grid.fade_symbols(frame.removed)
 				spin_visual_stage.emit("remove", frame)
 				await fading.finished
@@ -773,23 +804,24 @@ func _play_spin(final_grid: Array) -> void:
 	run.preparation_locked = false
 	rolling = false
 	_show_recruits(outcome, false)
+	core_panel.notify(outcome.notices.filter(func(entry): return run.cores.definition(entry.id).trigger == "spin_transaction_completed"))
 	if run.has_core_offer():
 		core_panel.show_offer()
 
-func _animate_reels(final_grid: Array, frames: int) -> void:
+func _animate_reels(final_grid: Array, frames: int, locked_cell := -1) -> void:
 	for frame in frames:
 		var animation := run.roll_symbols(animation_rng)
 		var visual_grid := final_grid.duplicate()
 		for cell in 9:
-			if frame < frames - 5 + (cell % 3) * 2:
+			if cell != locked_cell and frame < frames - 5 + (cell % 3) * 2:
 				visual_grid[cell] = animation[cell]
-		grid.show_symbols(visual_grid, [], frame + 10 - frames)
+		grid.show_symbols(visual_grid, [], frame + 10 - frames, locked_cell)
 		await get_tree().create_timer(0.055).timeout
 
-func _nudge(reel: int) -> void:
+func _nudge(reel: int, reverse := false) -> void:
 	if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 		cascade_label.text = ""
-		_show_recruits(run.nudge(reel))
+		_show_recruits(run.nudge(reel, reverse))
 
 func _show_recruits(outcome: Dictionary, announce := true) -> void:
 	if outcome.is_empty():
@@ -816,8 +848,13 @@ func _show_summons(results: Array) -> void:
 		var copy := VBoxContainer.new()
 		copy.add_theme_constant_override("separation", 0)
 		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
-		copy.add_child(UI.label("%s   ·   Chance %s" % [
-			Display.rarity_label(result.rarity), Display.chance(result.basis_points)], 17, Color(Display.RARITIES[result.rarity][1])))
+		var rarity_text := Display.rarity_label(result.rarity)
+		var original: String = result.get("original_rarity", result.rarity)
+		if original != result.rarity:
+			rarity_text = "%s → %s" % [Display.rarity_label(original), rarity_text]
+		else:
+			rarity_text += "   ·   Chance " + Display.chance(result.basis_points)
+		copy.add_child(UI.label(rarity_text, 17, Color(Display.RARITIES[result.rarity][1])))
 		row.add_child(copy)
 		summon_rows.add_child(row)
 	summon_title.text = "Summoned · %d" % results.size()

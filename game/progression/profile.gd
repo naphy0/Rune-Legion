@@ -3,9 +3,11 @@ extends RefCounted
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
 const VERSION := 1
+const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
 
+var core_unlocks: Array = []
 var crystals := 0
 var stage := 1
 var levels: Dictionary = {}
@@ -111,15 +113,25 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 	wave_receipts[run_id] = receipt
 	return receipt if _commit(previous) else {}
 
+func unlock_core(id: String) -> bool:
+	if not CORE_DATA.cores.has(id):
+		return false
+	if id in core_unlocks or not CORE_DATA.cores[id].get("locked", false):
+		return true
+	var previous := _snapshot()
+	core_unlocks.append(id)
+	return _commit(previous)
+
 func reset() -> bool:
 	var previous := _snapshot()
 	_apply({"crystals": 0, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
+	core_unlocks = data.get("core_unlocks", []).duplicate()
 	crystals = int(data.crystals)
 	stage = int(data.stage)
 	levels = data.levels.duplicate()
@@ -143,6 +155,9 @@ func _read(file_path: String) -> Dictionary:
 	if not _integer(data.get("stage")) or data.stage < 1 or data.stage > CONFIG.stages.size():
 		return {}
 	if not data.get("levels") is Dictionary or not data.get("milestones") is Array:
+		return {}
+	var unlocks: Variant = data.get("core_unlocks", [])
+	if not unlocks is Array or unlocks.any(func(id): return not id is String or not CORE_DATA.cores.has(id)):
 		return {}
 	var receipts: Variant = data.get("wave_receipts", {})
 	if not receipts is Dictionary:
