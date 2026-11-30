@@ -3,12 +3,15 @@ extends RefCounted
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
 const VERSION := 1
+const Research := preload("res://game/progression/permanent_research.gd")
 const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
 
 var core_unlocks: Array = []
 var tutorial := {}
+var research_ledger := {}
+var campaign_active := false
 var crystals := 0
 var stage := 1
 var levels: Dictionary = {}
@@ -75,7 +78,7 @@ func cost(id: String) -> int:
 	return int(CONFIG.upgrades[id].costs[level(id)])
 
 func can_buy(id: String) -> bool:
-	return requirement(id).is_empty() and crystals >= cost(id)
+	return not campaign_active and requirement(id).is_empty() and crystals >= cost(id)
 
 func buy(id: String) -> bool:
 	if not can_buy(id):
@@ -123,22 +126,69 @@ func unlock_core(id: String) -> bool:
 	core_unlocks.append(id)
 	return _commit(previous)
 
+func research_level(id: String) -> int:
+	return research_ledger.get(id, []).size()
+
+func research_blocker(id: String) -> String:
+	if not Research.DATA.nodes.has(id):
+		return "Unknown research"
+	if campaign_active:
+		return "Available between campaigns"
+	var node: Dictionary = Research.DATA.nodes[id]
+	if research_level(id) >= int(node.levels):
+		return "Max level"
+	for parent: String in node.requires:
+		if research_level(parent) == 0:
+			return "Prerequisites incomplete"
+	if crystals < Research.cost(id, research_level(id)):
+		return "Insufficient Rune Crystals"
+	return ""
+
+func buy_research(id: String) -> bool:
+	if not research_blocker(id).is_empty():
+		return false
+	var previous := _snapshot()
+	var paid := Research.cost(id, research_level(id))
+	if not research_ledger.has(id):
+		research_ledger[id] = []
+	research_ledger[id].append(paid)
+	crystals -= paid
+	return _commit(previous)
+
+func research_refund() -> int:
+	var total := 0
+	for payments: Array in research_ledger.values():
+		for paid in payments:
+			total += int(paid)
+	return total
+
+func reset_research() -> bool:
+	if campaign_active or research_ledger.is_empty():
+		return false
+	var previous := _snapshot()
+	crystals += research_refund()
+	research_ledger.clear()
+	return _commit(previous)
+
 func save_tutorial(state: Dictionary) -> bool:
 	var previous := _snapshot()
 	tutorial = state.duplicate(true)
 	return _commit(previous)
 
 func reset() -> bool:
+	if campaign_active:
+		return false
 	var previous := _snapshot()
 	_apply({"crystals": 0, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
 	core_unlocks = data.get("core_unlocks", []).duplicate()
 	tutorial = data.get("tutorial", {}).duplicate(true)
+	research_ledger = data.get("research_ledger", {}).duplicate(true)
 	crystals = int(data.crystals)
 	stage = int(data.stage)
 	levels = data.levels.duplicate()
@@ -162,6 +212,19 @@ func _read(file_path: String) -> Dictionary:
 	if not _integer(data.get("stage")) or data.stage < 1 or data.stage > CONFIG.stages.size():
 		return {}
 	if not data.get("levels") is Dictionary or not data.get("milestones") is Array:
+		return {}
+	var ledger: Variant = data.get("research_ledger", {})
+	if not ledger is Dictionary:
+		return {}
+	var spent := 0.0
+	for payments in ledger.values():
+		if not payments is Array or payments.is_empty():
+			return {}
+		for payment in payments:
+			if not _integer(payment) or payment <= 0:
+				return {}
+			spent += payment
+	if spent + float(data.crystals) > 1000000000:
 		return {}
 	var tutorial_data: Variant = data.get("tutorial", {})
 	if not tutorial_data is Dictionary:

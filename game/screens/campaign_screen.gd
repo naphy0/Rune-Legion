@@ -8,7 +8,8 @@ const Battle := preload("res://game/progression/auto_battle.gd")
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const Field := preload("res://game/screens/campaign_field.gd")
 const Grid := preload("res://game/screens/rune_grid.gd")
-const Research := preload("res://game/screens/research_tree.gd")
+const ResearchPanel := preload("res://game/screens/permanent_research_panel.gd")
+var permanent_research: ResearchPanel
 const Growth := Run.Growth
 const CorePanel := preload("res://game/screens/rune_core_panel.gd")
 
@@ -99,8 +100,9 @@ var relic_finish_time := 0.0
 func _ready() -> void:
 	if profile == null:
 		profile = Profile.new()
-	if run == null:
-		run = Run.new(profile)
+	var launch := run == null
+	if launch:
+		run = Run.new(profile, "user://legion_active_run.json", false)
 	add_child(ui)
 	resized.connect(_fit)
 	_fit()
@@ -118,6 +120,7 @@ func _ready() -> void:
 	place(header, hud, 300, 12, 951, 32)
 	relic_shop_panel = RelicShopPanel.new(self, header)
 	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
+	permanent_research = ResearchPanel.new(self)
 	research_button = button(header, "Research", _research, 1445, 27, 165)
 	campaign_button = button(header, "Campaign", _campaign, 1625, 27, 218)
 
@@ -234,7 +237,10 @@ func _ready() -> void:
 		refresh()
 		_show_promotion()
 	if not run.active:
-		_results()
+		if launch and not run.resumed_checkpoint:
+			_main_menu()
+		else:
+			_results()
 
 func _fit() -> void:
 	var ratio := minf(size.x / DESIGN.x, size.y / DESIGN.y)
@@ -448,8 +454,8 @@ func _update_odds() -> void:
 	lines.append("\n[b]Hero rarity · per winning line[/b]")
 	var odds := run.rarity_probabilities()
 	for index in odds.size():
-		lines.append("%s   %.2f%% %s" % [Run.CONFIG.rarities[index], odds[index] * 100.0, "" if profile.rarity_unlocked(index) else " · Locked"])
-	var modifier := profile.rarity_modifier()
+		lines.append("%s   %.2f%% %s" % [Run.CONFIG.rarities[index], odds[index] * 100.0, "" if run.rarity_unlocked(index) else " · Locked"])
+	var modifier := run.stat_profile().rarity_modifier()
 	lines.append("\n[b]Probability modifiers[/b]\n%s" % ("None" if modifier == "start" else Run.CONFIG.upgrades[modifier].name))
 	lines.append("\n[b]Machine effects[/b]\n%d Nudges available" % run.nudges_remaining())
 	for id: String in run.cores.state.sockets:
@@ -637,8 +643,11 @@ func _advance_automatic() -> void:
 	_finish_automatic("No eligible allies remain for automatic absorption.")
 
 func _experience_text(experience: Dictionary) -> String:
-	return "%d %s base + %d accumulated + %d Awakening" % [
+	var text := "%d %s base + %d accumulated + %d Awakening" % [
 		experience.base, experience.rarity, experience.accumulated, experience.awakening]
+	if int(experience.get("research", 0)) > 0:
+		text += " + %d Research" % int(experience.research)
+	return text
 
 func _focus_formation() -> void:
 	for item: Button in formation_row.get_children():
@@ -1104,6 +1113,12 @@ func _close() -> void:
 	covered_focus.clear()
 	_update_tutorial.call_deferred()
 
+func _main_menu() -> void:
+	var card := _modal("Rune Legion", "Prepare your legion and defeat the campaign bosses.", true)
+	button(card, "Campaign", _campaign, 40, 175, 345, "gold")
+	button(card, "Permanent Research", _research, 40, 250, 345)
+	button(card, "Help & Tutorials", guide.help, 40, 325, 345)
+
 func _campaign() -> void:
 	var card := _modal("Campaign", "A new run resets Gold, heroes, and wave progress. Permanent research carries over.")
 	var stages := OptionButton.new()
@@ -1122,7 +1137,9 @@ func _campaign() -> void:
 	place(card, modes, 40, 262, 500, 64)
 	button(card, "Start New Run", func(): _new_run(stages.selected + 1, choices[modes.selected]), 40, 356, 300, "gold")
 	if not run.active:
-		button(card, "Run Results", _results, 350, 356, 190)
+		button(card, "Permanent Research", _research, 350, 356, 270)
+		if not run.result.is_empty():
+			button(card, "Run Results", _results, 635, 356, 190)
 
 func _new_run(stage: int, difficulty: String) -> void:
 	authorized_target = ""
@@ -1142,22 +1159,10 @@ func _new_run(stage: int, difficulty: String) -> void:
 	status("New run started.")
 	_show_machine()
 
-func _research(focus := "rare") -> void:
-	var card := _modal("Permanent Research", "◆ %d Rune Crystals" % profile.crystals)
+func _research(_focus := "rare") -> void:
 	if run.earned + run.bonuses > 0 or profile.crystals > 0:
 		_tutorial_event("research")
-	var tree := Research.new()
-	tree.benefit_overrides = {"awakening": "+%d XP per absorption at each research level" % Growth.DATA.experience.awakening_bonus}
-	tree.profile = profile
-	tree.picked = focus
-	tree.purchase.connect(func(id: String):
-		if profile.buy(id):
-			_research(id)
-		else:
-			_close()
-			status(profile.notice)
-	)
-	place(card, tree, 28, 147, 1770, 822)
+	permanent_research.open()
 
 func _results() -> void:
 	var card := _modal(run.result, "%s  ·  Stage %d" % [run.difficulty, run.stage])

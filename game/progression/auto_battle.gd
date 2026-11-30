@@ -17,6 +17,9 @@ var attempt_id := Crypto.new().generate_random_bytes(16).hex_encode()
 var rng := RandomNumberGenerator.new()
 var relic_rng := RandomNumberGenerator.new()
 var relics: Relics
+var army_guard := 0.0
+var army_speed := 0.0
+var army_healing := 0.0
 
 static func formation(slot: int) -> Vector2:
 	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
@@ -25,7 +28,10 @@ static func attack_period(hero: Dictionary) -> float:
 	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / maxf(hero.speed, 55)
 
 func _init(run: Run, preview := false) -> void:
-	relics = Relics.new([] if preview else run.shop.state.slots)
+	relics = Relics.new([] if preview else run.shop.state.slots, run.research_snapshot.get("bonuses", {}))
+	army_guard = run.bonus("army_guard")
+	army_speed = run.bonus("army_speed")
+	army_healing = run.bonus("army_healing")
 	for slot in run.capacity:
 		var hero := run.hero_at(slot)
 		if hero.is_empty():
@@ -77,7 +83,7 @@ func advance(dt: float) -> void:
 			if unit.hp <= 0:
 				continue
 			var speed := relics.speed_factor(unit, elapsed)
-			var attack_speed := 1.0 + relics.value("attack_speed") if unit.friendly else 1.0
+			var attack_speed := 1.0 + relics.value("attack_speed") + army_speed if unit.friendly else 1.0
 			unit.cooldown -= dt * speed * attack_speed
 			_act(unit, dt * speed)
 	var allies := units.any(func(unit): return unit.friendly and unit.hp > 0)
@@ -117,7 +123,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 	var amount := 0.0
 	var ranged: bool = unit.range > 100
 	if healing:
-		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)))
+		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)))
 		target.hp += amount
 	else:
 		var critical := rng.randf() * 100.0 < float(unit.critical)
@@ -142,7 +148,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 func _damage(target: Dictionary, amount: float) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
-	var actual := minf(float(target.hp), relics.mitigate(self, target, amount))
+	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
 	target.hp -= actual
 	if target.hp <= 0:
 		if target.friendly:

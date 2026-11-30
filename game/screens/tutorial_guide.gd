@@ -11,6 +11,8 @@ var card: Panel
 var title: Label
 var body: Label
 var clock := 0.0
+var card_position := Vector2(1041, 444)
+var on_dismiss := Callable()
 
 func _init(campaign: Control, progress: Tutorial) -> void:
 	screen = campaign
@@ -19,7 +21,7 @@ func _init(campaign: Control, progress: Tutorial) -> void:
 	hide()
 
 func _ready() -> void:
-	card = screen.panel(self, 1041, 444, 443, 243)
+	card = screen.panel(self, card_position.x, card_position.y, 443, 243)
 	card.draw.connect(_draw_rune)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_theme_stylebox_override("panel", UI.surface(Color("#231834f5"), UI.GOLD))
@@ -90,11 +92,17 @@ func _draw_rune() -> void:
 
 func _acknowledge(skipped: bool) -> void:
 	model.resolve(current.get("id", ""), skipped)
-	screen._update_tutorial()
+	_dismiss()
 
 func _skip_all() -> void:
 	model.skip_all()
-	screen._update_tutorial()
+	_dismiss()
+
+func _dismiss() -> void:
+	if on_dismiss.is_valid():
+		on_dismiss.call()
+	else:
+		screen._update_tutorial()
 
 func help() -> void:
 	var panel: Panel = screen._modal("Help & Tutorials", "Read any lesson or replay context-sensitive guidance in your current campaign.", true)

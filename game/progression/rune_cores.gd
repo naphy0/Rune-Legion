@@ -16,6 +16,7 @@ var state: Dictionary
 var spin_uses := {}
 var notices: Array[Dictionary] = []
 var rules: Dictionary = DATA
+var base_nudges := 1
 var handlers := {}
 
 func _init() -> void:
@@ -341,7 +342,7 @@ func valid_state(data: Variant, classes: Array) -> bool:
 	for symbol in data.wild_classes.values():
 		if symbol not in classes:
 			return false
-	return data.base_nudges_spent <= 1 and data.spent.spin <= data.grants.spin and data.spent.nudge <= data.grants.nudge
+	return data.base_nudges_spent <= base_nudges and data.spent.spin <= data.grants.spin and data.spent.nudge <= data.grants.nudge
 
 static func _count(value: Variant) -> bool:
 	return (value is int or value is float) and value >= 0 and value == floor(value)

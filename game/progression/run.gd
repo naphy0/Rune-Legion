@@ -135,9 +135,13 @@ func promote(slot: int) -> bool:
 	army[slot].rank += 1
 	return true
 
+func stat_profile() -> Profile:
+	return profile
+
 func hero_at(slot: int) -> Dictionary:
 	if not _valid_slot(slot) or army[slot].is_empty():
 		return {}
+	var stats := stat_profile()
 	var entry := army[slot]
 	var hero: Dictionary = CATALOG.heroes[entry.id].duplicate()
 	hero.merge(entry)
@@ -148,12 +152,12 @@ func hero_at(slot: int) -> Dictionary:
 			faction_count += 1
 	var synergy := 1.0
 	if faction_count >= 2:
-		synergy += 0.08 * profile.level("synergy")
-	hero.hp = roundi(float(hero.hp) * growth.hp * synergy * (1.0 + 0.12 * profile.level("health")))
-	hero.attack = roundi(float(hero.attack) * growth.attack * synergy * (1.0 + 0.10 * profile.level("attack")))
-	hero.defense = roundi(float(hero.defense) * growth.defense * (1.0 + 0.10 * profile.level("defense")))
-	hero.speed = roundi(float(hero.speed) * growth.speed * (1.0 + 0.08 * profile.level("speed")))
-	hero.critical = 3 * profile.level("critical")
+		synergy += 0.08 * stats.level("synergy")
+	hero.hp = roundi(float(hero.hp) * growth.hp * synergy * (1.0 + 0.12 * stats.level("health")))
+	hero.attack = roundi(float(hero.attack) * growth.attack * synergy * (1.0 + 0.10 * stats.level("attack")))
+	hero.defense = roundi(float(hero.defense) * growth.defense * (1.0 + 0.10 * stats.level("defense")))
+	hero.speed = roundi(float(hero.speed) * growth.speed * (1.0 + 0.08 * stats.level("speed")))
+	hero.critical = 3 * stats.level("critical")
 	return hero
 
 func stat_growth(entry: Dictionary) -> Dictionary:
