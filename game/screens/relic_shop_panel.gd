@@ -12,12 +12,15 @@ var feedback: Label
 var stock_glow: Panel
 var stock_label: Label
 var relic_buttons: Array[Button] = []
-var relic_detail: Label
-var hovered := -1
+var relic_tooltip: Panel
+var relic_tooltip_text: Label
+var tooltip_timer: Timer
+var bar: Control
 var selected_id := ""
 
 func _init(campaign: Control, field_panel: Control) -> void:
 	screen = campaign
+	bar = field_panel
 	stock_glow = screen.panel(field_panel, 616, 805, 174, 64)
 	var glow := UI.surface(Color("#60452a"), UI.GOLD, 11)
 	glow.shadow_color = Color("#f5be65b0")
@@ -33,21 +36,27 @@ func _init(campaign: Control, field_panel: Control) -> void:
 		item.custom_minimum_size = Vector2(0, 36)
 		item.add_theme_font_size_override("font_size", 16)
 		item.pressed.connect(_inspect.bind(slot))
-		item.mouse_entered.connect(_hover.bind(slot))
-		item.mouse_exited.connect(_hover.bind(-1))
 		screen.place(field_panel, item, 24 + slot * 62, 812, 57, 49)
 		relic_buttons.append(item)
-	relic_detail = UI.label("", 15, UI.IVORY)
-	relic_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	relic_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(field_panel, relic_detail, 810, 784, 222, 72)
+	relic_tooltip = screen.panel(field_panel, 24, 684, 460, 114)
+	relic_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	relic_tooltip.hide()
+	relic_tooltip.z_index = 1
+	relic_tooltip_text = UI.label("", 19, UI.IVORY)
+	relic_tooltip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	relic_tooltip_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.place(relic_tooltip, relic_tooltip_text, 15, 6, 430, 101)
+	tooltip_timer = Timer.new()
+	tooltip_timer.one_shot = true
+	tooltip_timer.timeout.connect(hide_tooltip)
+	field_panel.add_child(tooltip_timer)
 
 func refresh_bar() -> void:
 	var shop: Run.Shop = screen.run.shop
 	stock_glow.visible = shop.state.unread_stock
 	stock_label.visible = shop.state.unread_stock
 	if shop.slot_of(selected_id) == -1:
-		selected_id = ""
+		hide_tooltip()
 	for slot in relic_buttons.size():
 		var item := relic_buttons[slot]
 		var relic: Dictionary = shop.state.slots[slot]
@@ -101,7 +110,7 @@ func update_relic_activity() -> void:
 			item.add_theme_font_size_override("font_size", 13 if "\n" in caption else 16)
 		if battle != null and definition.effect.type in ["meteor", "revive"]:
 			item.tooltip_text = _relic_text(relic)
-	_update_detail()
+	_update_tooltip()
 
 func _relic_text(relic: Dictionary) -> String:
 	var definition: Dictionary = screen.run.shop.definition(relic.id)
@@ -114,23 +123,31 @@ func _relic_text(relic: Dictionary) -> String:
 			suffix = " · %d charges left" % relics.phoenix_charges
 	return "%s · Level %d%s\n%s" % [definition.name, int(relic.level), suffix, Relics.describe(definition, int(relic.level), screen.run.research_snapshot.get("bonuses", {}))]
 
-func _hover(slot: int) -> void:
-	hovered = slot
-	_update_detail()
+func hide_tooltip() -> void:
+	selected_id = ""
+	relic_tooltip.hide()
+	relic_tooltip_text.text = ""
+	tooltip_timer.stop()
 
 func _inspect(slot: int) -> void:
 	var id: String = screen.run.shop.state.slots[slot].get("id", "")
-	selected_id = "" if selected_id == id else id
-	_update_detail()
-	if not id.is_empty():
-		screen._tutorial_event("inspect_relic")
+	if id.is_empty() or id == selected_id:
+		hide_tooltip()
+		return
+	selected_id = id
+	relic_tooltip.position.x = clampf(relic_buttons[slot].position.x - 32, 24, bar.size.x - relic_tooltip.size.x - 24)
+	relic_tooltip.show()
+	tooltip_timer.start(4.0)
+	_update_tooltip()
+	screen._tutorial_event("inspect_relic")
 
-func _update_detail() -> void:
+func _update_tooltip() -> void:
+	if not relic_tooltip.visible:
+		return
 	var shop: Run.Shop = screen.run.shop
 	var slot := shop.slot_of(selected_id)
-	if hovered >= 0 and not shop.state.slots[hovered].is_empty():
-		slot = hovered
-	relic_detail.text = _relic_text(shop.state.slots[slot]) if slot >= 0 else ""
+	if slot >= 0:
+		relic_tooltip_text.text = _relic_text(shop.state.slots[slot])
 
 func show_shop() -> void:
 	var run: Run = screen.run

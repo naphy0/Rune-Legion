@@ -4,7 +4,7 @@ const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const Campaign := Profile.Campaign
 const Store := Profile.Store
 
@@ -660,7 +660,8 @@ func finish_absorption_session() -> Array[Dictionary]:
 	rng.state = random_state
 	return []
 
-const DEPLOYMENT := Rect2(60, 105, 400, 475)
+const DEPLOYMENT := Rect2(60, 105, 400, 491)
+const LEGACY_DEPLOYMENT_HEIGHT := 475.0
 
 static func default_deployment(slot: int) -> Vector2:
 	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105).clamp(DEPLOYMENT.position, DEPLOYMENT.end)
@@ -668,12 +669,13 @@ static func default_deployment(slot: int) -> Vector2:
 func _place_new_recruit(entry: Dictionary, slot: int) -> void:
 	var column := slot % 5
 	var row := floori(slot / 5.0)
-	entry.deployment = [0.14 + 0.18 * column, 0.68 - 0.43 * row]
+	var height_ratio := LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
+	entry.deployment = [0.14 + 0.18 * column, (0.68 - 0.43 * row) * height_ratio]
 	# A free default may already be occupied after a drag. Prefer nearby empty ground.
 	var position := DEPLOYMENT.position + Vector2(entry.deployment[0], entry.deployment[1]) * DEPLOYMENT.size
 	for other in capacity:
 		if other != slot and not unit_key(other).is_empty() and deployment_position(other).distance_to(position) < 25.0:
-			entry.deployment[1] += 0.14
+			entry.deployment[1] += 0.14 * height_ratio
 			return
 
 static func valid_deployment(value: Variant) -> bool:
@@ -1158,9 +1160,9 @@ func load_run() -> bool:
 	return false
 
 func _validate_run(data: Dictionary) -> bool:
-	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, SAVE_VERSION]:
+	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, SAVE_VERSION]:
 		return false
-	if data.version < SAVE_VERSION:
+	if data.version < 7:
 		data.merge({"chapter_id": "", "modifier_id": "", "wave_essence": 0, "battle_id": "", "battle_seed": "", "rng_state": str(hash(data.get("run_id", "")))})
 	for field in ["chapter_id", "modifier_id", "battle_id", "battle_seed", "rng_state"]:
 		if not data.get(field) is String:
@@ -1227,7 +1229,10 @@ func _validate_run(data: Dictionary) -> bool:
 		if not entry.get("uid") is String or entry.uid.length() != 32 or keys.has(entry.uid):
 			return false
 		keys[entry.uid] = true
-		if slot < int(data.capacity) and not valid_deployment(entry.get("deployment")):
+		if valid_deployment(entry.get("deployment")):
+			if data.version < 8:
+				entry.deployment[1] = float(entry.deployment[1]) * LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
+		elif slot < int(data.capacity):
 			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
 			entry.deployment = [normalized.x, normalized.y]
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
@@ -1277,7 +1282,7 @@ func _validate_run(data: Dictionary) -> bool:
 	data.merge({"crystal_fraction": 0.0})
 	if not (data.crystal_fraction is float or data.crystal_fraction is int) or data.crystal_fraction < 0.0 or data.crystal_fraction >= 1.0:
 		return false
-	if not data.has("research_snapshot") and data.version < SAVE_VERSION:
+	if not data.has("research_snapshot") and data.version < 7:
 		data.research_snapshot = _snapshot_research(false)
 	var frozen: Variant = data.get("research_snapshot")
 	if not frozen is Dictionary or not Profile._integer(frozen.get("stage")) or not frozen.get("levels") is Dictionary or not frozen.get("bonuses") is Dictionary or not frozen.get("core_unlocks") is Array:
@@ -1293,7 +1298,7 @@ func _validate_run(data: Dictionary) -> bool:
 	if not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
 		return false
 	var ongoing: bool = data.result.is_empty()
-	if not data.has("relic_shop") and data.version < SAVE_VERSION:
+	if not data.has("relic_shop") and data.version < 7:
 		var migrated_shop := Shop.new()
 		migrated_shop.offer_count = shop.offer_count
 		migrated_shop.rarity_weights = shop.rarity_weights

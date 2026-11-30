@@ -14,9 +14,11 @@ signal deployed(key: String, point: Vector2)
 signal absorption_dropped(donor: String, target: String)
 
 const DRAG_DISTANCE := 12.0
+const OUTLINE_PADDING := 6
+static var outlines := {}
 # Project the combat plane onto the foreground of the chapter artwork.
-const GROUND_ORIGIN := Vector2(0, 411)
-const GROUND_SCALE := Vector2(1, 0.32)
+const GROUND_ORIGIN := Vector2(0, 406)
+const GROUND_SCALE := Vector2(1, 0.375)
 
 static func ground_point(point: Vector2) -> Vector2:
 	return GROUND_ORIGIN + point * GROUND_SCALE
@@ -161,6 +163,20 @@ func cancel_pointer() -> void:
 	drop_preview = {}
 	queue_redraw()
 
+func preparation_units() -> Array:
+	if preview == null:
+		return []
+	var units := preview.units.filter(func(unit): return unit.friendly and (not dragging or unit.slot != dragged_slot))
+	units.sort_custom(func(a, b): return a.position.y < b.position.y)
+	if dragging:
+		for unit in preview.units:
+			if unit.friendly and unit.slot == dragged_slot:
+				var moving: Dictionary = unit.duplicate()
+				moving.position = drag_point
+				units.append(moving)
+				break
+	return units
+
 func _draw() -> void:
 	if run == null:
 		return
@@ -185,26 +201,13 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		var units := display.units if battle != null else display.units.filter(func(unit): return unit.friendly)
-		if battle == null:
-			units.sort_custom(func(a, b): return a.position.y < b.position.y)
+		var units := display.units if battle != null else preparation_units()
 		for unit in units:
-			if battle == null and dragging and unit.slot == dragged_slot:
-				if absorbing:
-					_draw_unit(unit)
-				continue
 			_draw_unit(unit)
 			if battle != null and unit.hp > 0:
 				var on_ground: Dictionary = unit.duplicate()
 				on_ground.position = ground_point(unit.position)
 				RelicEffects.draw_states(self, battle, on_ground)
-		if battle == null and dragging:
-			for unit in units:
-				if unit.slot == dragged_slot:
-					var ghost: Dictionary = unit.duplicate()
-					ghost.position = drag_point
-					_draw_unit(ghost)
-					break
 	if battle == null and not dragging and selected >= 0 and selected < run.capacity:
 		var hero := run.hero_at(selected)
 		if not hero.is_empty():
@@ -216,7 +219,7 @@ func _draw() -> void:
 			draw_string(ThemeDB.fallback_font, card.position + Vector2(8, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, 182, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
 		var point := ground_point(run.deployment_position(drop_slot))
-		draw_arc(point, 46, 0, TAU, 40, UI.GOLD, 4, true)
+		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
 		var badge := Rect2(point + Vector2(-56, -83), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
@@ -233,6 +236,38 @@ func _draw() -> void:
 		for ray in 8:
 			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
 			draw_circle(center + direction * (30.0 + pulse * 48.0), 3.0, tint, true, -1, true)
+
+static func silhouette(asset: Texture2D) -> Dictionary:
+	if outlines.has(asset):
+		return outlines[asset]
+	var source := asset.get_image()
+	if source.is_compressed():
+		source.decompress()
+	var dimensions := source.get_size()
+	source.resize(maxi(1, roundi(dimensions.x * 96.0 / maxi(dimensions.x, dimensions.y))),
+		maxi(1, roundi(dimensions.y * 96.0 / maxi(dimensions.x, dimensions.y))), Image.INTERPOLATE_BILINEAR)
+	var padding := Vector2i.ONE * OUTLINE_PADDING
+	var padded := source.get_size() + padding * 2
+	var border := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
+	var glow := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
+	for y in source.get_height():
+		for x in source.get_width():
+			var alpha := source.get_pixel(x, y).a
+			if alpha < 0.35:
+				continue
+			var center := Vector2i(x, y) + padding
+			for offset_y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+				for offset_x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+					var distance := offset_x * offset_x + offset_y * offset_y
+					if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
+						var pixel := center + Vector2i(offset_x, offset_y)
+						glow.set_pixelv(pixel, Color.WHITE)
+						if distance <= 9:
+							border.set_pixelv(pixel, Color.WHITE)
+	var result := {"border": ImageTexture.create_from_image(border),
+		"glow": ImageTexture.create_from_image(glow), "source_size": Vector2(source.get_size())}
+	outlines[asset] = result
+	return result
 
 func _draw_unit(unit: Dictionary) -> void:
 	var point: Vector2 = unit.position
@@ -280,8 +315,11 @@ func _draw_unit(unit: Dictionary) -> void:
 	if unit.friendly:
 		if battle != null or unit.slot in [selected, source]:
 			draw_arc(point + Vector2(0, 32), 30, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
-		if Settings.decorative() and rarity in ["SSR", "UR"]:
-			draw_circle(point, 42 + sin(phase * 3.0) * 4, Color(tint, 0.15))
+		var intense := rarity in ["SSR", "UR"]
+		draw_set_transform(point + Vector2(0, 28), 0.0, Vector2(1, 0.3))
+		draw_circle(Vector2.ZERO, 33 if intense else 27, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
+		draw_arc(Vector2.ZERO, 33 if intense else 27, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
+		draw_set_transform(Vector2.ZERO)
 	var asset := Sprites.icon({"class": unit.kind}) if unit.friendly else Art.texture(
 		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
 	if not unit.friendly:
@@ -294,7 +332,16 @@ func _draw_unit(unit: Dictionary) -> void:
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
 	var dimensions := asset.get_size()
 	var extent := dimensions * (108.0 / maxf(dimensions.x, dimensions.y))
-	draw_texture_rect(asset, Rect2(Vector2(-extent.x / 2.0, 33 - extent.y), extent), false, Color(flash, fade))
+	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, 33 - extent.y), extent)
+	if unit.friendly:
+		var mask := silhouette(asset)
+		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
+		var outline_bounds := Rect2(sprite_bounds.position - padding, extent + padding * 2)
+		if rarity in ["SSR", "UR"]:
+			var glow := 0.29 + sin(phase * 3.0) * 0.09 if Settings.decorative() else 0.29
+			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
+		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
+	draw_texture_rect(asset, sprite_bounds, false, Color(flash, fade))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
@@ -312,7 +359,7 @@ func _draw_unit(unit: Dictionary) -> void:
 			label = "Elite " + label
 		var font := ThemeDB.fallback_font
 		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14
-		var plate := Rect2(point + Vector2(-width / 2, 46), Vector2(width, 22))
+		var plate := Rect2(point + Vector2(-width / 2, minf(34.0, size.y - 25.0 - point.y)), Vector2(width, 22))
 		draw_rect(plate, Color("#13101de6"))
 		draw_string(font, plate.position + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, width, 17, UI.IVORY)
 
