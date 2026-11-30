@@ -20,7 +20,12 @@ const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
 static var outlines := {}
-var forest_background: Texture2D
+var environment: Texture2D
+var environment_chapter := ""
+var environment_slot := -1
+var previous_environment: Texture2D
+var environment_fade: Tween
+var environment_opacity := 1.0
 # Project the combat plane onto the foreground of the chapter artwork.
 const GROUND_ORIGIN := Vector2(0, 406)
 const GROUND_SCALE := Vector2(1, 0.375)
@@ -53,6 +58,51 @@ var preview_frame := 0.0
 var preview: Battle
 var celebration := {}
 var pulse := 1.0
+
+func update_environment() -> void:
+	if battle != null:
+		return
+	var chapter := run.chapter_id
+	var slot := Art.battlefield_slot(chapter, run.wave, run.wave_limit())
+	if environment != null and chapter == environment_chapter and slot == environment_slot:
+		return
+	finish_environment_transition()
+	var next := Art.premium_battlefield(chapter, slot)
+	if next == null:
+		if slot >= 0:
+			push_warning("Premium environment unavailable for %s, slot %d" % [chapter, slot])
+		next = Art.SANCTUM
+	if environment != null and environment != next and Settings.decorative():
+		previous_environment = environment
+		environment_opacity = 0.0
+		environment_fade = create_tween()
+		environment_fade.tween_method(_fade_environment, 0.0, 1.0, 0.30)
+		environment_fade.finished.connect(finish_environment_transition)
+	environment = next
+	environment_chapter = chapter
+	environment_slot = slot
+	queue_redraw()
+
+func _fade_environment(opacity: float) -> void:
+	if not Settings.decorative():
+		finish_environment_transition()
+		return
+	environment_opacity = opacity
+	queue_redraw()
+
+func finish_environment_transition() -> void:
+	if environment_fade != null:
+		environment_fade.kill()
+		environment_fade = null
+	previous_environment = null
+	environment_opacity = 1.0
+	queue_redraw()
+
+func release_environment() -> void:
+	finish_environment_transition()
+	environment = null
+	environment_chapter = ""
+	environment_slot = -1
 
 func refresh_preview() -> void:
 	preview = Battle.new(run, true) if run.active else null
@@ -203,16 +253,19 @@ func preparation_units() -> Array:
 				break
 	return units
 
+func _draw_environment(texture: Texture2D, opacity: float) -> void:
+	var native := texture.get_size()
+	# Use the displayed aspect ratio without changing the field's input space.
+	var display_size := size * scale
+	var shown := display_size / maxf(display_size.x / native.x, display_size.y / native.y)
+	draw_texture_rect_region(texture, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown), Color(1.0, 1.0, 1.0, opacity))
+
 func _draw() -> void:
 	if run == null:
 		return
-	var chapter := "abyssal_realm" if run.chapter_id == Run.Campaign.ENDLESS else run.chapter_id
-	if chapter == "whispering_forest" and forest_background == null:
-		forest_background = Art.premium_battlefield(chapter, 0)
-	var background := forest_background if chapter == "whispering_forest" and forest_background != null else Art.background(chapter)
-	var native := background.get_size()
-	var shown := size / maxf(size.x / native.x, size.y / native.y)
-	draw_texture_rect_region(background, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown))
+	if previous_environment != null:
+		_draw_environment(previous_environment, 1.0)
+	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
 	if visual_battle != battle:

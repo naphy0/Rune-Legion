@@ -18,6 +18,13 @@ const PREMIUM_BATTLEFIELDS := {
 	"abyssal_realm": ["abyss_wasteland", "abyss_bridge", "abyss_citadel", "abyss_boss"],
 	"endless": ["endless_astral", "endless_rift", "endless_inferno", "endless_celestial_ruins"],
 }
+const CAMPAIGN_ENVIRONMENT_THRESHOLDS := {
+	"whispering_forest": Vector2i(10, 20),
+	"fallen_kingdom": Vector2i(12, 24),
+	"crimson_desert": Vector2i(13, 26),
+	"frozen_citadel": Vector2i(15, 30),
+	"abyssal_realm": Vector2i(17, 34),
+}
 const PREMIUM_BOSS_PORTRAITS := {
 	"forest_guardian": "ancient_forest_guardian",
 	"cursed_king": "cursed_king",
@@ -58,6 +65,24 @@ static func image(texture_asset: Texture2D, cover := false) -> TextureRect:
 	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return view
+
+static func battlefield_slot(chapter: String, wave: int, wave_limit: int) -> int:
+	if wave < 1:
+		return -1
+	if chapter == "endless":
+		@warning_ignore("integer_division")
+		var slot := ((wave - 1) % 40) / 10
+		return slot
+	if not CAMPAIGN_ENVIRONMENT_THRESHOLDS.has(chapter) or wave > wave_limit:
+		return -1
+	if wave == wave_limit:
+		return 3
+	var thresholds: Vector2i = CAMPAIGN_ENVIRONMENT_THRESHOLDS[chapter]
+	if wave <= thresholds.x:
+		return 0
+	if wave <= thresholds.y:
+		return 1
+	return 2
 
 # Art slot order follows the supplied collection. Wave selection belongs to the caller.
 static func premium_battlefield(chapter: String, slot: int) -> Texture2D:

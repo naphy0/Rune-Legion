@@ -43,6 +43,7 @@ var overlay: Control
 var hud: Label
 var lives_label: Label
 var chapter_label: Label
+var battlefield_enabled := true
 var absorb_halo: Panel
 var currencies: BoxContainer
 var status_label: Label
@@ -352,6 +353,7 @@ func _ready() -> void:
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
 	place(ui, guide, 0, 0, 1920, 1080)
+	battlefield_enabled = not launch and not progress_reset_pending
 	status("Spin to summon heroes." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
 	if progress_reset_pending:
@@ -526,6 +528,8 @@ func refresh() -> void:
 	field.interactive = ready and not growth_dialog
 	if not field.interactive:
 		field.cancel_pointer()
+	if battlefield_enabled and run.active:
+		field.update_environment()
 	field.refresh_preview()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
@@ -1135,6 +1139,8 @@ func _start_battle() -> void:
 	source_key = ""
 	accumulator = 0
 	run.preparation_locked = true
+	field.update_environment()
+	field.finish_environment_transition()
 	battle = Battle.new(run)
 	field.battle = battle
 	status("Battle paused. Tap Resume to begin." if paused else "Automatic battle in progress.")
@@ -1267,6 +1273,8 @@ func _close() -> void:
 	_update_tutorial.call_deferred()
 
 func _main_menu(message := "") -> void:
+	battlefield_enabled = false
+	field.release_environment()
 	var notice := profile.notice
 	if run.unreadable_checkpoint:
 		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
@@ -1406,6 +1414,7 @@ func _finish_progress_reset() -> void:
 func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
 		return
+	battlefield_enabled = true
 	_close()
 	if not run.pending.is_empty() and not run.settle_pending():
 		status("The previous battle is waiting to be saved.")
@@ -1415,6 +1424,7 @@ func _resume_campaign() -> void:
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
 	elif run.has_core_offer():
+		field.update_environment()
 		core_panel.show_offer()
 	elif run.next_promotion() >= 0:
 		selected = run.next_promotion()
@@ -1507,6 +1517,7 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	selected = -1
 	absorb_target = ""
 	source_key = ""
+	battlefield_enabled = true
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()

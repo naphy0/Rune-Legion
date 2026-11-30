@@ -63,8 +63,8 @@ func _run() -> void:
 		"reward_icons/gold.png", "reward_icons/essence.png", "reward_icons/crystals.png",
 	]:
 		check(Art.premium_texture(path) is Texture2D, "Premium texture loads: " + path)
-	check(DisplayServer.get_name() == "headless" or (screen.field.forest_background == Art.premium_battlefield("whispering_forest", 0)
-		and screen.field.forest_background is Texture2D), "Battlefield retains the premium forest entrance")
+	check(screen.field.environment == Art.premium_battlefield("whispering_forest", 0)
+		and screen.field.environment is Texture2D, "Battlefield retains the premium forest entrance")
 	check(screen.spin_button.get_theme_stylebox("normal").texture == Art.premium_texture("ui/spin_button.png"), "Spin uses the premium artwork")
 	check(screen.wave_button.get_theme_stylebox("pressed").texture == Art.premium_texture("ui/fight_button.png"), "Fight pressed uses the premium artwork")
 	check(screen.core_panel.sockets[0].get_theme_stylebox("normal").texture == Art.premium_texture("ui/core_socket.png")
