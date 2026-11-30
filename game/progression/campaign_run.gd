@@ -2,7 +2,10 @@ extends "res://game/progression/run.gd"
 
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
-const SAVE_VERSION := 2
+const Cores := preload("res://game/progression/rune_cores.gd")
+const SAVE_VERSION := 3
+
+var cores := Cores.new()
 
 var save_path := ""
 var run_id := ""
@@ -16,6 +19,7 @@ var earned := 0
 var bonuses := 0
 var result := ""
 var capacity := 0
+var preparation_locked := false
 var save_failed := false
 var unreadable_checkpoint := false
 var pending: Dictionary = {}
@@ -38,6 +42,7 @@ func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> vo
 func start(next_stage := 1, mode := "Easy") -> bool:
 	if not super.start(next_stage, mode):
 		return false
+	preparation_locked = false
 	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
 	gold = economy_value("starting_gold")
 	lives = economy_value("starting_lives")
@@ -51,6 +56,7 @@ func start(next_stage := 1, mode := "Easy") -> bool:
 	bonuses = 0
 	result = ""
 	pending = {}
+	cores.reset()
 	reset_reels()
 	return true
 
@@ -68,13 +74,95 @@ func economy_value(setting: String) -> int:
 	return value
 
 func spins_remaining() -> int:
-	return maxi(0, economy_value("spins") - spins)
+	return maxi(0, economy_value("spins") - spins) + cores.allowance("spin")
 
-func spin_cost() -> int:
+func base_spin_cost() -> int:
 	return maxi(1, economy_value("spin_cost") + spins * economy_value("spin_step"))
 
+func spin_cost() -> int:
+	return cores.adjusted_cost(base_spin_cost())
+
+func nudges_remaining() -> int:
+	return maxi(0, 1 - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
+
+func can_manage_cores() -> bool:
+	return active and pending.is_empty() and not preparation_locked
+
+func has_core_offer() -> bool:
+	return not cores.state.offer.is_empty()
+
+func choose_core(id: String) -> bool:
+	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, profile):
+		return false
+	var before := cores.state.duplicate(true)
+	cores.begin_action()
+	var slot: int = cores.state.sockets.find("")
+	if slot >= 0 and slot < cores.state.unlocked:
+		cores.equip(slot, id)
+		cores.close_offer("equipped")
+	else:
+		cores.clear_decision()
+		cores.state.incoming = id
+	return _save_core_change(before)
+
+func choose_core_replacement(socket: int) -> bool:
+	if not can_manage_cores() or cores.state.incoming not in cores.state.offer or socket < 0 or socket >= cores.state.unlocked:
+		return false
+	if cores.state.sockets[socket].is_empty():
+		return false
+	var before := cores.state.duplicate(true)
+	cores.state.replace = socket
+	return _save_core_change(before)
+
+func confirm_core_replacement() -> bool:
+	var id: String = cores.state.incoming
+	var slot := int(cores.state.replace)
+	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, profile) or slot < 0 or slot >= cores.state.unlocked:
+		return false
+	var before := cores.state.duplicate(true)
+	cores.begin_action()
+	cores.equip(slot, id)
+	cores.close_offer("replaced")
+	return _save_core_change(before)
+
+func cancel_core_decision() -> bool:
+	if not can_manage_cores() or not has_core_offer():
+		return false
+	var before := cores.state.duplicate(true)
+	cores.clear_decision()
+	return _save_core_change(before)
+
+func request_core_decline() -> bool:
+	if not can_manage_cores() or not has_core_offer():
+		return false
+	var before := cores.state.duplicate(true)
+	cores.clear_decision()
+	cores.state.declining = true
+	return _save_core_change(before)
+
+func confirm_core_decline() -> bool:
+	if not can_manage_cores() or not has_core_offer() or not cores.state.declining:
+		return false
+	var before := cores.state.duplicate(true)
+	cores.close_offer("declined")
+	return _save_core_change(before)
+
+func select_magnet(symbol: String) -> bool:
+	if not can_manage_cores() or has_core_offer() or cores.effects("class_weight").is_empty() or symbol not in CATALOG.classes:
+		return false
+	var before := cores.state.duplicate(true)
+	cores.state.magnet = symbol
+	return _save_core_change(before)
+
+func _save_core_change(before: Dictionary) -> bool:
+	if save():
+		return true
+	cores.state = before
+	cores.begin_action()
+	return false
+
 func can_spin() -> bool:
-	return active and pending.is_empty() and overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0
+	return can_manage_cores() and not has_core_offer() and overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0
 
 func army_count() -> int:
 	return army.size() - army.count({})
@@ -83,34 +171,134 @@ func overflow() -> int:
 	return maxi(0, army_count() - capacity)
 
 func symbol_probability(index: int) -> float:
+	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
 	var total := 0.0
-	for weight in symbol_weights:
+	for weight in weights:
 		total += weight
-	return float(symbol_weights[index]) / total
+	return float(weights[index]) / total
 
 func roll_grid() -> Array:
 	return roll_symbols(rng)
 
 func roll_symbols(random: RandomNumberGenerator) -> Array:
 	var symbols := []
+	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
 	for cell in 9:
-		symbols.append(CATALOG.classes[random.rand_weighted(symbol_weights)])
+		symbols.append(CATALOG.classes[random.rand_weighted(weights)])
 	return symbols
+
+func rarity_probabilities() -> Array:
+	return cores.effective_rarities(profile.odds())
 
 static func valid_grid(symbols: Array) -> bool:
 	return symbols.size() == 9 and not symbols.any(func(symbol): return not symbol in CATALOG.classes)
 
 func spin(symbols: Array, preferred := -1) -> Dictionary:
-	if not can_spin() or not valid_grid(symbols):
+	return _spin_transaction(symbols, preferred) if valid_grid(symbols) else {}
+
+func spin_random() -> Dictionary:
+	return _spin_transaction([], -1)
+
+func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
+	if not can_spin():
 		return {}
-	gold -= spin_cost()
+	var before := snapshot().duplicate(true)
+	var random_state := rng.state
+	cores.begin_action()
+	var price := spin_cost()
+	var base_price := base_spin_cost()
+	gold -= price
+	if spins >= economy_value("spins"):
+		cores.state.spent.spin += 1
 	spins += 1
-	grid = symbols.duplicate()
-	credited_lines = {}
-	return recruit(preferred)
+	cores.state.paid += 1
+	cores.state.wave_paid += 1
+	cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, {"cost": price, "base_cost": base_price})
+	grid = roll_grid() if symbols.is_empty() else symbols.duplicate()
+	var context := {"guaranteed": "", "pick_class": func():
+		return CATALOG.classes[rng.rand_weighted(cores.effective_classes(symbol_weights, CATALOG.classes))]
+	}
+	cores.consume_blood(context)
+	cores.dispatch(Cores.Event.AFTER_INITIAL_SYMBOLS_GENERATED, context)
+	if not context.guaranteed.is_empty():
+		for cell: int in LINES[rng.randi_range(0, LINES.size() - 1)]:
+			grid[cell] = context.guaranteed
+
+	var frames := []
+	var wins := winning_lines(grid)
+	var initial := grid.duplicate()
+	if wins.is_empty():
+		var failure := {"lines": wins, "remaining": int(cores.rules.reroll_safety_limit),
+			"reroll": func(id: String, attempt: int, action: Dictionary):
+				grid = roll_grid()
+				action.lines = winning_lines(grid)
+				frames.append({"kind": "reroll", "board": grid.duplicate(), "lines": action.lines,
+					"id": id, "message": "Free reroll %d" % attempt})
+				cores.notices.append({"id": id, "message": "Free reroll %d." % attempt})
+		}
+		cores.dispatch(Cores.Event.FAILED_SPIN, failure)
+		wins = failure.lines
+
+	var summons: Array[Dictionary] = []
+	var refills := 0
+	while true:
+		credited_lines = {}
+		var board_result := {"kind": "resolve", "board": grid.duplicate(), "lines": wins,
+			"refills": refills, "summons": [], "notices": []}
+		var first_notice := cores.notices.size()
+		board_result.summons = _resolve_lines(wins, preferred)
+		summons.append_array(board_result.summons)
+		var evaluation := {"paid": true, "lines": wins, "refills": refills, "cascade": false}
+		cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, evaluation)
+		board_result.notices = cores.notices.slice(first_notice)
+		frames.append(board_result)
+		if not evaluation.cascade or refills >= int(cores.rules.cascade_safety_limit):
+			break
+		refills += 1
+		cores.dispatch(Cores.Event.CASCADE_STARTED, {"refill": refills, "lines": wins})
+		var refill := cascade_refill(grid, wins)
+		grid = refill.board
+		wins = winning_lines(grid)
+		refill.merge({"kind": "fall", "refills": refills, "lines": wins})
+		frames.append(refill)
+		cores.dispatch(Cores.Event.CASCADE_COMPLETED, refill)
+	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, {"summons": summons, "refills": refills})
+	cores.create_offer(profile, rng)
+	if not save():
+		_restore_snapshot(before)
+		rng.state = random_state
+		return {}
+	return {"lines": wins, "recruited": summons.size(), "summons": summons, "initial": initial,
+		"frames": frames, "refills": refills, "notices": cores.notices.duplicate(true)}
+
+func cascade_refill(symbols: Array, wins: Array) -> Dictionary:
+	var removed := {}
+	for line: Array in wins:
+		for cell: int in line:
+			removed[cell] = true
+	var board := symbols.duplicate()
+	var origins := []
+	origins.resize(9)
+	var weights := cores.effective_classes(symbol_weights, CATALOG.classes)
+	for column in 3:
+		var target := 2
+		for row in range(2, -1, -1):
+			var source := row * 3 + column
+			if not removed.has(source):
+				var destination := target * 3 + column
+				board[destination] = symbols[source]
+				origins[destination] = row
+				target -= 1
+		var above := -1
+		for row in range(target, -1, -1):
+			var cell := row * 3 + column
+			board[cell] = CATALOG.classes[rng.rand_weighted(weights)]
+			origins[cell] = above
+			above -= 1
+	return {"board": board, "origins": origins, "removed": removed.keys()}
 
 func can_call_starter() -> bool:
-	return active and pending.is_empty() and stage == 1 and wave == 1 and army_count() == 0 and not can_spin()
+	return can_manage_cores() and stage == 1 and wave == 1 and not has_core_offer() and army_count() == 0 and not can_spin()
 
 func call_starter() -> bool:
 	if not can_call_starter():
@@ -131,40 +319,64 @@ static func new_recruit(id: int) -> Dictionary:
 	}
 
 func nudge(reel: int) -> Dictionary:
-	if not active or not pending.is_empty() or nudged or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
+	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
 		return {}
+	var before := snapshot().duplicate(true)
+	var random_state := rng.state
+	cores.begin_action()
+	if cores.state.base_nudges_spent == 0:
+		cores.state.base_nudges_spent = 1
+	else:
+		cores.state.spent.nudge += 1
 	nudged = true
 	var bottom: String = grid[reel + 6]
 	grid[reel + 6] = grid[reel + 3]
 	grid[reel + 3] = grid[reel]
 	grid[reel] = bottom
-	return recruit()
-
-func recruit(preferred := -1) -> Dictionary:
+	cores.dispatch(Cores.Event.NUDGE_PERFORMED, {"reel": reel})
 	var wins := winning_lines(grid)
+	cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, {"paid": false, "lines": wins})
+	var summons := _resolve_lines(wins)
+	if not save():
+		_restore_snapshot(before)
+		rng.state = random_state
+		return {}
+	return {"lines": wins, "recruited": summons.size(), "summons": summons, "notices": cores.notices.duplicate(true)}
+
+func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 	var summons: Array[Dictionary] = []
-	var weights := profile.odds()
+	var base := profile.odds()
+	var distribution := cores.effective_rarities(base)
 	for line: Array in wins:
 		var symbol: String = grid[line[0]]
 		var key := "%d:%s" % [LINES.find(line), symbol]
 		if credited_lines.has(key):
 			continue
 		credited_lines[key] = true
-		var rarity := rarity_for_roll(weights, rng.randi_range(1, 10000))
-		var pool: Array = pools["%s:%s" % [symbol, rarity]].filter(
-			func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
-		var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
-		var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
-		if slot < 0:
-			army.append(entry)
-		else:
-			army[slot] = entry
-		summons.append({"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": rarity, "basis_points": int(weights[CONFIG.rarities.find(rarity)])})
-	save()
-	return {"lines": wins, "recruited": summons.size(), "summons": summons}
+		var context := {"class": symbol, "line": line, "gold": 0, "extra": false, "random": rng}
+		cores.dispatch(Cores.Event.SUCCESSFUL_MATCHING_LINE, context)
+		gold += context.gold
+		for index in 1 + int(context.extra):
+			var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() else (
+				CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
+			var pool: Array = pools["%s:%s" % [symbol, rarity]].filter(
+				func(id: int): return profile.faction_unlocked(CATALOG.heroes[id].faction))
+			var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
+			var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
+			if slot < 0:
+				slot = army.size()
+				army.append(entry)
+			else:
+				army[slot] = entry
+			var chance := float(distribution[CONFIG.rarities.find(rarity)])
+			var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": rarity,
+				"basis_points": roundi(chance * 10000), "extra": index > 0}
+			summons.append(summon)
+			cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
+	return summons
 
 func arrange(source: int, target: int) -> void:
-	if source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
+	if not can_manage_cores() or has_core_offer() or source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
 		return
 	var entry := army[source]
 	army[source] = army[target]
@@ -212,7 +424,7 @@ func next_promotion() -> int:
 
 func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	var slot := slot_for(target_key)
-	if not active or not pending.is_empty() or slot < 0 or option < 0 or option >= promotion_options(slot).size():
+	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option >= promotion_options(slot).size():
 		return false
 	var entry := army[slot]
 	if entry.promotions.size() != tier:
@@ -227,7 +439,7 @@ func absorb_value(source: int, target: int) -> int:
 	return int(_absorption_experience(source, target).get("total", 0))
 
 func _absorption_experience(source: int, target: int) -> Dictionary:
-	if not active or not pending.is_empty() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
+	if not can_manage_cores() or has_core_offer() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
 		return {}
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
 		return {}
@@ -274,6 +486,8 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 		if (full and (replace < 0 or replace >= recipient.imprints.size())) or (not full and replace != -1):
 			return false
 	var previous := army.duplicate(true)
+	var core_previous := cores.state.duplicate(true)
+	var donor_class: String = CATALOG.heroes[army[source].id]["class"]
 	recipient.xp += preview.gain
 	if not imprint.is_empty():
 		if full:
@@ -282,9 +496,13 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 			recipient.imprints.append(imprint)
 	army[source] = {}
 	compact_reserves()
+	cores.begin_action()
+	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class})
 	if save():
 		return true
 	army.assign(previous)
+	cores.state = core_previous
+	cores.begin_action()
 	return false
 
 func stat_growth(entry: Dictionary) -> Dictionary:
@@ -334,7 +552,7 @@ func wave_kind() -> String:
 	return "Judgment" if wave % 10 == 5 else "Wave"
 
 func complete_battle(victory: bool, survivors: Dictionary, kills: int) -> bool:
-	if not active:
+	if not active or has_core_offer():
 		return false
 	# Persist the outcome before touching permanent currency so a restart
 	# can finish the same transaction without replaying the fight.
@@ -386,6 +604,11 @@ func settle_pending() -> bool:
 				entry.hp_ratio = 1.0
 	if victory and active:
 		wave += 1
+		cores.begin_wave()
+	else:
+		# A rematch resets the legacy base allowance. Core effects remain once per wave.
+		cores.begin_action()
+		cores.state.base_nudges_spent = 0
 	reset_reels()
 	pending = {}
 	if save():
@@ -395,7 +618,7 @@ func settle_pending() -> bool:
 
 func snapshot() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "run_id": run_id, "army": army, "grid": grid,
+		"version": SAVE_VERSION, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
 		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
@@ -410,7 +633,7 @@ func load_run() -> bool:
 	if save_path.is_empty() or not FileAccess.file_exists(save_path):
 		return false
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
-	if not data is Dictionary or (data.get("version") != 1 and data.get("version") != SAVE_VERSION):
+	if not data is Dictionary or not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, SAVE_VERSION]:
 		return false
 	if not data.get("run_id") is String or data.run_id.length() != 32:
 		return false
@@ -490,16 +713,23 @@ func load_run() -> bool:
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 	data.pending = outcome
+	if data.version < SAVE_VERSION:
+		cores.reset(data.nudged, int(data.spins))
+		data.rune_cores = cores.state
+	elif not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
+		return false
 	_restore_snapshot(data)
 	if pending.is_empty():
 		compact_reserves()
-	if data.version == 1:
+	if data.version < SAVE_VERSION:
 		save()
 	return true
 
 func _restore_snapshot(data: Dictionary) -> void:
 	army.assign(data.army)
 	for field in snapshot():
-		if field not in ["version", "army"]:
+		if field not in ["version", "army", "rune_cores"]:
 			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
 	active = result.is_empty()
+	cores.state = data.rune_cores
+	cores.begin_action()
