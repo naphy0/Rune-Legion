@@ -142,7 +142,7 @@ func nudge(reel: int) -> Dictionary:
 
 func recruit(preferred := -1) -> Dictionary:
 	var wins := winning_lines(grid)
-	var recruited := 0
+	var summons: Array[Dictionary] = []
 	var weights := profile.odds()
 	for line: Array in wins:
 		var symbol: String = grid[line[0]]
@@ -159,9 +159,9 @@ func recruit(preferred := -1) -> Dictionary:
 			army.append(entry)
 		else:
 			army[slot] = entry
-		recruited += 1
+		summons.append({"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": rarity, "basis_points": int(weights[CONFIG.rarities.find(rarity)])})
 	save()
-	return {"lines": wins, "recruited": recruited}
+	return {"lines": wins, "recruited": summons.size(), "summons": summons}
 
 func arrange(source: int, target: int) -> void:
 	if source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():

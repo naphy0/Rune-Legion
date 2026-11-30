@@ -1,5 +1,6 @@
 extends Control
 
+const Display := preload("res://game/components/unit_display.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const HeroTile := preload("res://game/components/hero_tile.gd")
 const PREVIEW := preload("res://game/data/preview.json")
@@ -286,7 +287,7 @@ func _open_tab(tab: String) -> void:
 			roster.add_theme_constant_override("v_separation", 10)
 			overlay_content.add_child(roster)
 			for hero: Dictionary in preview.heroes:
-				roster.add_child(UI.label("%s · %s — %s" % [hero.name, hero.rarity, hero.role], 21, Color(HeroTile.TINTS[hero.rarity])))
+				roster.add_child(UI.label("%s · %s — %s" % [Display.unit_name(hero), hero.rarity, hero.role], 21, Color(HeroTile.TINTS[hero.rarity])))
 		"Upgrades":
 			overlay_content.add_child(UI.label("Select a hero, tap Merge, then choose its matching copy.", 23))
 			overlay_content.add_child(UI.label("Both heroes must share a rank. The target gains one rank.", 20, UI.MUTED))
@@ -350,7 +351,7 @@ func _refresh_controls() -> void:
 		hero_title.text = "Hero statistics"
 		hero_stats.text = "Select a deployed hero to inspect its stats."
 	else:
-		hero_title.text = "%s · %s  |  %s · Rank %d" % [hero.name, hero.role, hero.rarity, hero.rank]
+		hero_title.text = "%s · %s  |  %s · Rank %d" % [Display.unit_name(hero), hero.role, hero.rarity, hero.rank]
 		hero_stats.text = "HP  %d     ATK  %d     DEF  %d     SPD  %d" % [hero.hp, hero.attack, hero.defense, hero.speed]
 	hero_stats.add_theme_color_override("font_color", UI.PURPLE if hero.is_empty() else Color(HeroTile.TINTS[hero.rarity]))
 
@@ -365,7 +366,7 @@ func _select_slot(index: int) -> void:
 			_update_tile(source)
 			_update_tile(index, true)
 			reveal_timer.start()
-			encounter_status.text = "%s reached rank %d." % [summoning.hero_at(index).name, summoning.board[index].rank]
+			encounter_status.text = "%s reached rank %d." % [Display.unit_name(summoning.hero_at(index)), summoning.board[index].rank]
 			_refresh_controls()
 		else:
 			encounter_status.text = "Choose an identical hero of the same rank, or cancel."
@@ -389,7 +390,7 @@ func _start_merge() -> void:
 				has_match = true
 				break
 		if not has_match:
-			encounter_status.text = "Deploy another %s at rank %d to merge." % [hero.name, hero.rank]
+			encounter_status.text = "Deploy another %s at rank %d to merge." % [Display.unit_name(hero), hero.rank]
 			return
 		auto_button.button_pressed = false
 		merge_source = selected
@@ -419,7 +420,7 @@ func _summon() -> void:
 	reveal_timer.start()
 	_update_tile(slot, true)
 	var hero := summoning.hero_at(slot)
-	encounter_status.text = "%s joined the board." % hero.name
+	encounter_status.text = "%s · %s · Chance %s" % [Display.unit_name(hero), Display.rarity_label(hero.rarity), Display.chance(Summoning.ODDS[hero.rarity] * 100)]
 	if not summoning.board.has({}):
 		encounter_status.text += " Board full."
 		auto_button.button_pressed = false

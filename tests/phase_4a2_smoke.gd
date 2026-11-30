@@ -4,6 +4,8 @@ const Screen := preload("res://game/screens/campaign_screen.tscn")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
+const Display := preload("res://game/components/unit_display.gd")
+const Sprites := preload("res://game/components/unit_sprite.gd")
 const Growth := Run.Growth
 const CHECKPOINT := "user://phase_4a2_smoke.json"
 const NO_LINES := ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"]
@@ -61,7 +63,7 @@ func _run() -> void:
 	check(run.army_count() == 7 and run.slot_for(spearman) == -1 and run.unit_key(0) == target, "Single cross-class absorb consumes the source and preserves target")
 	check(run.hero_at(0).attack > original.attack and run.hero_at(0).level == 2 and run.army[0].imprints == ["forge_edge"], "XP grows attack and stores inherited imprint")
 	var recipient := run.hero_at(0)
-	check(recipient.name == original.name and recipient["class"] == original["class"] and recipient.rarity == original.rarity
+	check(recipient.id == original.id and recipient["class"] == original["class"] and recipient.rarity == original.rarity
 		and recipient.stars == original.stars and recipient.ability == original.ability, "Absorption preserves identity, rarity, class, stars, and base skill")
 	check(not run.confirm_absorption(target, spearman), "Repeated confirmation does not consume a replacement unit")
 
@@ -122,9 +124,85 @@ func _run() -> void:
 	promotion_checks()
 	promotion_outcomes()
 	save_failure_checks()
+	root.remove_child(screen)
+	screen.queue_free()
+	await appearance_checks()
 	DirAccess.remove_absolute(CHECKPOINT)
 	print("Phase 4A.2 smoke test: %d checks, %d failure(s)" % [checks, failures])
 	quit(int(failures > 0))
+
+func appearance_checks() -> void:
+	var profile := Profile.new("")
+	profile.stage = 3
+	profile.levels = {"capacity": 1, "rare": 1, "sr": 1, "ssr": 1, "ur": 1, "ur_chance": 1}
+	var run := Run.new(profile, "")
+	var screen := Screen.instantiate()
+	screen.profile = profile
+	screen.run = run
+	root.add_child(screen)
+	await process_frame
+	var weights := profile.odds()
+	var all_knights := ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"]
+	run.rng.seed = 42
+	var outcome := run.spin(all_knights)
+	screen._show_recruits(outcome)
+	check(outcome.summons.size() == 8 and screen.summon_rows.get_child_count() == 8 and screen.summon_panel.visible,
+		"All eight winning lines display a result")
+	for index in outcome.summons.size():
+		var result: Dictionary = outcome.summons[index]
+		var labels: VBoxContainer = screen.summon_rows.get_child(index).get_child(1)
+		var expected: int = weights[Run.CONFIG.rarities.find(result.rarity)]
+		check(result.basis_points == expected and labels.get_child(0).text == "Knight"
+			and labels.get_child(1).text.contains(Display.chance(expected)), "Summon entry uses the live basis points and class name")
+	await capture("07-summon-results.png")
+	run.start()
+	var keys := {}
+	var image := Sprites.ATLAS.get_image()
+	var outline_sizes := []
+	for index in Sprites.RARITIES.size():
+		var rarity: String = Sprites.RARITIES[index]
+		run.army[index] = Run.new_recruit(run.pools["Knight:" + rarity][0])
+		keys[run.unit_key(index)] = true
+		check(Display.unit_name(run.hero_at(index)) == "Knight", "Same-class units share their displayed name across rarities")
+		var sprite := image.get_region(Rect2i(Sprites.region("Knight", "", rarity)))
+		var outline := Color(Display.RARITIES[rarity][1])
+		var colored := 0
+		for y in sprite.get_height():
+			for x in sprite.get_width():
+				var pixel := sprite.get_pixel(x, y)
+				if pixel.a > 0.04 and absf(pixel.r - outline.r) + absf(pixel.g - outline.g) + absf(pixel.b - outline.b) < 0.025:
+					colored += 1
+		outline_sizes.append(colored)
+		check(colored > 0, "The baked %s silhouette contains its rarity color" % rarity)
+	check(keys.size() == 5, "Same-class units keep five unique instance IDs")
+	var sorted_sizes := outline_sizes.duplicate()
+	sorted_sizes.sort()
+	check(outline_sizes == sorted_sizes and outline_sizes[0] < outline_sizes[4], "Silhouette glow grows across rarity tiers")
+	run.army[5] = Run.new_recruit(run.pools["Archer:SSR"][0])
+	run.army.append(Run.new_recruit(run.pools["Mage:UR"][0]))
+	screen.refresh()
+	await mouse(screen.field, Battle.formation(4))
+	check(screen.detail.text.contains("Ultra Rare (UR)") and screen.formation_row.get_child(6).icon != null,
+		"Inspection identifies rarity separately and the reserve shows a silhouette sprite")
+	await capture("05-mixed-rarity-formation.png")
+	var target := run.unit_key(4)
+	var source := run.unit_key(6)
+	check(run.confirm_absorption(target, source) and run.hero_at(4).rarity == "UR",
+		"The target retains its rarity when consuming a reserve")
+	run.army[4].xp = Growth.xp_at(5)
+	check(run.choose_promotion(target, 0, 0) and Display.unit_name(run.hero_at(4)) == "Oathwarden"
+		and run.hero_at(4).rarity == "UR", "Promotion changes the display name while retaining rarity")
+	screen.refresh()
+	screen._start_battle()
+	check(screen.battle != null and screen.battle.units[4].rarity == "UR" and screen.battle.units[4].display_name == "Oathwarden",
+		"Combat receives the promoted display name and original rarity")
+	if screen.battle != null:
+		screen.paused = true
+		screen.battle.advance(0.25)
+		screen.field.queue_redraw()
+		await capture("06-mixed-rarity-combat.png")
+	root.remove_child(screen)
+	screen.queue_free()
 
 func effect_checks() -> void:
 	var ordinary := strike_with("")

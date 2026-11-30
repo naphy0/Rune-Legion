@@ -2,7 +2,7 @@ extends Control
 
 const Battle := preload("res://game/progression/auto_battle.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
-const Grid := preload("res://game/screens/rune_grid.gd")
+const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const BACKDROP := preload("res://assets/art/hollow_sanctum.webp")
 
@@ -57,51 +57,24 @@ func _draw() -> void:
 
 func _draw_unit(unit: Dictionary) -> void:
 	var point: Vector2 = unit.position
-	var tint := Color(Grid.COLORS[unit.kind]) if unit.friendly else Color("#e27f9f")
 	var factor := 1.38 if unit.boss else 0.86
 	var facing := 1.0 if unit.friendly else -1.0
 	draw_set_transform(point, 0, Vector2(facing, 1) * factor)
 	draw_circle(Vector2(0, 35), 26, Color("#100d1caa"), true, -1, true)
-	_shape([Vector2(-13,-16), Vector2(-25,9), Vector2(-22,32), Vector2(4,21), Vector2(14,-14)], tint.darkened(0.44))
-	draw_line(Vector2(-8,15), Vector2(-12,37), Color("#292337"), 9, true)
-	draw_line(Vector2(8,15), Vector2(14,37), Color("#292337"), 9, true)
-	_shape([Vector2(-14,-14), Vector2(13,-14), Vector2(18,14), Vector2(-12,18)], tint)
-	draw_line(Vector2(-13,9), Vector2(15,7), Color("#574059"), 4, true)
-	draw_circle(Vector2(0,-29), 18, tint.darkened(0.55), true, -1, true)
-	draw_circle(Vector2(2,-25), 14, Color("#f8d4ba") if unit.friendly else Color("#d4abd3"), true, -1, true)
-	_shape([Vector2(-17,-29), Vector2(-12,-44), Vector2(10,-45), Vector2(19,-30), Vector2(3,-34), Vector2(-5,-21)], tint.lightened(0.13))
-	draw_line(Vector2(5,-26), Vector2(10,-26), Color("#2b203e"), 3, true)
-	draw_line(Vector2(11,-11), Vector2(25,4), tint.darkened(0.19), 6, true)
-	match unit.kind:
-		"Tank":
-			draw_circle(Vector2(22,6), 13, Color("#563d60"), true, -1, true)
-			draw_arc(Vector2(22,6), 13, 0, TAU, 24, tint, 3, true)
-		"Knight":
-			if unit.get("role") == "Spearman":
-				draw_line(Vector2(24,27), Vector2(45,-38), Color("#c69e68"), 4, true)
-				_shape([Vector2(39,-28), Vector2(47,-50), Vector2(52,-30)], UI.IVORY)
-			else:
-				draw_line(Vector2(20,10), Vector2(40,-21), UI.IVORY, 4, true)
-				draw_line(Vector2(17,1), Vector2(29,8), UI.GOLD, 4, true)
-		"Archer":
-			draw_arc(Vector2(22,0), 24, -PI / 2, PI / 2, 24, tint.lightened(.25), 3, true)
-			draw_line(Vector2(22,-24), Vector2(22,24), UI.IVORY, 1, true)
-		"Mage", "Healer":
-			draw_line(Vector2(27,-27), Vector2(27,30), UI.GOLD, 3, true)
-			draw_circle(Vector2(27,-30), 6, tint.lightened(.25), true, -1, true)
-		_:
-			draw_line(Vector2(20,10), Vector2(40,-21), UI.IVORY, 4, true)
-			draw_line(Vector2(17,1), Vector2(29,8), UI.GOLD, 4, true)
+	var region := Sprites.region(unit.kind, unit.get("role", ""), unit.get("rarity", ""))
+	draw_texture_rect_region(Sprites.ATLAS, Rect2(-Sprites.CENTER, Sprites.CELL * 0.5), region)
 	draw_set_transform(Vector2.ZERO)
 	var bar := Rect2(point + Vector2(-26,-55 * factor), Vector2(52, 5))
 	draw_rect(bar, Color("#171123"))
 	bar.size.x *= float(unit.hp) / float(unit.max_hp)
 	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))
-	if unit.friendly and battle == null:
-		draw_string(ThemeDB.fallback_font, point + Vector2(-10, 64), str(int(unit.slot) + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UI.IVORY)
-
-func _shape(points: Array, tint: Color) -> void:
-	draw_colored_polygon(PackedVector2Array(points), tint)
+	if unit.friendly:
+		var label: String = unit.display_name
+		var font := ThemeDB.fallback_font
+		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 14
+		var plate := Rect2(point + Vector2(-width / 2, 46), Vector2(width, 22))
+		draw_rect(plate, Color("#13101de6"))
+		draw_string(font, plate.position + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, width, 17, UI.IVORY)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")

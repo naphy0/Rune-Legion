@@ -28,7 +28,7 @@ func _run() -> void:
 			candidate.summon(slot)
 			var hero := candidate.hero_at(slot)
 			rarities[hero.rarity] = true
-			identities[hero.name] = true
+			identities[candidate.board[slot].id] = true
 		if rarities.size() == 4 and identities.size() < Summoning.BOARD_SIZE:
 			model.rng.seed = seed_value
 			break
@@ -47,7 +47,7 @@ func _run() -> void:
 	_check(model.gold == 1900, "Input during reveal does not double-charge")
 	await _wait_until(func(): return screen.reveal_timer.is_stopped(), 3)
 	_check(not first_tile.get_children().any(func(child): return child is ColorRect), "Reveal cleans up its visual overlay")
-	_check(screen.hero_title.text.contains(model.hero_at(2).name) and screen.hero_stats.text.contains("SPD"), "Deployed hero statistics are visible")
+	_check(screen.hero_title.text.contains(model.hero_at(2)["class"]) and screen.hero_stats.text.contains("SPD"), "Deployed hero statistics are visible")
 
 	await _press(screen.auto_button, true)
 	_check(not screen.auto_timer.is_stopped() and model.gold == 1800, "Auto Summon starts and spends gold")
@@ -123,14 +123,12 @@ func _check_rules() -> void:
 	_check(counts == {"R": 60, "SR": 30, "SSR": 9, "UR": 1}, "All 100 outcomes yield the exact published odds")
 	var model := Summoning.new()
 	var heroes: Array = Summoning.CATALOG.data.heroes
-	var names := {}
 	var stats := {}
 	var portraits := {}
 	for hero: Dictionary in heroes:
-		names[hero.name] = true
 		stats[[hero.hp, hero.attack, hero.defense, hero.speed]] = true
 		portraits[int(hero.portrait)] = true
-	_check(heroes.size() == 12 and names.size() == 12 and stats.size() == 12 and portraits.size() == 12, "Twelve unique heroes, stat profiles, and portraits")
+	_check(heroes.size() == 12 and stats.size() == 12 and portraits.size() == 12, "Twelve unique stat profiles and portraits")
 	for rarity in counts:
 		_check(not model.pools[rarity].is_empty(), "%s has summonable heroes" % rarity)
 	model.board[0] = {"id": 0, "rank": 1}

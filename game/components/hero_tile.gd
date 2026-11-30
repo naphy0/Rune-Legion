@@ -1,7 +1,9 @@
 extends Button
 
+const Display := preload("res://game/components/unit_display.gd")
+const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
-const TINTS := {"N": "#c8bfdb", "R": "#a3cabf", "SR": "#89bcff", "SSR": "#d9a1ff", "UR": "#ffd38b"}
+const TINTS := {"N": Display.RARITIES.N[1], "R": Display.RARITIES.R[1], "SR": Display.RARITIES.SR[1], "SSR": Display.RARITIES.SSR[1], "UR": Display.RARITIES.UR[1]}
 
 var rarity_color := Color("#514265")
 
@@ -63,8 +65,14 @@ func setup(hero: Dictionary, atlas: Texture2D, selected: bool) -> void:
 	badge.add_theme_stylebox_override("panel", badge_style)
 	badge.add_child(UI.label(hero.rarity, 15, rarity_color))
 	UI.place(self, badge, 0, 0, 0, 0, 10, 10, 10, 10)
+	var sprite := TextureRect.new()
+	sprite.mouse_filter = MOUSE_FILTER_IGNORE
+	sprite.texture = Sprites.icon(hero)
+	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	UI.place(self, sprite, 1, 1, 1, 1, -57, -92, -5, -40)
 
-	var name_label := UI.label(hero.name, 22, UI.IVORY, true)
+	var name_label := UI.label(Display.unit_name(hero), 22, UI.IVORY, true)
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	UI.place(self, name_label, 0, 1, 1, 1, 11, -36, -11, -5)
 	var rank := UI.label("Rank %d" % hero.rank, 16, rarity_color)
@@ -73,7 +81,7 @@ func setup(hero: Dictionary, atlas: Texture2D, selected: bool) -> void:
 	rank.add_theme_constant_override("shadow_offset_x", 1)
 	rank.add_theme_constant_override("shadow_offset_y", 2)
 	UI.place(self, rank, 0.35, 0, 1, 0, 0, 10, -11, 32)
-	tooltip_text = "%s · %s · Rank %d" % [hero.name, hero.rarity, hero.rank]
+	tooltip_text = "%s · %s · Rank %d" % [Display.unit_name(hero), hero.rarity, hero.rank]
 
 func reveal(rarity: String) -> void:
 	var veil := ColorRect.new()

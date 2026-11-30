@@ -1,9 +1,11 @@
 extends Control
 
+const Display := preload("res://game/components/unit_display.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
+const Sprites := preload("res://game/components/unit_sprite.gd")
 const Field := preload("res://game/screens/campaign_field.gd")
 const Grid := preload("res://game/screens/rune_grid.gd")
 const Research := preload("res://game/screens/research_tree.gd")
@@ -18,6 +20,9 @@ var overlay: Control
 var hud: Label
 var status_label: Label
 var briefing: Label
+var inspection_sprite: TextureRect
+var summon_panel: Panel
+var summon_rows: VBoxContainer
 var detail: Label
 var detail_scroll: ScrollContainer
 var machine: Control
@@ -125,6 +130,11 @@ func _ready() -> void:
 	hero_panel = Control.new()
 	place(console, hero_panel, 0, 0, 544, 884)
 	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
+	inspection_sprite = TextureRect.new()
+	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(hero_panel, inspection_sprite, 403, 13, 92, 92)
 	detail = UI.label("", 23)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -144,6 +154,16 @@ func _ready() -> void:
 	field.clip_contents = true
 	field.picked.connect(_pick_battlefield)
 	place(stage_panel, field, 20, 20, 1269, 666)
+	summon_panel = panel(stage_panel, 901, 79, 374, 128)
+	summon_panel.hide()
+	place(summon_panel, UI.label("Summoned", 32, UI.GOLD, true), 19, 10, 240, 50)
+	var dismiss := button(summon_panel, "Close", summon_panel.hide, 267, 13, 88)
+	dismiss.custom_minimum_size.y = 42
+	dismiss.size.y = 42
+	dismiss.add_theme_font_size_override("font_size", 17)
+	summon_rows = VBoxContainer.new()
+	summon_rows.add_theme_constant_override("separation", 7)
+	place(summon_panel, summon_rows, 19, 66, 336, 54)
 	formation_row = HFlowContainer.new()
 	formation_row.add_theme_constant_override("h_separation", 7)
 	formation_row.add_theme_constant_override("v_separation", 5)
@@ -244,6 +264,7 @@ func refresh() -> void:
 	if hero_panel.visible:
 		machine.hide()
 		odds_panel.hide()
+		inspection_sprite.texture = Sprites.icon(hero)
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
@@ -257,12 +278,16 @@ func refresh() -> void:
 		var member := run.hero_at(slot)
 		var name := ("Slot %d" if slot < run.capacity else "Reserve %d") % (slot + 1 if slot < run.capacity else slot - run.capacity + 1)
 		if not member.is_empty():
-			name = "%s · %s%s" % ["Reserve %d" % (slot - run.capacity + 1) if slot >= run.capacity else str(slot + 1), member.name, " 🔒" if member.locked else ""]
+			name = "%s · %s%s" % ["Reserve %d" % (slot - run.capacity + 1) if slot >= run.capacity else str(slot + 1), Display.unit_name(member), " 🔒" if member.locked else ""]
 		var style := "gold" if selected == slot else "secondary"
 		if not source_key.is_empty() and run.unit_key(slot) == source_key:
 			style = "battle"
 		var item := UI.button(name, style)
 		item.custom_minimum_size = Vector2(101, 40)
+		if not member.is_empty():
+			item.icon = Sprites.icon(member)
+			item.add_theme_constant_override("icon_max_width", 38)
+			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
 		item.disabled = not ready
 		item.pressed.connect(_pick.bind(slot))
@@ -308,7 +333,8 @@ func _update_odds() -> void:
 
 func _call_starter() -> void:
 	if not rolling and battle == null and run.call_starter():
-		status("A starter knight joined your formation.")
+		status("A starter Knight joined your formation.")
+		_show_summons([{"class": "Knight", "rarity": "N", "basis_points": 10000}])
 		refresh()
 
 func _character_text(hero: Dictionary) -> String:
@@ -320,8 +346,8 @@ func _character_text(hero: Dictionary) -> String:
 	if not run.promotion_options(selected).is_empty():
 		experience = "%d total XP · Promotion ready" % hero.xp
 	var lines := PackedStringArray([
-		hero.name, "%s  ·  %s  ·  Level %d" % [hero.rarity, hero["class"], hero.level],
-		"Subclass   %s" % (hero.subclass if hero.subclass != hero["class"] else "—"),
+		Display.unit_name(hero), "%s  ·  Level %d" % [Display.rarity_label(hero.rarity), hero.level],
+		"Base class   %s" % hero["class"],
 		experience, "Stars   %d" % hero.stars, "",
 		"Attack   %d        Defense   %d" % [hero.attack, hero.defense],
 		"Health   %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
@@ -351,6 +377,7 @@ func _pick_battlefield(slot: int) -> void:
 func _pick(slot: int) -> void:
 	if not run.active or battle != null or rolling or not run.pending.is_empty() or is_instance_valid(overlay):
 		return
+	summon_panel.hide()
 	if not absorb_target.is_empty():
 		_show_absorb_preview(run.unit_key(slot))
 		return
@@ -430,6 +457,10 @@ func _growth_card(title: String, subtitle: String, height: float) -> Panel:
 	place(card, UI.label(subtitle, 22, UI.MUTED), 25, 76, 740, 48)
 	return card
 
+func _unit_location(hero: Dictionary, slot: int) -> String:
+	var location := "Slot %d" % (slot + 1) if slot < run.capacity else "Reserve %d" % (slot - run.capacity + 1)
+	return "%s (%s)" % [Display.unit_name(hero), location]
+
 func _show_absorb_preview(key: String) -> void:
 	var preview := run.preview_absorption(absorb_target, key)
 	if preview.is_empty():
@@ -439,8 +470,9 @@ func _show_absorb_preview(key: String) -> void:
 	refresh()
 	var recipient := run.hero_at(run.slot_for(absorb_target))
 	var donor := run.hero_at(run.slot_for(key))
-	var card := _growth_card("Confirm absorption", "%s gains %d XP · Level %d" % [recipient.name, preview.gain, preview.level], 552)
-	var warning := UI.label("%s will be permanently consumed." % donor.name, 24, Color("#ffadb6"))
+	var card := _growth_card("Confirm absorption", "%s gains %d XP · Level %d" % [
+		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
+	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
 	place(card, warning, 25, 129, 740, 48)
 	var choice := OptionButton.new()
 	choice.add_theme_font_size_override("font_size", 21)
@@ -513,7 +545,7 @@ func _show_promotion() -> void:
 	var tier: int = run.army[selected].promotions.size()
 	var hero := run.hero_at(selected)
 	var card := _growth_card("Choose a promotion", "%s · %s · Level %d decision" % [
-		hero.name, hero["class"], Growth.DATA.promotion_levels[tier]], 592)
+		Display.unit_name(hero), Display.rarity_label(hero.rarity), Growth.DATA.promotion_levels[tier]], 592)
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
@@ -555,6 +587,7 @@ func _spin() -> void:
 func spin_reels(final_grid: Array) -> void:
 	if rolling or battle != null or not run.can_spin() or not Run.valid_grid(final_grid):
 		return
+	summon_panel.hide()
 	rolling = true
 	final_grid = final_grid.duplicate()
 	var visual_grid := final_grid.duplicate()
@@ -581,7 +614,30 @@ func _show_recruits(outcome: Dictionary) -> void:
 	if outcome.is_empty():
 		return
 	status("%d hero(es) summoned." % outcome.recruited if outcome.recruited else "No new winning lines.")
+	_show_summons(outcome.summons)
 	refresh()
+
+func _show_summons(results: Array) -> void:
+	for child in summon_rows.get_children():
+		summon_rows.remove_child(child)
+		child.queue_free()
+	summon_panel.visible = not results.is_empty()
+	for result: Dictionary in results:
+		var row := HBoxContainer.new()
+		var sprite := TextureRect.new()
+		sprite.texture = Sprites.icon({"class": result["class"], "role": result.get("role", ""), "rarity": result.rarity})
+		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sprite.custom_minimum_size = Vector2(47, 54)
+		row.add_child(sprite)
+		var copy := VBoxContainer.new()
+		copy.add_theme_constant_override("separation", 0)
+		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
+		copy.add_child(UI.label("%s   ·   Chance %s" % [
+			Display.rarity_label(result.rarity), Display.chance(result.basis_points)], 17, Color(Display.RARITIES[result.rarity][1])))
+		row.add_child(copy)
+		summon_rows.add_child(row)
+	summon_panel.size.y = 74 + results.size() * 61
 
 func _start_battle() -> void:
 	if battle != null:
@@ -591,6 +647,7 @@ func _start_battle() -> void:
 	if not run.save():
 		status("Resolve the save error before fighting.")
 		return
+	summon_panel.hide()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -693,6 +750,7 @@ func _campaign() -> void:
 		button(card, "Run Results", _results, 350, 356, 190)
 
 func _new_run(stage: int, difficulty: String) -> void:
+	summon_panel.hide()
 	if not run.start(stage, difficulty):
 		return
 	run.save()
