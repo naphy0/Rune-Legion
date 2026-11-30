@@ -721,6 +721,15 @@ func wave_kind() -> String:
 		return "Boss"
 	return "Judgment" if wave % 10 == 5 else "Wave"
 
+func acknowledge_shop_stock() -> bool:
+	if not shop.state.unread_stock:
+		return true
+	shop.state.unread_stock = false
+	if save():
+		return true
+	shop.state.unread_stock = true
+	return false
+
 func buy_relic(offer: int, replacement := -1) -> bool:
 	if not can_manage_cores() or has_core_offer():
 		return false
@@ -942,6 +951,8 @@ func load_run() -> bool:
 		data.relic_shop = migrated_shop.state
 	if not shop.valid(data.get("relic_shop"), int(data.wave), ongoing):
 		return false
+	# A pre-indicator shop already has stock, with no known unread state.
+	data.relic_shop.merge({"unread_stock": false})
 	_restore_snapshot(data)
 	if pending.is_empty():
 		compact_reserves()

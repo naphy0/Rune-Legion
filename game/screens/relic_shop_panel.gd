@@ -7,8 +7,84 @@ const COLORS := {"Common": Color("#aeb4be"), "Rare": Color("#7bbfea"), "SR": Col
 var screen: Control
 var feedback: Label
 
-func _init(campaign: Control) -> void:
+var stock_glow: Panel
+var stock_label: Label
+var relic_buttons: Array[Button] = []
+var relic_detail: Label
+var hovered := -1
+var selected_id := ""
+
+func _init(campaign: Control, header: Control) -> void:
 	screen = campaign
+	stock_glow = screen.panel(header, 1258, 25, 174, 62)
+	var glow := UI.surface(Color("#60452a"), UI.GOLD, 11)
+	glow.shadow_color = Color("#f5be65b0")
+	glow.shadow_size = 12
+	stock_glow.add_theme_stylebox_override("panel", glow)
+	stock_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stock_label = UI.label("NEW STOCK", 15, UI.GOLD)
+	stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	screen.place(header, stock_label, 1260, 88, 170, 20)
+	screen.place(header, UI.label("Combat Relics", 19, UI.GOLD, true), 300, 59, 125, 34)
+	for slot in int(Run.Shop.DATA.max_slots):
+		var item := UI.button("")
+		item.custom_minimum_size = Vector2(0, 36)
+		item.add_theme_font_size_override("font_size", 16)
+		item.pressed.connect(_inspect.bind(slot))
+		item.mouse_entered.connect(_hover.bind(slot))
+		item.mouse_exited.connect(_hover.bind(-1))
+		screen.place(header, item, 428 + slot * 50, 57, 46, 38)
+		relic_buttons.append(item)
+	relic_detail = UI.label("", 15, UI.IVORY)
+	relic_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	relic_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.place(header, relic_detail, 838, 48, 409, 60)
+
+func refresh_bar() -> void:
+	var shop: Run.Shop = screen.run.shop
+	stock_glow.visible = shop.state.unread_stock
+	stock_label.visible = shop.state.unread_stock
+	if shop.slot_of(selected_id) == -1:
+		selected_id = ""
+	for slot in relic_buttons.size():
+		var item := relic_buttons[slot]
+		var relic: Dictionary = shop.state.slots[slot]
+		var locked: bool = slot >= int(shop.state.unlocked)
+		item.disabled = relic.is_empty()
+		var definition := shop.definition(relic.get("id", ""))
+		item.text = ("🔒" if locked else "◇") if relic.is_empty() else "%s %d" % [definition.icon, int(relic.level)]
+		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
+		var tint: Color = COLORS.get(definition.get("rarity"), UI.LINE if locked else UI.MUTED)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			var style := UI.surface(Color("#2b2041") if state == "hover" else Color("#211830"), tint, 7)
+			style.content_margin_left = 2
+			style.content_margin_right = 2
+			style.content_margin_top = 2
+			style.content_margin_bottom = 2
+			style.draw_center = state != "focus"
+			item.add_theme_stylebox_override(state, style)
+	_update_detail()
+
+func _relic_text(relic: Dictionary) -> String:
+	var definition: Dictionary = screen.run.shop.definition(relic.id)
+	return "%s · Level %d
+%s" % [definition.name, int(relic.level), definition.description]
+
+func _hover(slot: int) -> void:
+	hovered = slot
+	_update_detail()
+
+func _inspect(slot: int) -> void:
+	var id: String = screen.run.shop.state.slots[slot].get("id", "")
+	selected_id = "" if selected_id == id else id
+	_update_detail()
+
+func _update_detail() -> void:
+	var shop: Run.Shop = screen.run.shop
+	var slot := shop.slot_of(selected_id)
+	if hovered >= 0 and not shop.state.slots[hovered].is_empty():
+		slot = hovered
+	relic_detail.text = _relic_text(shop.state.slots[slot]) if slot >= 0 else ""
 
 func show_shop() -> void:
 	var run: Run = screen.run

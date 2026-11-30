@@ -18,6 +18,7 @@ func _run() -> void:
 	_refresh_and_weights()
 	_purchases()
 	_migration()
+	_stock_indicator()
 	await _interface()
 	DirAccess.remove_absolute(CHECKPOINT)
 	print("Phase 4A.3.3 Skill Shop: %d checks, %d failures" % [checks, failures])
@@ -166,6 +167,29 @@ func _migration() -> void:
 	check(run.shop.state.essence == 52 and run.complete_battle(false, {}, 1, 2, "pending-test")
 		and run.shop.state.essence == 52, "Reloaded receipt prevents a duplicate reward")
 
+func _stock_indicator() -> void:
+	var run := fresh()
+	var initial: Array = run.shop.state.stock.duplicate(true)
+	check(run.shop.state.unread_stock, "Initial stock is unread")
+	run.save_path = CHECKPOINT
+	check(run.save(), "Save unread stock")
+	run = Run.new(run.profile, CHECKPOINT)
+	check(run.shop.state.unread_stock and run.shop.state.stock == initial, "Unread status and same offers survive load")
+	check(run.acknowledge_shop_stock(), "Save stock acknowledgement")
+	run = Run.new(run.profile, CHECKPOINT)
+	check(not run.shop.state.unread_stock and run.shop.state.stock == initial, "Read status survives load")
+	run.complete_battle(false, {}, 0)
+	check(not run.shop.state.unread_stock, "A wave retry does not flag stock")
+	for wave in range(2, 7):
+		run.complete_battle(true, {}, 0)
+		check(run.shop.state.unread_stock == (wave == 6), "Only a stock refresh flags the shop at wave %d" % wave)
+	var legacy := run.snapshot().duplicate(true)
+	legacy.relic_shop.erase("unread_stock")
+	check(run.profile._write_snapshot(CHECKPOINT, legacy), "Write pre-indicator shop")
+	run = Run.new(run.profile, CHECKPOINT)
+	check(not run.unreadable_checkpoint and not run.shop.state.unread_stock
+		and run.shop.state.stock == legacy.relic_shop.stock, "Pre-indicator shop loads without flagging or rerolling existing stock")
+
 func _interface() -> void:
 	var screen := Screen.instantiate()
 	var run := fresh()
@@ -178,7 +202,27 @@ func _interface() -> void:
 	root.add_child(screen)
 	await process_frame
 	check(screen.hud.text.contains("Essence 1000") and not screen.shop_button.disabled, "Preparation displays balance and enables Skill Shop")
+	var panel: RefCounted = screen.relic_shop_panel
+	check(panel.stock_glow.visible and panel.stock_label.visible, "Fresh shop shows glow and NEW STOCK")
+	check(panel.relic_buttons.size() == 8 and panel.relic_buttons[4].tooltip_text == "Locked relic slot",
+		"Header shows all eight slots, including locked slots")
+	panel.relic_buttons[0].mouse_entered.emit()
+	check(panel.relic_detail.text.contains("War Drum · Level 4"), "Hover reveals the equipped name and level")
+	panel.relic_buttons[0].pressed.emit()
+	panel.relic_buttons[0].mouse_exited.emit()
+	check(panel.relic_detail.text.contains("Increase attack speed.") and screen.overlay == null,
+		"Click or tap pins the ability description without opening shop")
+	check(panel.relic_buttons[1].get_theme_stylebox("normal").border_color == panel.COLORS.SSR,
+		"Equipped slot has the item's rarity border")
+	screen.battle = Battle.new(run)
+	screen.refresh()
+	check(panel.relic_buttons[0].is_visible_in_tree() and not panel.relic_buttons[0].disabled,
+		"Equipped slots remain inspectable during combat")
+	screen.battle = null
+	screen.refresh()
 	screen.shop_button.pressed.emit()
+	check(not run.shop.state.unread_stock and not panel.stock_label.visible and not panel.stock_glow.visible,
+		"Opening the shop clears both indicators")
 	var offer := screen.overlay.find_child("RelicOffer0", true, false) as Button
 	check(offer != null, "Skill Shop shows offer action")
 	var previous := run.shop.state.duplicate(true)
@@ -208,6 +252,23 @@ func _interface() -> void:
 	check(run.shop.level("flame_orb") == 1 and run.shop.level("war_drum") == 0
 		and run.shop.state.essence == 950 and run.shop.state.stock[0].sold,
 		"Confirm replaces the relic, updates Essence and shows sold stock")
+	check(panel.relic_buttons[0].text == "♨ 1" and panel.relic_detail.text.is_empty(),
+		"Replacement updates the icon and clears inspection of the discarded relic")
+	run.shop.state.stock[0].sold = false
+	screen.relic_shop_panel.show_shop()
+	offer = screen.overlay.find_child("RelicOffer0", true, false) as Button
+	if offer != null:
+		offer.pressed.emit()
+	check(panel.relic_buttons[0].text == "♨ 2", "Upgrade immediately updates the slot level")
+	run.shop.state.slots[1] = {}
+	run.shop.state.stock = [{"id": "war_drum", "sold": false}]
+	screen.refresh()
+	check(panel.relic_buttons[1].tooltip_text == "Empty relic slot", "Unlocked empty slot has a distinct state")
+	screen.relic_shop_panel.show_shop()
+	offer = screen.overlay.find_child("RelicOffer0", true, false) as Button
+	if offer != null:
+		offer.pressed.emit()
+	check(panel.relic_buttons[1].text == "◉ 1", "New purchase immediately fills the slot")
 	screen.queue_free()
 	await process_frame
 

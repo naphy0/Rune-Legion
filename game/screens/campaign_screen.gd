@@ -104,8 +104,8 @@ func _ready() -> void:
 	var header := panel(ui, 24, 18, 1872, 112)
 	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 84)
 	hud = UI.label("", 21)
-	place(header, hud, 300, 14, 951, 84)
-	relic_shop_panel = RelicShopPanel.new(self)
+	place(header, hud, 300, 12, 951, 32)
+	relic_shop_panel = RelicShopPanel.new(self, header)
 	shop_button = button(header, "Skill Shop", _open_skill_shop, 1260, 27, 170)
 	research_button = button(header, "Research", _research, 1445, 27, 165)
 	campaign_button = button(header, "Campaign", _campaign, 1625, 27, 218)
@@ -274,6 +274,7 @@ func refresh() -> void:
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
 	shop_button.disabled = not ready or absorbing
+	relic_shop_panel.refresh_bar()
 	pause_button.disabled = battle == null and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	speed_button.text = "Speed ×%d" % speed
@@ -950,7 +951,10 @@ func _settle() -> void:
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
+		if not run.acknowledge_shop_stock():
+			status("New stock could not be marked as seen.")
 		relic_shop_panel.show_shop()
+		relic_shop_panel.refresh_bar()
 
 func _modal(title: String, subtitle: String, modal_focus := false, back := Callable()) -> Panel:
 	_close()

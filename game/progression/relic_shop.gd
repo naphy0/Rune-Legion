@@ -13,7 +13,7 @@ func reset(active: bool) -> void:
 	slots.resize(int(DATA.max_slots))
 	slots.fill({})
 	state = {"essence": int(DATA.starting_essence) if active else 0, "slots": slots,
-		"unlocked": int(DATA.starting_slots), "stock": [], "refresh_wave": 0, "attempt_receipts": {}}
+		"unlocked": int(DATA.starting_slots), "stock": [], "refresh_wave": 0, "unread_stock": false, "attempt_receipts": {}}
 
 func definition(id: String) -> Dictionary:
 	return DATA.relics.get(id, {})
@@ -22,7 +22,7 @@ func price(id: String) -> int:
 	return int(DATA.prices[definition(id).rarity])
 
 func slot_of(id: String) -> int:
-	return state.slots.find_custom(func(relic): return relic.get("id", "") == id)
+	return state.slots.find_custom(func(relic): return relic.get("id") == id)
 
 func level(id: String) -> int:
 	var slot := slot_of(id)
@@ -55,6 +55,7 @@ func refresh(wave: int, run_id: String) -> void:
 			weights.append(float(DATA.rarity_weights[rarity]) / int(counts[rarity]))
 		state.stock.append({"id": candidates.pop_at(random.rand_weighted(weights)), "sold": false})
 	state.refresh_wave = period
+	state.unread_stock = not state.stock.is_empty()
 
 func can_buy(index: int) -> bool:
 	if index < 0 or index >= state.stock.size():
@@ -87,6 +88,8 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 	for key in ["essence", "unlocked", "refresh_wave"]:
 		if not Profile._integer(value.get(key)) or value[key] < 0:
 			return false
+	if not value.get("unread_stock", false) is bool:
+		return false
 	if not value.get("attempt_receipts") is Dictionary or value.attempt_receipts.values().any(func(receipt): return receipt != true):
 		return false
 	if value.unlocked < int(DATA.starting_slots) or value.unlocked > int(DATA.max_slots):
