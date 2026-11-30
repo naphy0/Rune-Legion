@@ -30,6 +30,7 @@ func _init(campaign: Control, field_panel: Control) -> void:
 	for slot in int(Run.Shop.DATA.max_slots):
 		var bounds := Rect2(154 + slot * 61, 12, 53, 51)
 		var item: Button = screen.prep_button(field_panel, "", _inspect.bind(slot), bounds, "socket")
+		Premium.premium_button(item, "relic_socket", Vector2.ZERO)
 		item.add_theme_font_size_override("font_size", 16)
 		relic_buttons.append(item)
 	relic_tooltip = screen.prep_panel(field_panel, Rect2(18, -119, 460, 114), "foundry", 38, 36)
@@ -63,7 +64,7 @@ func refresh_bar() -> void:
 			item.text = "" if locked else "◇"
 		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
 		var tint: Color = COLORS.get(definition.get("rarity"), Color("#b3a592"))
-		item.add_theme_stylebox_override("normal", Premium.patch("socket", 13, 13, Color.WHITE.lerp(tint, 0.30)))
+		item.add_theme_stylebox_override("normal", Premium.premium_patch("relic_socket", Vector2.ZERO, Color.WHITE.lerp(tint, 0.30)))
 	update_relic_activity()
 
 func update_relic_activity() -> void:

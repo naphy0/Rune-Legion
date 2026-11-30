@@ -60,3 +60,25 @@ static func button(label: String, kind := "secondary", icon := "") -> Button:
 	if not icon.is_empty():
 		item.icon = art(icon)
 	return item
+
+const Artwork := preload("res://game/components/visual_assets.gd")
+
+static func premium_patch(file: String, margins: Vector2, tint := Color.WHITE, center := true) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = Artwork.premium_texture("ui/" + file + ".png")
+	style.draw_center = center
+	style.modulate_color = tint
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_texture_margin(side, margins.x if side in [SIDE_LEFT, SIDE_RIGHT] else margins.y)
+		style.set_content_margin(side, 6)
+	return style
+
+static func premium_button(item: Button, file: String, margins: Vector2, tint := Color.WHITE) -> void:
+	item.add_theme_stylebox_override("normal", premium_patch(file, margins, tint))
+	item.add_theme_stylebox_override("hover", premium_patch(file, margins, tint.lightened(0.18)))
+	item.add_theme_stylebox_override("pressed", premium_patch(file, margins, tint.darkened(0.20)))
+	item.add_theme_stylebox_override("hover_pressed", premium_patch(file, margins, tint.darkened(0.10)))
+	item.add_theme_stylebox_override("disabled", premium_patch(file, margins, Color("#938293")))
+	var focus := UI.surface(Color.TRANSPARENT, Color("#fff0ae"), 8)
+	focus.set_border_width_all(2)
+	item.add_theme_stylebox_override("focus", focus)

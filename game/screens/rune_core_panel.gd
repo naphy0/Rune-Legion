@@ -25,8 +25,9 @@ func _init(campaign: Control, machine: Control, field_panel: Control) -> void:
 	progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	screen.place(machine, progress, 154, 687, 160, 38)
 	for index in int(Run.Cores.DATA.sockets):
-		var bounds := Rect2(34 + 73 * (index % 4), 730 + 59 * floori(index / 4.0), 61, 51)
+		var bounds := Rect2(34 + 73 * (index % 4), 730 + 59 * floori(index / 4.0), 54, 53)
 		var socket: Button = screen.prep_button(machine, "", inspect.bind(index), bounds, "socket")
+		Premium.premium_button(socket, "core_socket", Vector2.ZERO)
 		socket.add_theme_constant_override("icon_max_width", 30)
 		sockets.append(socket)
 	banner = screen.prep_panel(field_panel, Rect2(488, 91, 681, 120), "foundry", 41, 42)

@@ -16,6 +16,7 @@ signal absorption_dropped(donor: String, target: String)
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
 static var outlines := {}
+var forest_background: Texture2D
 # Project the combat plane onto the foreground of the chapter artwork.
 const GROUND_ORIGIN := Vector2(0, 406)
 const GROUND_SCALE := Vector2(1, 0.375)
@@ -181,11 +182,13 @@ func _draw() -> void:
 	if run == null:
 		return
 	var chapter := "abyssal_realm" if run.chapter_id == Run.Campaign.ENDLESS else run.chapter_id
-	var background := Art.background(chapter)
+	if chapter == "whispering_forest" and forest_background == null:
+		forest_background = Art.premium_battlefield(chapter, 0)
+	var background := forest_background if chapter == "whispering_forest" and forest_background != null else Art.background(chapter)
 	var native := background.get_size()
 	var shown := size / maxf(size.x / native.x, size.y / native.y)
 	draw_texture_rect_region(background, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown))
-	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f255f"))
+	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
 	if visual_battle != battle:
 		visual_battle = battle

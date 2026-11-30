@@ -22,8 +22,8 @@ var motion: Tween
 
 func _ready() -> void:
 	if use_preparation_theme:
-		cell_size = Vector2(90, 82)
-		cell_step = Vector2(96, 89)
+		cell_size = Vector2(84, 51)
+		cell_step = Vector2(105, 52)
 	custom_minimum_size = cell_step * 2 + cell_size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sleeves: Array[Control] = []
@@ -33,7 +33,7 @@ func _ready() -> void:
 		sleeve.size = Vector2(cell_size.x, custom_minimum_size.y)
 		sleeve.clip_contents = true
 		sleeve.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sleeve_style: StyleBox = StyleBoxEmpty.new() if use_preparation_theme else UI.surface(Color("#0e0b16"), Color("#6a4c39"), 8)
+		var sleeve_style: StyleBox = Premium.premium_patch("reel_background", Vector2.ZERO) if use_preparation_theme else UI.surface(Color("#0e0b16"), Color("#6a4c39"), 8)
 		sleeve.add_theme_stylebox_override("panel", sleeve_style)
 		add_child(sleeve)
 		sleeves.append(sleeve)
@@ -49,10 +49,10 @@ func _ready() -> void:
 		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(glyph)
 		var image := Art.image(null)
-		image.custom_minimum_size.y = 49 if use_preparation_theme else 38
+		image.custom_minimum_size.y = 31 if use_preparation_theme else 38
 		group.add_child(image)
 		symbols_art.append(image)
-		var caption := UI.label("", 14 if use_preparation_theme else 16, UI.IVORY if use_preparation_theme else UI.MUTED)
+		var caption := UI.label("", 14 if use_preparation_theme else 16, Premium.DARK_INK if use_preparation_theme else UI.MUTED)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		group.add_child(caption)
 		sleeves[i % 3].add_child(card)
@@ -80,12 +80,14 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1, loc
 		var lit := marked.has(index)
 		var style: StyleBox
 		if use_preparation_theme:
-			var texture_tint := Color("#a89070") if lit else Color("#7c8089")
-			if index == locked_cell:
-				texture_tint = Color("#a7e3e9")
-			style = Premium.patch("socket", 13, 13, texture_tint)
-			style.content_margin_top = 8
-			style.content_margin_bottom = 7
+			var base := UI.surface(Color("#ffd97666") if lit else Color.TRANSPARENT,
+				Color("#008b99") if index == locked_cell else Color("#a56a3166"), 6)
+			base.set_border_width_all(2 if lit or index == locked_cell else 0)
+			base.content_margin_top = 1
+			base.content_margin_bottom = 1
+			base.content_margin_left = 0
+			base.content_margin_right = 0
+			style = base
 		else:
 			var base := UI.surface(Color("#321f38") if lit else Color("#171225"), UI.GOLD if lit else tint.darkened(0.60), 12)
 			if index == locked_cell:
