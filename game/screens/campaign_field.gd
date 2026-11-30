@@ -10,6 +10,29 @@ const Settings := preload("res://game/components/visual_settings.gd")
 const Display := preload("res://game/components/unit_display.gd")
 
 signal picked(slot: int)
+signal deployed(key: String, point: Vector2)
+signal absorption_dropped(donor: String, target: String)
+
+const DRAG_DISTANCE := 12.0
+# Project the combat plane onto the foreground of the chapter artwork.
+const GROUND_ORIGIN := Vector2(0, 411)
+const GROUND_SCALE := Vector2(1, 0.32)
+
+static func ground_point(point: Vector2) -> Vector2:
+	return GROUND_ORIGIN + point * GROUND_SCALE
+
+static func world_point(point: Vector2) -> Vector2:
+	return (point - GROUND_ORIGIN) / GROUND_SCALE
+
+var interactive := false
+var pointer := -2
+var press_point := Vector2.ZERO
+var drag_point := Vector2.ZERO
+var dragged_slot := -1
+var drop_slot := -1
+var dragging := false
+var drag_key := ""
+var drop_preview := {}
 
 var run: Run
 var battle: Battle
@@ -31,7 +54,7 @@ func refresh_preview() -> void:
 func celebrate(slot: int, tint: Color) -> void:
 	if not Settings.decorative() or slot < 0 or slot >= run.capacity:
 		return
-	celebration = {"position": Battle.formation(slot), "tint": tint}
+	celebration = {"position": run.deployment_position(slot), "tint": tint}
 	pulse = 0.0
 	create_tween().tween_property(self, "pulse", 1.0, 0.55)
 
@@ -43,14 +66,100 @@ func animate(delta: float) -> void:
 			queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
-	if battle != null:
+	if not interactive or pointer != -2:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		for slot in run.capacity:
-			if Battle.formation(slot).distance_to(event.position) < 42:
-				picked.emit(slot)
-				accept_event()
-				return
+	if event is InputEventScreenTouch and event.pressed:
+		_begin_pointer(event.index, event.position)
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_begin_pointer(-1, event.position)
+
+func _begin_pointer(index: int, point: Vector2) -> void:
+	pointer = index
+	press_point = point
+	dragged_slot = _hit(point)
+	if dragged_slot >= 0 and selected >= 0 and selected < run.capacity and not run.unit_key(selected).is_empty():
+		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
+		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
+			dragged_slot = selected
+	drag_key = run.unit_key(dragged_slot)
+	accept_event()
+
+func _input(event: InputEvent) -> void:
+	if pointer == -2:
+		return
+	if not interactive or battle != null:
+		cancel_pointer()
+		return
+	var inverse := get_global_transform_with_canvas().affine_inverse()
+	if event is InputEventScreenDrag and event.index == pointer:
+		_move_pointer(inverse * event.position)
+	elif event is InputEventScreenTouch and event.index == pointer and not event.pressed:
+		if event.canceled:
+			cancel_pointer()
+		else:
+			_release_pointer(inverse * event.position)
+	elif pointer == -1 and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if event is InputEventMouseMotion:
+			_move_pointer(inverse * event.position)
+		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			_release_pointer(inverse * event.position)
+
+func _hit(point: Vector2, exclude := -1, cycle := false) -> int:
+	var best := -1
+	var distance := 40.0
+	for slot in run.capacity:
+		if slot == exclude or run.unit_key(slot).is_empty():
+			continue
+		var gap := ground_point(run.deployment_position(slot)).distance_to(point)
+		if gap <= distance:
+			best = slot
+			distance = gap
+	if cycle and best >= 0 and selected >= 0 and not run.unit_key(selected).is_empty():
+		if ground_point(run.deployment_position(selected)).distance_to(point) <= distance + 7.0:
+			for offset in range(1, run.capacity + 1):
+				var slot := (selected + offset) % run.capacity
+				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
+					return slot
+	return best
+
+func _move_pointer(point: Vector2) -> void:
+	if drag_key.is_empty():
+		return
+	dragging = dragging or point.distance_to(press_point) >= DRAG_DISTANCE
+	if not dragging:
+		return
+	drag_point = world_point(point) if absorbing else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
+	if absorbing:
+		drop_slot = _hit(point, dragged_slot)
+		drop_preview = run.preview_absorption(run.unit_key(drop_slot), drag_key)
+	queue_redraw()
+
+func _release_pointer(point: Vector2) -> void:
+	_move_pointer(point)
+	var key := drag_key
+	var target := run.unit_key(drop_slot)
+	var valid_drop := not drop_preview.is_empty()
+	var was_dragging := dragging
+	var destination := drag_point
+	cancel_pointer()
+	get_viewport().set_input_as_handled()
+	if was_dragging:
+		if absorbing:
+			if valid_drop:
+				absorption_dropped.emit(key, target)
+		else:
+			deployed.emit(key, destination)
+	elif point.distance_to(press_point) < DRAG_DISTANCE:
+		picked.emit(_hit(point, -1, not absorbing or source < run.capacity))
+
+func cancel_pointer() -> void:
+	pointer = -2
+	dragged_slot = -1
+	drop_slot = -1
+	dragging = false
+	drag_key = ""
+	drop_preview = {}
+	queue_redraw()
 
 func _draw() -> void:
 	if run == null:
@@ -61,49 +170,65 @@ func _draw() -> void:
 	var shown := size / maxf(size.x / native.x, size.y / native.y)
 	draw_texture_rect_region(background, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown))
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f255f"))
-	draw_line(Vector2(478, 85), Vector2(478, 605), Color("#c8ab7355"), 2)
-	draw_string(UI.SERIF, Vector2(32, 52), "LEGION", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
-	draw_string(UI.SERIF, Vector2(1010, 52), "HOSTILE FRONT", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, UI.GOLD)
-	if run.active and not run.modifier_id.is_empty():
-		var modifier: Dictionary = Run.Campaign.DATA.modifiers[run.modifier_id]
-		draw_string(ThemeDB.fallback_font, Vector2(300, 52), "%s · %s" % [modifier.name, modifier.description],
-			HORIZONTAL_ALIGNMENT_CENTER, 650, 22, UI.GOLD)
 	var display := battle if battle != null else preview
 	if visual_battle != battle:
 		visual_battle = battle
 		poses.clear()
-	if battle == null and run.active:
-		for slot in run.capacity:
-			var point := Battle.formation(slot)
-			var tint := UI.PURPLE if source == slot else (UI.GOLD if selected == slot else Color("#b69aca88"))
-			if selected == slot or source == slot:
-				draw_arc(point, 49, 0, TAU, 48, tint, 4, true)
-				var badge := "SOURCE" if source == slot else ("TARGET" if absorbing else "SELECTED")
-				var tag := Rect2(point + Vector2(53, -13), Vector2(96, 26))
-				draw_rect(tag, Color("#1d142d"), true)
-				draw_rect(tag, tint, false, 1)
-				draw_string(UI.SERIF, tag.position + Vector2(0, 19), badge, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, tint)
-			draw_circle(point + Vector2(0, 36), 34, Color("#302239bb"), true, -1, true)
-			draw_arc(point + Vector2(0, 36), 34, 0, TAU, 32, tint, 2, true)
-			if run.army[slot].is_empty():
-				draw_string(ThemeDB.fallback_font, point + Vector2(-6, 10), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, tint)
+	if battle == null and dragging and not absorbing:
+		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
+		draw_rect(ground, Color("#b3e7c321"))
+		draw_rect(ground, Color("#b3e7c387"), false, 2)
 	if battle != null:
+		draw_set_transform(GROUND_ORIGIN + Vector2(0, 27), 0.0, GROUND_SCALE)
 		RelicEffects.draw_ground(self, battle)
+		draw_set_transform(Vector2.ZERO)
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		for unit in display.units:
+		var units := display.units if battle != null else display.units.filter(func(unit): return unit.friendly)
+		if battle == null:
+			units.sort_custom(func(a, b): return a.position.y < b.position.y)
+		for unit in units:
+			if battle == null and dragging and unit.slot == dragged_slot:
+				if absorbing:
+					_draw_unit(unit)
+				continue
 			_draw_unit(unit)
 			if battle != null and unit.hp > 0:
-				RelicEffects.draw_states(self, battle, unit)
+				var on_ground: Dictionary = unit.duplicate()
+				on_ground.position = ground_point(unit.position)
+				RelicEffects.draw_states(self, battle, on_ground)
+		if battle == null and dragging:
+			for unit in units:
+				if unit.slot == dragged_slot:
+					var ghost: Dictionary = unit.duplicate()
+					ghost.position = drag_point
+					_draw_unit(ghost)
+					break
+	if battle == null and not dragging and selected >= 0 and selected < run.capacity:
+		var hero := run.hero_at(selected)
+		if not hero.is_empty():
+			var point := ground_point(run.deployment_position(selected))
+			var stats := "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
+			var card := Rect2(point + Vector2(45, -72), Vector2(198, 31))
+			draw_rect(card, Color("#191223ee"))
+			draw_rect(card, UI.LINE, false, 1.0)
+			draw_string(ThemeDB.fallback_font, card.position + Vector2(8, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, 182, 17, UI.IVORY)
+	if battle == null and not drop_preview.is_empty():
+		var point := ground_point(run.deployment_position(drop_slot))
+		draw_arc(point, 46, 0, TAU, 40, UI.GOLD, 4, true)
+		var badge := Rect2(point + Vector2(-56, -83), Vector2(112, 30))
+		draw_rect(badge, Color("#211631"))
+		draw_rect(badge, UI.GOLD, false, 1.5)
+		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
 	if battle != null:
-		RelicEffects.draw_events(self, battle)
+		RelicEffects.draw_events(self, battle, ground_point)
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
 	if Settings.decorative() and pulse < 1.0 and not celebration.is_empty():
 		var tint := Color(celebration.tint, 1.0 - pulse)
-		var center: Vector2 = celebration.position
+		var center := ground_point(celebration.position)
 		draw_arc(center, 21.0 + pulse * 54.0, 0, TAU, 40, tint, 3.0, true)
 		for ray in 8:
 			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
@@ -148,10 +273,13 @@ func _draw_unit(unit: Dictionary) -> void:
 		return
 	if fade <= 0.0:
 		return
+	pivot = ground_point(point) + (pivot - point)
+	point = ground_point(point)
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:
-		draw_arc(point + Vector2(0, 32), 30, 0, TAU, 32, Color(tint, 0.85), 2.5, true)
+		if battle != null or unit.slot in [selected, source]:
+			draw_arc(point + Vector2(0, 32), 30, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		if Settings.decorative() and rarity in ["SSR", "UR"]:
 			draw_circle(point, 42 + sin(phase * 3.0) * 4, Color(tint, 0.15))
 	var asset := Sprites.icon({"class": unit.kind}) if unit.friendly else Art.texture(
@@ -178,7 +306,7 @@ func _draw_unit(unit: Dictionary) -> void:
 		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
-	if unit.has("display_name") or unit.get("elite", false):
+	if (battle != null and (unit.boss or unit.get("elite", false))) or (battle == null and unit.slot == selected and not dragging):
 		var label: String = unit.get("display_name", "Elite")
 		if unit.get("elite", false) and unit.has("display_name"):
 			label = "Elite " + label
@@ -190,20 +318,22 @@ func _draw_unit(unit: Dictionary) -> void:
 
 func _draw_warning(warning: Dictionary) -> void:
 	var active: bool = battle.elapsed < warning.due
-	var position_on_field: Vector2 = warning.point
+	var position_on_field := ground_point(warning.point)
 	var radius := maxf(43.0, warning.radius)
 	var tint := Color("#ed9c79") if active else Color("#d469d1")
-	draw_circle(position_on_field, radius, Color(tint, 0.13 if active else 0.25))
-	draw_arc(position_on_field, radius, 0.0, TAU, 48, tint, 3.0, true)
+	draw_set_transform(position_on_field + Vector2(0, 27), 0.0, GROUND_SCALE)
+	draw_circle(Vector2.ZERO, radius, Color(tint, 0.13 if active else 0.25))
+	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, tint, 3.0, true)
+	draw_set_transform(Vector2.ZERO)
 	if active:
 		draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
 	var age: float = effect.age
-	var target: Vector2 = effect.to
+	var target := ground_point(effect.to)
 	if effect.ranged and age < 0.20:
-		var source: Vector2 = effect.from
+		var source := ground_point(effect.from)
 		var position := source.lerp(target, age / 0.20)
 		draw_line(source.lerp(target, maxf(0, age / 0.20 - .20)), position, tint, 3, true)
 		draw_circle(position, 5, tint, true, -1, true)

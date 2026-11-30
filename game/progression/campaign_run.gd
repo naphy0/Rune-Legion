@@ -528,6 +528,7 @@ func call_starter() -> bool:
 	for id: int in pool:
 		if stat_profile().faction_unlocked(CATALOG.heroes[id].faction):
 			army[0] = new_recruit(id)
+			_place_new_recruit(army[0], 0)
 			if save():
 				return true
 			army[0] = {}
@@ -626,6 +627,8 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 		army.append(entry)
 	else:
 		army[slot] = entry
+	if slot < capacity:
+		_place_new_recruit(entry, slot)
 	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
 		"original_rarity": rarity, "basis_points": roundi(float(distribution[index]) * 10000), "extra": extra}
 	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
@@ -657,6 +660,55 @@ func finish_absorption_session() -> Array[Dictionary]:
 	rng.state = random_state
 	return []
 
+const DEPLOYMENT := Rect2(60, 105, 400, 475)
+
+static func default_deployment(slot: int) -> Vector2:
+	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105).clamp(DEPLOYMENT.position, DEPLOYMENT.end)
+
+func _place_new_recruit(entry: Dictionary, slot: int) -> void:
+	var column := slot % 5
+	var row := floori(slot / 5.0)
+	entry.deployment = [0.14 + 0.18 * column, 0.68 - 0.43 * row]
+	# A free default may already be occupied after a drag. Prefer nearby empty ground.
+	var position := DEPLOYMENT.position + Vector2(entry.deployment[0], entry.deployment[1]) * DEPLOYMENT.size
+	for other in capacity:
+		if other != slot and not unit_key(other).is_empty() and deployment_position(other).distance_to(position) < 25.0:
+			entry.deployment[1] += 0.14
+			return
+
+static func valid_deployment(value: Variant) -> bool:
+	if not value is Array or value.size() != 2:
+		return false
+	for coordinate in value:
+		if not (coordinate is float or coordinate is int) or not is_finite(coordinate) or coordinate < 0 or coordinate > 1:
+			return false
+	return true
+
+func deployment_position(slot: int) -> Vector2:
+	var entry: Dictionary = army[slot] if _valid_slot(slot) else {}
+	var position: Variant = entry.get("deployment")
+	if valid_deployment(position):
+		return DEPLOYMENT.position + Vector2(position[0], position[1]) * DEPLOYMENT.size
+	return default_deployment(slot)
+
+func deploy(key: String, point: Vector2) -> bool:
+	var slot := slot_for(key)
+	if not can_manage_cores() or has_core_offer() or slot < 0 or slot >= capacity:
+		return false
+	if not point.is_finite() or point != point.clamp(DEPLOYMENT.position, DEPLOYMENT.end):
+		return false
+	var entry: Dictionary = army[slot]
+	var previous: Variant = entry.get("deployment")
+	var normalized := (point - DEPLOYMENT.position) / DEPLOYMENT.size
+	entry.deployment = [normalized.x, normalized.y]
+	if save():
+		return true
+	if previous == null:
+		entry.erase("deployment")
+	else:
+		entry.deployment = previous
+	return false
+
 func arrange(source: int, target: int) -> void:
 	if not can_manage_cores() or has_core_offer() or source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
 		return
@@ -675,6 +727,8 @@ func compact_reserves() -> void:
 		var free_slot := army.find({})
 		if free_slot >= 0 and free_slot < capacity:
 			army[free_slot] = army[index]
+			if not valid_deployment(army[free_slot].get("deployment")):
+				_place_new_recruit(army[free_slot], free_slot)
 			army[index] = {}
 	for index in range(army.size() - 1, capacity - 1, -1):
 		if army[index].is_empty():
@@ -1063,9 +1117,15 @@ func settle_pending() -> bool:
 	return false
 
 func snapshot() -> Dictionary:
+	var saved_army := army.duplicate(true)
+	for slot in mini(capacity, saved_army.size()):
+		var entry: Dictionary = saved_army[slot]
+		if not entry.is_empty() and not valid_deployment(entry.get("deployment")):
+			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
+			entry.deployment = [normalized.x, normalized.y]
 	return {
 		"version": SAVE_VERSION, "rng_state": str(rng.state), "chapter_id": chapter_id,
-		"modifier_id": modifier_id, "wave_essence": wave_essence, "battle_id": battle_id, "battle_seed": battle_seed, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": army, "grid": grid,
+		"modifier_id": modifier_id, "wave_essence": wave_essence, "battle_id": battle_id, "battle_seed": battle_seed, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": saved_army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
 		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
@@ -1167,6 +1227,9 @@ func _validate_run(data: Dictionary) -> bool:
 		if not entry.get("uid") is String or entry.uid.length() != 32 or keys.has(entry.uid):
 			return false
 		keys[entry.uid] = true
+		if slot < int(data.capacity) and not valid_deployment(entry.get("deployment")):
+			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
+			entry.deployment = [normalized.x, normalized.y]
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
 			return false
 		entry.stars = int(entry.stars)

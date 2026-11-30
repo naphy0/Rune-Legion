@@ -27,7 +27,7 @@ var ability_events: Array[Dictionary] = []
 var reinforcements: Array[Dictionary] = []
 
 static func formation(slot: int) -> Vector2:
-	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105)
+	return Run.default_deployment(slot)
 
 static func attack_period(hero: Dictionary) -> float:
 	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / maxf(hero.speed, 55)
@@ -51,7 +51,7 @@ func _init(run: Run, preview := false) -> void:
 		var role: Dictionary = Run.BALANCE.roles[hero["class"]]
 		var modifiers: Dictionary = hero.combat_effects
 		units.append({
-			"slot": slot, "friendly": true, "position": formation(slot),
+			"slot": slot, "friendly": true, "position": run.deployment_position(slot),
 			"display_name": Display.unit_name(hero), "rarity": hero.rarity,
 			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),

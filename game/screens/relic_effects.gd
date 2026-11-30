@@ -46,24 +46,24 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary) -> void:
 		if time < unit.get("relic_slow_until", 0.0):
 			_particles(canvas, point, COLORS.slow, time, 5, "ice")
 
-static func draw_events(canvas: CanvasItem, battle) -> void:
+static func draw_events(canvas: CanvasItem, battle, project: Callable) -> void:
 	for event: Dictionary in battle.relics.events:
-		_draw_event(canvas, event)
+		_draw_event(canvas, event, project)
 	if battle.relics.meteor_warning:
 		var remaining: float = battle.relics.meteor_due - battle.elapsed
 		var warning: float = battle.relics.equipped.meteor.warning
 		var fall := clampf(1.0 - remaining / (warning * 0.45), 0.0, 1.0)
 		if fall > 0.0:
-			var center: Vector2 = battle.relics.meteor_target
+			var center: Vector2 = project.call(battle.relics.meteor_target)
 			var start := center + Vector2(100, -230)
 			_projectile(canvas, start, start.lerp(center, fall), COLORS.meteor, 13)
 
-static func _draw_event(canvas: CanvasItem, event: Dictionary) -> void:
+static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable) -> void:
 	var lifetime := float(Relics.DATA.visuals.duration)
 	var progress := clampf(float(event.age) / lifetime, 0.0, 1.0)
 	var fade := 1.0 - progress
-	var target: Vector2 = event.to
-	var origin: Vector2 = event.from
+	var target: Vector2 = project.call(event.to)
+	var origin: Vector2 = project.call(event.from)
 	var tint: Color = COLORS[event.kind]
 	match event.kind:
 		"burn", "poison", "slow":

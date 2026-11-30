@@ -16,9 +16,9 @@ var relic_detail: Label
 var hovered := -1
 var selected_id := ""
 
-func _init(campaign: Control, header: Control) -> void:
+func _init(campaign: Control, field_panel: Control) -> void:
 	screen = campaign
-	stock_glow = screen.panel(header, 1258, 25, 174, 62)
+	stock_glow = screen.panel(field_panel, 616, 805, 174, 64)
 	var glow := UI.surface(Color("#60452a"), UI.GOLD, 11)
 	glow.shadow_color = Color("#f5be65b0")
 	glow.shadow_size = 12
@@ -26,8 +26,8 @@ func _init(campaign: Control, header: Control) -> void:
 	stock_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stock_label = UI.label("NEW STOCK", 15, UI.GOLD)
 	stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	screen.place(header, stock_label, 1260, 88, 170, 20)
-	screen.place(header, UI.label("Combat Relics", 19, UI.GOLD, true), 300, 59, 125, 34)
+	screen.place(field_panel, stock_label, 619, 783, 168, 22)
+	screen.place(field_panel, UI.label("Combat Relics", 19, UI.GOLD, true), 24, 779, 160, 29)
 	for slot in int(Run.Shop.DATA.max_slots):
 		var item := UI.button("")
 		item.custom_minimum_size = Vector2(0, 36)
@@ -35,12 +35,12 @@ func _init(campaign: Control, header: Control) -> void:
 		item.pressed.connect(_inspect.bind(slot))
 		item.mouse_entered.connect(_hover.bind(slot))
 		item.mouse_exited.connect(_hover.bind(-1))
-		screen.place(header, item, 428 + slot * 50, 57, 46, 38)
+		screen.place(field_panel, item, 24 + slot * 62, 812, 57, 49)
 		relic_buttons.append(item)
 	relic_detail = UI.label("", 15, UI.IVORY)
 	relic_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	relic_detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(header, relic_detail, 838, 48, 409, 60)
+	screen.place(field_panel, relic_detail, 810, 784, 222, 72)
 
 func refresh_bar() -> void:
 	var shop: Run.Shop = screen.run.shop
@@ -140,24 +140,10 @@ func show_shop() -> void:
 	var next := shop.next_refresh()
 	var refresh_text := "Next refresh · Wave %d" % next if (run.wave_limit() == 0 or next <= run.wave_limit()) else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
-	screen.place(card, UI.label("Equipped relics grant army-wide combat abilities.", 22, UI.MUTED), 30, 131, 1730, 34)
 	var columns := 4 if shop.state.stock.size() > 6 else 3
-	var step := 1776.0 / columns
+	var step := 1292.0 / columns
 	for index in shop.state.stock.size():
-		_offer(card, index, Vector2(30 + (index % columns) * step, 175 + floori(float(index) / columns) * 254), step - 21)
-	screen.place(card, UI.label("Equipped Combat Relics", 28, UI.GOLD, true), 30, 690, 1100, 45)
-	for slot in shop.state.slots.size():
-		var relic: Dictionary = shop.state.slots[slot]
-		var locked: bool = slot >= int(shop.state.unlocked)
-		var title: String = "Locked" if locked else "Empty" if relic.is_empty() else shop.definition(relic.id).name
-		var detail := "Future research" if locked else "Available" if relic.is_empty() else "Level %d" % int(relic.level)
-		var part := _tile(card, Vector2(30 + 221 * slot, 746), Vector2(210, 112),
-			UI.LINE if relic.is_empty() else COLORS[shop.definition(relic.id).rarity])
-		var label := UI.label(title, 20, UI.IVORY)
-		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		screen.place(part, label, 10, 9, 190, 57)
-		screen.place(part, UI.label(detail, 18, UI.MUTED), 10, 71, 190, 33)
-
+		_offer(card, index, Vector2(30 + (index % columns) * step, 139 + floori(float(index) / columns) * 254), step - 21)
 func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 	var shop: Run.Shop = screen.run.shop
 	var offer: Dictionary = shop.state.stock[index]
@@ -185,7 +171,7 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 		detail += " · Need %d more" % (shop.price(offer.id) - int(shop.state.essence))
 	var detail_label := UI.label(detail, 17 if width < 500 else 18, UI.MUTED)
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(tile, detail_label, 210 if width < 500 else 293, 168, width - (220 if width < 500 else 303), 51)
+	screen.place(tile, detail_label, 202, 168, width - 213, 51)
 
 func _choose_offer(index: int) -> void:
 	var shop: Run.Shop = screen.run.shop
@@ -207,13 +193,13 @@ func _confirm(index: int, slot: int) -> void:
 	var incoming: Dictionary = shop.state.stock[index]
 	var card := _dialog("Confirm replacement", "%d Essence · The equipped relic and its levels will be discarded." % shop.price(incoming.id), _choose_offer.bind(index))
 	_compare(card, Vector2(30, 180), "Discard", outgoing.id, int(outgoing.level))
-	_compare(card, Vector2(695, 180), "Equip", incoming.id, 1)
+	_compare(card, Vector2(685, 180), "Equip", incoming.id, 1)
 	screen.button(card, "Confirm purchase", _buy.bind(index, slot), 695, 451, 340, "gold").name = "ConfirmRelicPurchase"
 	screen.button(card, "Cancel", show_shop, 1050, 451, 220)
 
 func _compare(card: Panel, pos: Vector2, action: String, id: String, level: int) -> void:
 	var relic: Dictionary = screen.run.shop.definition(id)
-	var tile := _tile(card, pos, Vector2(625, 220), COLORS[relic.rarity])
+	var tile := _tile(card, pos, Vector2(605, 220), COLORS[relic.rarity])
 	screen.place(tile, UI.label("%s · Level %d" % [action, level], 23, COLORS[relic.rarity]), 20, 14, 565, 40)
 	screen.place(tile, UI.label(relic.name, 33, UI.IVORY, true), 20, 66, 565, 50)
 	var ability := UI.label(Relics.describe(relic, level, screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
@@ -226,6 +212,7 @@ func _buy(index: int, replacement := -1) -> void:
 		return
 	var upgrade := shop.level(shop.state.stock[index].id) > 0
 	if screen.run.buy_relic(index, replacement):
+		screen._tutorial_event("buy_relic")
 		if upgrade:
 			screen._tutorial_event("upgrade")
 		screen.refresh()
@@ -234,9 +221,20 @@ func _buy(index: int, replacement := -1) -> void:
 		feedback.text = "Purchase unavailable. Essence and stock are unchanged."
 
 func _dialog(title: String, subtitle: String, back: Callable) -> Panel:
-	var card: Panel = screen._modal(title, subtitle, true, back)
+	screen._close()
+	screen._cover_keyboard_focus()
+	var shade := ColorRect.new()
+	shade.color = Color.TRANSPARENT
+	screen.overlay = shade
+	screen.place(screen.ui, shade, 0, 0, 1920, 1080)
+	var card: Panel = screen.panel(shade, 524, 168, 1352, 766)
+	card.name = "BattlefieldShop"
+	screen.place(card, UI.label(title, 43, UI.GOLD, true), 30, 18, 1040, 62)
+	screen.place(card, UI.label(subtitle, 22, UI.MUTED), 30, 83, 1250, 40)
+	screen.button(card, "Back", back, 1180, 22, 140)
 	feedback = UI.label("", 23, Color("#ff929d"))
-	screen.place(card, feedback, 30, 895, 1710, 52)
+	screen.place(card, feedback, 30, 700, 1290, 52)
+	screen._update_tutorial()
 	return card
 
 func _tile(parent: Control, pos: Vector2, size: Vector2, tint: Color) -> Panel:
