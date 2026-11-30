@@ -25,6 +25,7 @@ var capacity := 0
 var preparation_locked := false
 var save_failed := false
 var unreadable_checkpoint := false
+var resumed_checkpoint := false
 var pending: Dictionary = {}
 var symbol_weights := PackedFloat32Array()
 
@@ -34,6 +35,7 @@ func _init(player: Profile, checkpoint := "user://legion_active_run.json") -> vo
 		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
 	save_path = checkpoint
 	if load_run():
+		resumed_checkpoint = true
 		if not pending.is_empty():
 			settle_pending()
 		last_harvest = finish_absorption_session()

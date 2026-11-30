@@ -111,6 +111,7 @@ func inspect(index: int) -> void:
 	var core := run.cores.definition(id)
 	var card := _dialog("Socket %d" % (index + 1), run.cores.status(id), screen._close)
 	_core_card(card, id, 40, 155, 660)
+	screen._tutorial_event("inspect_core")
 	match core.effect:
 		"class_weight", "class_ban":
 			_class_picker(card, index, core.effect == "class_ban")
@@ -226,6 +227,7 @@ func _dialog(title: String, subtitle: String, back := Callable()) -> Panel:
 	shade.color = Color("#090712d8")
 	screen.overlay = shade
 	screen.place(screen.ui, shade, 0, 0, 1920, 1080)
+	screen._update_tutorial()
 	var card: Panel = screen.panel(shade, 170, 165, FOCUSED_SIZE.x, FOCUSED_SIZE.y)
 	screen.place(card, UI.label(title, 49, UI.GOLD, true), 30, 16, 1360, 70)
 	screen.place(card, UI.label(subtitle, 24, UI.MUTED), 32, 91, 1460, 38)

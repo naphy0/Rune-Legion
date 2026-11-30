@@ -1,0 +1,67 @@
+extends RefCounted
+
+const LESSONS: Array = preload("res://game/data/tutorial_lessons.json").data
+const Profile := preload("res://game/progression/profile.gd")
+
+var profile: Profile
+
+func _init(player: Profile, existing_campaign: bool) -> void:
+	profile = player
+	if profile.tutorial.is_empty():
+		profile.save_tutorial({
+			"completed": [], "skipped": ids() if existing_campaign else [], "encountered": []
+		})
+
+static func ids() -> Array:
+	return LESSONS.map(func(lesson): return lesson.id)
+
+func is_done(id: String) -> bool:
+	return id in profile.tutorial.get("completed", []) or id in profile.tutorial.get("skipped", [])
+
+func observe(facts: Dictionary) -> void:
+	var next := profile.tutorial.duplicate(true)
+	if next.is_empty():
+		return
+	var changed := false
+	for lesson: Dictionary in LESSONS:
+		if lesson.get("remember", false) and facts.get(lesson.trigger, false) and not is_done(lesson.id) and lesson.id not in next.encountered:
+			next.encountered.append(lesson.id)
+			changed = true
+	if changed:
+		profile.save_tutorial(next)
+
+func next_lesson(facts: Dictionary) -> Dictionary:
+	var best := {}
+	if not facts.get("safe", false) or profile.tutorial.is_empty():
+		return best
+	for lesson: Dictionary in LESSONS:
+		if is_done(lesson.id) or not lesson.get("after", []).all(is_done):
+			continue
+		if not facts.get(lesson.trigger, false) and lesson.id not in profile.tutorial.encountered:
+			continue
+		if best.is_empty() or lesson.priority < best.priority:
+			best = lesson
+	return best
+
+func event(action: String) -> void:
+	for lesson: Dictionary in LESSONS:
+		if lesson.get("action") == action:
+			resolve(lesson.id, false)
+			return
+
+func resolve(id: String, skipped: bool) -> void:
+	if profile.tutorial.is_empty() or id not in ids() or is_done(id):
+		return
+	var next := profile.tutorial.duplicate(true)
+	next["skipped" if skipped else "completed"].append(id)
+	profile.save_tutorial(next)
+
+func skip_all() -> void:
+	if profile.tutorial.is_empty():
+		return
+	var next := profile.tutorial.duplicate(true)
+	next.skipped = ids().filter(func(id): return id not in next.completed)
+	profile.save_tutorial(next)
+
+func replay() -> bool:
+	return profile.save_tutorial({"completed": [], "skipped": [], "encountered": []})
