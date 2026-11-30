@@ -11,6 +11,8 @@ signal picked(slot: int)
 var run: Run
 var battle: Battle
 var selected := -1
+var source := -1
+var absorbing := false
 
 func _gui_input(event: InputEvent) -> void:
 	if battle != null:
@@ -34,7 +36,14 @@ func _draw() -> void:
 	if battle == null and run.active:
 		for slot in run.capacity:
 			var point := Battle.formation(slot)
-			var tint := UI.GOLD if selected == slot else Color("#b69aca88")
+			var tint := UI.PURPLE if source == slot else (UI.GOLD if selected == slot else Color("#b69aca88"))
+			if selected == slot or source == slot:
+				draw_arc(point, 49, 0, TAU, 48, tint, 4, true)
+				var badge := "SOURCE" if source == slot else ("TARGET" if absorbing else "SELECTED")
+				var tag := Rect2(point + Vector2(53, -13), Vector2(96, 26))
+				draw_rect(tag, Color("#1d142d"), true)
+				draw_rect(tag, tint, false, 1)
+				draw_string(UI.SERIF, tag.position + Vector2(0, 19), badge, HORIZONTAL_ALIGNMENT_CENTER, 96, 16, tint)
 			draw_circle(point + Vector2(0, 36), 34, Color("#302239bb"), true, -1, true)
 			draw_arc(point + Vector2(0, 36), 34, 0, TAU, 32, tint, 2, true)
 			if run.army[slot].is_empty():
@@ -67,6 +76,13 @@ func _draw_unit(unit: Dictionary) -> void:
 		"Tank":
 			draw_circle(Vector2(22,6), 13, Color("#563d60"), true, -1, true)
 			draw_arc(Vector2(22,6), 13, 0, TAU, 24, tint, 3, true)
+		"Knight":
+			if unit.get("role") == "Spearman":
+				draw_line(Vector2(24,27), Vector2(45,-38), Color("#c69e68"), 4, true)
+				_shape([Vector2(39,-28), Vector2(47,-50), Vector2(52,-30)], UI.IVORY)
+			else:
+				draw_line(Vector2(20,10), Vector2(40,-21), UI.IVORY, 4, true)
+				draw_line(Vector2(17,1), Vector2(29,8), UI.GOLD, 4, true)
 		"Archer":
 			draw_arc(Vector2(22,0), 24, -PI / 2, PI / 2, 24, tint.lightened(.25), 3, true)
 			draw_line(Vector2(22,-24), Vector2(22,24), UI.IVORY, 1, true)

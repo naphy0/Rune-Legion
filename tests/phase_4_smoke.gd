@@ -51,35 +51,33 @@ func _run() -> void:
 	var source := run.army.size() - 1
 	screen._pick(source)
 	screen.lock_button.pressed.emit()
-	check(run.absorb_value(source, 0) == 0 and screen.absorb_button.disabled, "Locked heroes protected")
+	check(run.absorb_value(source, 0) == 0, "Locked heroes protected")
 	screen.lock_button.pressed.emit()
-	screen.absorb_button.pressed.emit()
 	screen._pick(0)
-	var dialog: ConfirmationDialog
-	for child in screen.get_children():
-		if child is ConfirmationDialog:
-			dialog = child
-	check(dialog != null and "gains" in dialog.dialog_text, "Absorption confirmation includes XP preview")
-	if dialog != null:
-		dialog.confirmed.emit()
-		dialog.hide()
+	screen.absorb_button.pressed.emit()
+	screen._pick(source)
+	check(screen.overlay != null and screen.source_key == run.unit_key(source), "Absorption confirmation includes the chosen source")
+	screen._commit_absorption(screen.absorb_target, screen.source_key, "", -1, run.absorb_value(source, 0))
 	await process_frame
 	check(run.army[0].xp >= 4, "Confirmed absorption grants XP")
 	for slot in range(run.army.size() - 1, run.capacity - 1, -1):
-		run.absorb(slot, 0)
+		run.confirm_absorption(run.unit_key(0), run.unit_key(slot))
 	check(run.overflow() == 0, "Absorbed reserves resolve overflow")
 	var hero_id: int = run.army[0].id
 	screen.selected = -1
 	screen._pick(0)
+	screen.move_button.pressed.emit()
 	screen._pick(2)
 	check(run.army[2].id == hero_id and run.army[2].xp >= 4, "Formation click swaps heroes")
 	for slot in [1, 3, 4]:
-		run.absorb(slot, 2)
+		run.confirm_absorption(run.unit_key(2), run.unit_key(slot))
+		resolve_promotions(run)
 	run.spin(ROLES)
 	check(run.army.filter(func(entry): return not entry.is_empty()).size() == 5, "Mixed-role formation deployed")
 	if run.overflow() > 0:
 		for slot in range(run.army.size() - 1, run.capacity - 1, -1):
-			run.absorb(slot, 2)
+			run.confirm_absorption(run.unit_key(2), run.unit_key(slot))
+		resolve_promotions(run)
 	screen.refresh()
 	check(run.gold < run.spin_cost() and not screen.wave_button.disabled, "Next wave is available without spin gold")
 	var first_gold := run.gold
@@ -89,7 +87,8 @@ func _run() -> void:
 	screen._show_recruits(run.spin(TWO_LINES))
 	check(run.gold == before_purchase - 100, "Spend earned gold between waves")
 	for slot in range(run.army.size() - 1, run.capacity - 1, -1):
-		run.absorb(slot, 2)
+		run.confirm_absorption(run.unit_key(2), run.unit_key(slot))
+		resolve_promotions(run)
 
 	for wave in range(2, 11):
 		if run.wave != wave:
@@ -150,7 +149,15 @@ func click(button: Button) -> void:
 		root.push_input(event, true)
 		await process_frame
 
+func resolve_promotions(run: Run) -> void:
+	while run.next_promotion() >= 0:
+		var slot := run.next_promotion()
+		if not run.choose_promotion(run.unit_key(slot), run.army[slot].promotions.size(), 0):
+			break
+
 func fight(filename := "") -> void:
+	resolve_promotions(screen.run)
+	screen.refresh()
 	screen.wave_button.pressed.emit()
 	check(screen.battle != null, "Battle starts for wave %d" % screen.run.wave)
 	if screen.battle == null:
@@ -204,9 +211,11 @@ func role_checks(profile: Profile) -> void:
 	run.spin(ROLES)
 	var tank := run.hero_at(0)
 	check(run.promotion(tank) == "Tank", "Starting class has no promotion")
-	for level in [5, 12]:
-		tank.rank = level
-		check(run.promotion(tank) in ["Sentinel", "Aegis"], "Data-driven promotion at %d" % level)
+	run.army[0].xp = Run.Growth.xp_at(12)
+	for tier in 2:
+		var options := run.promotion_options(0)
+		check(options.size() == 2 and run.choose_promotion(run.unit_key(0), tier, 1),
+			"Data-driven promotion choice at tier %d" % (tier + 1))
 	var battle := Battle.new(run)
 	battle.units[0].hp *= 0.5
 	var hp: float = battle.units[0].hp

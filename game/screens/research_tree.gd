@@ -18,6 +18,7 @@ var profile: Profile
 var detail: Label
 var buy_button: Button
 var picked := "rare"
+var benefit_overrides := {}
 
 func _ready() -> void:
 	var row := 0
@@ -76,7 +77,7 @@ func _pick(id: String) -> void:
 		requirements.append("Stage %d" % node.stage)
 	for parent: String in node.requires:
 		requirements.append(CONFIG.upgrades[parent].name)
-	var text := "%s   ·   Level %d/%d\n\n%s" % [node.name, profile.level(id), node.costs.size(), node.benefit]
+	var text := "%s   ·   Level %d/%d\n\n%s" % [node.name, profile.level(id), node.costs.size(), benefit_overrides.get(id, node.benefit)]
 	if not requirements.is_empty():
 		text += "\n\nRequires " + "  /  ".join(requirements)
 	if Profile.ODDS_ORDER.has(id):

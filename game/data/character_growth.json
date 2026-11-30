@@ -1,0 +1,279 @@
+{
+  "experience": {
+    "base_cost": 4,
+    "cost_increase": 1,
+    "source_base": 4,
+    "source_transfer": 0.75,
+    "awakening_bonus": 1
+  },
+  "growth_per_level": {
+    "attack": 0.25,
+    "hp": 0.25,
+    "defense": 0.25,
+    "speed": 0.08
+  },
+  "promotion_levels": [
+    5,
+    12
+  ],
+  "imprint_slots": [
+    1,
+    5,
+    12
+  ],
+  "chain_radius": 220,
+  "native_imprints": {
+    "Knight": "forge_edge",
+    "Mage": "echo_thread",
+    "Assassin": "echo_thread",
+    "Healer": "echo_thread",
+    "Tank": "stone_rebuff"
+  },
+  "imprints": {
+    "forge_edge": {
+      "name": "Forge Edge",
+      "effect": "strike",
+      "value": 0.2
+    },
+    "echo_thread": {
+      "name": "Echo Thread",
+      "effect": "chain",
+      "value": 0.35
+    },
+    "stone_rebuff": {
+      "name": "Stone Rebuff",
+      "effect": "push",
+      "value": 90
+    }
+  },
+  "subclasses": {
+    "Knight": [
+      [
+        {
+          "name": "Oathwarden",
+          "role": "Armored frontline",
+          "stat": "defense",
+          "bonus": 0.2,
+          "effect": "push",
+          "value": 55
+        },
+        {
+          "name": "Cinderblade",
+          "role": "Close-range striker",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.3
+        }
+      ],
+      [
+        {
+          "name": "Bastion Marshal",
+          "role": "Armored frontline",
+          "stat": "defense",
+          "bonus": 0.2,
+          "effect": "push",
+          "value": 55
+        },
+        {
+          "name": "Ember Duelist",
+          "role": "Close-range striker",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.3
+        }
+      ]
+    ],
+    "Archer": [
+      [
+        {
+          "name": "Briar Marksman",
+          "role": "Long-range control",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "range",
+          "value": 95
+        },
+        {
+          "name": "Sable Fletcher",
+          "role": "Ranged crowd damage",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.3
+        }
+      ],
+      [
+        {
+          "name": "Thornwatch Captain",
+          "role": "Long-range control",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "range",
+          "value": 95
+        },
+        {
+          "name": "Dusk Volley",
+          "role": "Ranged crowd damage",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.3
+        }
+      ]
+    ],
+    "Mage": [
+      [
+        {
+          "name": "Veil Conduit",
+          "role": "Area damage",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.45
+        },
+        {
+          "name": "Ash Invoker",
+          "role": "Heavy spell damage",
+          "stat": "hp",
+          "bonus": 0.2,
+          "effect": "strike",
+          "value": 0.25
+        }
+      ],
+      [
+        {
+          "name": "Rift Weaver",
+          "role": "Area damage",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "chain",
+          "value": 0.45
+        },
+        {
+          "name": "Pyre Sage",
+          "role": "Heavy spell damage",
+          "stat": "hp",
+          "bonus": 0.2,
+          "effect": "strike",
+          "value": 0.25
+        }
+      ]
+    ],
+    "Assassin": [
+      [
+        {
+          "name": "Hollow Strider",
+          "role": "Mobile skirmisher",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "motion",
+          "value": 65
+        },
+        {
+          "name": "Gloam Fang",
+          "role": "Burst striker",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "strike",
+          "value": 0.25
+        }
+      ],
+      [
+        {
+          "name": "Shadow Courier",
+          "role": "Mobile skirmisher",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "motion",
+          "value": 65
+        },
+        {
+          "name": "Umbral Talon",
+          "role": "Burst striker",
+          "stat": "attack",
+          "bonus": 0.15,
+          "effect": "strike",
+          "value": 0.25
+        }
+      ]
+    ],
+    "Healer": [
+      [
+        {
+          "name": "Dawn Mender",
+          "role": "Focused healing",
+          "stat": "hp",
+          "bonus": 0.2,
+          "effect": "heal",
+          "value": 0.3
+        },
+        {
+          "name": "Lantern Keeper",
+          "role": "Long-range support",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "range",
+          "value": 140
+        }
+      ],
+      [
+        {
+          "name": "Aurora Shepherd",
+          "role": "Focused healing",
+          "stat": "hp",
+          "bonus": 0.2,
+          "effect": "heal",
+          "value": 0.3
+        },
+        {
+          "name": "Beacon Warden",
+          "role": "Long-range support",
+          "stat": "speed",
+          "bonus": 0.15,
+          "effect": "range",
+          "value": 140
+        }
+      ]
+    ],
+    "Tank": [
+      [
+        {
+          "name": "Rune Bulwark",
+          "role": "Damage mitigation",
+          "stat": "defense",
+          "bonus": 0.25,
+          "effect": "guard",
+          "value": 0.15
+        },
+        {
+          "name": "Iron Rampart",
+          "role": "Frontline disruption",
+          "stat": "hp",
+          "bonus": 0.25,
+          "effect": "push",
+          "value": 80
+        }
+      ],
+      [
+        {
+          "name": "Citadel Keeper",
+          "role": "Damage mitigation",
+          "stat": "defense",
+          "bonus": 0.25,
+          "effect": "guard",
+          "value": 0.15
+        },
+        {
+          "name": "Briar Colossus",
+          "role": "Frontline disruption",
+          "stat": "hp",
+          "bonus": 0.25,
+          "effect": "push",
+          "value": 80
+        }
+      ]
+    ]
+  }
+}
