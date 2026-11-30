@@ -80,6 +80,7 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1) -> 
 		motion.kill()
 	for index in cards.size():
 		cards[index].position.y = point(index).y
+		cards[index].modulate.a = 1.0
 	if animation_frame >= 0 and animation_frame < 9:
 		motion = create_tween().set_parallel()
 		for index in cards.size():
@@ -102,3 +103,20 @@ func _draw_lines() -> void:
 		var last := point(line[2]) + Vector2(CELL.x * 0.5, CELL.y * 0.26)
 		lines.draw_line(first, last, Color("#f8ba5655"), 13, true)
 		lines.draw_line(first, last, Color("#ffe2a8c0"), 2.5, true)
+
+func fade_symbols(removed: Array) -> Tween:
+	wins = []
+	lines.queue_redraw()
+	motion = create_tween().set_parallel()
+	for index: int in removed:
+		motion.tween_property(cards[index], "modulate:a", 0.0, 0.22)
+	return motion
+
+func fall_symbols(values: Array, origin_rows: Array) -> Tween:
+	show_symbols(values)
+	motion = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for index in cards.size():
+		var destination := point(index).y
+		cards[index].position.y = float(origin_rows[index]) * STEP.y
+		motion.tween_property(cards[index], "position:y", destination, 0.36)
+	return motion

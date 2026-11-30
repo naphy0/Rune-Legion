@@ -1,0 +1,23 @@
+{
+  "sockets": 8,
+  "starting_sockets": 4,
+  "milestones": [5, 15, 25, 40, 55, 70],
+  "offer_size": 3,
+  "rarity_weights": {"Common": 50, "Rare": 30, "SR": 15, "SSR": 5},
+  "cascade_safety_limit": 3,
+  "reroll_safety_limit": 3,
+  "cores": {
+    "echo": {"name": "Echo Bell", "icon": "◉", "rarity": "Common", "effect": "reroll", "trigger": "failed_spin", "priority": 10, "wave_limit": 1, "spin_limit": 1, "parameters": {"attempts": 1}, "description": "Reroll the first failed paid spin each wave once for free."},
+    "golden": {"name": "Golden Rune", "icon": "¤", "rarity": "Common", "effect": "discount", "trigger": "before_paid_spin", "parameters": {"multiplier": 0.85}, "description": "Reduce the current paid spin price by 15%, rounded to the nearest Gold."},
+    "precision": {"name": "Precision Rune", "icon": "⊕", "rarity": "Common", "effect": "grant", "trigger": "wave_preparation_started", "wave_limit": 1, "parameters": {"resource": "nudge", "amount": 1}, "description": "Gain one extra Nudge per wave."},
+    "lucky": {"name": "Lucky Coin", "icon": "◎", "rarity": "Common", "effect": "gold", "trigger": "successful_matching_line", "priority": 10, "parameters": {"amount": 10}, "description": "Gain 10 Gold for each newly resolved matching line."},
+    "blood": {"name": "Blood Rune", "icon": "♦", "rarity": "Rare", "effect": "absorption_guarantee", "trigger": "absorption_completed", "wave_limit": 1, "parameters": {}, "description": "The first absorption each wave primes a matching line of the source’s base class on the next paid spin."},
+    "time": {"name": "Time Rune", "icon": "⌛", "rarity": "Rare", "effect": "grant", "trigger": "wave_preparation_started", "wave_limit": 1, "parameters": {"resource": "spin", "amount": 1}, "description": "Gain one extra paid spin per wave."},
+    "fortune": {"name": "Fortune Rune", "icon": "✥", "rarity": "Rare", "effect": "reroll", "trigger": "failed_spin", "priority": 20, "wave_limit": 1, "spin_limit": 1, "conditions": {"paid_spin": 3}, "parameters": {"attempts": 2}, "description": "If the third paid spin of a wave fails, reroll up to twice for free. Echo Bell resolves first."},
+    "magnet": {"name": "Class Magnet", "icon": "∩", "rarity": "Rare", "effect": "class_weight", "trigger": "after_initial_symbols_generated", "parameters": {"multiplier": 1.5}, "description": "Increase your selected class’s symbol weight by 50% before normalization. Tap to choose a class."},
+    "cascade": {"name": "Cascade Rune", "icon": "≋", "rarity": "SR", "effect": "cascade", "trigger": "matching_lines_evaluated", "spin_limit": 3, "parameters": {"refills": 3}, "description": "After a paid spin wins, clear winning cells and let symbols fall. Refill and evaluate again, up to three refills."},
+    "twin": {"name": "Twin Rune", "icon": "◈", "rarity": "SR", "effect": "twin", "trigger": "successful_matching_line", "priority": 20, "parameters": {"chance": 0.1}, "description": "Every resolved matching line has a 10% chance to summon one more hero of its base class with independent rarity."},
+    "royal": {"name": "Royal Rune", "icon": "♛", "rarity": "SR", "effect": "rarity_weight", "trigger": "successful_matching_line", "priority": 30, "parameters": {"multiplier": 1.25}, "description": "Increase unlocked non-Common hero rarity weights by 25% before normalization."},
+    "thunder": {"name": "Thunder Rune", "icon": "ϟ", "rarity": "SSR", "effect": "guarantee", "trigger": "after_initial_symbols_generated", "conditions": {"paid_spin": 1}, "wave_limit": 1, "parameters": {}, "description": "Guarantee a matching line on the first paid spin each wave. A pending Blood Rune supplies the class when both apply."}
+  }
+}
