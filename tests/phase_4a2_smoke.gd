@@ -67,37 +67,28 @@ func _run() -> void:
 		and recipient.stars == original.stars and recipient.ability == original.ability, "Absorption preserves identity, rarity, class, stars, and base skill")
 	check(not run.confirm_absorption(target, spearman), "Repeated confirmation does not consume a replacement unit")
 
-	await touch(screen.absorb_button, 0.56)
-	check(screen.continuous and run.army_count() == 7, "Touch hold enters continuous mode without consuming units")
+	await touch(screen.absorb_button, 0.60)
+	check(screen.growth_dialog and find_button(screen.overlay, "Enable") != null and run.army_count() == 7,
+		"Touch hold opens a single warning before consuming anything")
+	await mouse(find_button(screen.overlay, "Enable"))
+	await touch(screen.absorb_button, 0.60)
+	check(screen.continuous and screen.source_key == tank and run.army_count() == 7,
+		"Automatic absorption pauses for the reserve's imprint decision")
 	await capture("03-continuous-absorption.png")
-	await mouse(screen.formation_row.get_child(run.slot_for(tank)))
-	await mouse(find_button(screen.overlay, "Cancel"))
-	check(screen.continuous and run.slot_for(tank) >= 0 and screen.source_key.is_empty(), "Cancel clears the source preview without consuming it")
-	await mouse(screen.formation_row.get_child(run.slot_for(tank)))
 	choice = screen.overlay.find_children("*", "OptionButton", true, false)[0] as OptionButton
 	check(choice.get_item_text(1).contains("Stone Rebuff replaces Forge Edge"), "A full imprint slot shows the imprint that will be replaced")
 	check(not run.confirm_absorption(target, tank, "stone_rebuff"), "Full imprint slots require an explicit replacement")
 	choice.select(1)
 	choice.item_selected.emit(1)
-	await mouse(find_button(screen.overlay, "Absorb source"))
-	check(screen.continuous and run.army_count() == 6 and run.can_spin() and run.army[0].imprints == ["stone_rebuff"], "Continuous mode keeps the target after explicit replacement and resolves 8/6 to 6/6")
-	await mouse(screen.formation_row.get_child(3))
-	await mouse(find_button(screen.overlay, "Absorb source"))
-	check(screen.continuous and run.army_count() == 5 and screen.absorb_target == target, "A second explicitly selected source feeds the same target")
-	await mouse(screen.stop_button)
+	await mouse(find_button(screen.overlay, "Apply choice"))
+	check(run.army_count() == 7 and not screen.continuous, "An imprint choice after release waits for another hold")
+	await touch(screen.absorb_button, 0.60)
+	check(run.army_count() == 6 and run.can_spin() and run.army[0].imprints == ["stone_rebuff"],
+		"Next touch hold applies the chosen imprint without repeating the warning")
 	screen._show_machine()
-	check(run.can_spin() and not screen.spin_button.disabled, "Stop returns to the foundry and allows spin after overflow")
+	check(run.can_spin() and not screen.spin_button.disabled, "Resolving overflow unlocks the foundry")
 	check(not run.spin(NO_LINES).is_empty(), "A spin can actually run after overflow")
-
 	screen._pick(0)
-	await mouse(screen.absorb_button, Vector2.ZERO, 0.56)
-	check(screen.continuous, "Mouse hold enters the same continuous mode")
-	await mouse(screen.stop_button)
-	screen.absorb_button.grab_focus()
-	await key(KEY_ENTER, 0.56)
-	check(screen.continuous and screen.absorb_target == target, "Keyboard hold also enters continuous mode")
-	await key(KEY_ESCAPE)
-	check(screen.absorb_target.is_empty() and run.army_count() == 5, "Escape safely exits continuous mode")
 
 	var donor := run.unit_key(1)
 	run.army[1].xp = Growth.xp_at(23)
@@ -127,6 +118,8 @@ func _run() -> void:
 	root.remove_child(screen)
 	screen.queue_free()
 	await appearance_checks()
+	await automatic_hold_checks()
+	await battle_recovery_checks()
 	DirAccess.remove_absolute(CHECKPOINT)
 	print("Phase 4A.2 smoke test: %d checks, %d failure(s)" % [checks, failures])
 	quit(int(failures > 0))
@@ -203,6 +196,130 @@ func appearance_checks() -> void:
 		await capture("06-mixed-rarity-combat.png")
 	root.remove_child(screen)
 	screen.queue_free()
+
+func automatic_hold_checks() -> void:
+	var profile := Profile.new("")
+	profile.levels.capacity = 1
+	var run := Run.new(profile, "")
+	for slot in 8:
+		var recruit := Run.new_recruit(12)
+		if slot >= run.capacity:
+			run.army.append(recruit)
+		else:
+			run.army[slot] = recruit
+	run.army[2].locked = true
+	var locked := run.unit_key(2)
+	var target := run.unit_key(0)
+	var reserves := [run.unit_key(6), run.unit_key(7)]
+	var screen := Screen.instantiate()
+	screen.profile = profile
+	screen.run = run
+	root.add_child(screen)
+	await process_frame
+	await mouse(screen.field, Battle.formation(0))
+	await mouse(screen.absorb_button, Vector2.ZERO, 0.6)
+	check(run.army_count() == 8 and find_button(screen.overlay, "Enable") != null, "Mouse hold warns once before starting")
+	await mouse(find_button(screen.overlay, "Enable"))
+	var point: Vector2 = screen.absorb_button.get_global_transform_with_canvas() * (screen.absorb_button.size * 0.5)
+	push_mouse(point, true)
+	var deadline := Time.get_ticks_msec() + 3000
+	while run.army_count() > 5 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	check(run.army_count() == 5 and screen.overlay == null and screen.continuous,
+		"Held mouse consumes three sources sequentially without confirmations and continues below capacity")
+	push_mouse(point, false)
+	await create_timer(0.56).timeout
+	check(run.army_count() == 5 and not screen.continuous and run.slot_for(locked) == 2 and run.slot_for(target) == 0
+		and run.slot_for(reserves[0]) < 0 and run.slot_for(reserves[1]) < 0,
+		"Release stops future ticks, while target and locked ally survive and both reserves are consumed")
+
+	# A stronger source reaches the first promotion, leaving another eligible donor untouched.
+	var milestone_source := run.unit_key(4)
+	run.army[4].xp = 28
+	run.army[4].promotions = [0]
+	screen.absorb_button.grab_focus()
+	await key(KEY_ENTER, 1.05)
+	check(run.army_count() == 4 and run.slot_for(milestone_source) < 0 and screen.growth_dialog
+		and not run.promotion_options(0).is_empty(), "Keyboard hold resumes without a second warning and pauses for promotion")
+	await mouse(find_button(screen.overlay, "Choose Oathwarden"))
+	check(run.army_count() == 4 and not screen.continuous, "Making a promotion choice after release does not restart consumption")
+	await mouse(screen.absorb_button, Vector2.ZERO, 0.85)
+	check(run.army_count() == 2 and run.slot_for(locked) == 2 and run.slot_for(target) == 0, "Automatic absorption exhausts only eligible units")
+	root.remove_child(screen)
+	screen.queue_free()
+
+func battle_recovery_checks() -> void:
+	const PATH := "user://phase_4a2_revival.json"
+	DirAccess.remove_absolute(PATH)
+	var profile := Profile.new("")
+	profile.levels.capacity = 1
+	var run := Run.new(profile, PATH)
+	for slot in 6:
+		run.army[slot] = Run.new_recruit(15 if slot == 0 else 12)
+		run.army[slot].hp_ratio = 0.21
+	run.army[0].xp = Growth.xp_at(5)
+	run.army[0].promotions = [1]
+	run.army[0].imprints = ["stone_rebuff"]
+	run.army[0].stars = 2
+	var roster := run.army.duplicate(true)
+	for unit: Dictionary in roster:
+		unit.hp_ratio = 1.0
+	var screen := Screen.instantiate()
+	screen.profile = profile
+	screen.run = run
+	root.add_child(screen)
+	await process_frame
+	await mouse(screen.wave_button)
+	screen.set_process(false)
+	check(full_battle_health(screen.battle), "Every ally starts at max HP even when preparation has old partial HP")
+	var battle: Battle = screen.battle
+	for slot in range(1, 6):
+		force_enemy_hit(battle, slot)
+	check(battle.survivors().size() == 1 and not battle.finished, "Live combat defeats five of six characters")
+	screen.field.queue_redraw()
+	await capture("08-five-allies-defeated.png")
+	var survivor := battle.units[0]
+	var enemy := battle.units[6]
+	survivor.hp = 2.0
+	survivor.cooldown = 0.0
+	enemy.position = survivor.position + Vector2(55, 0)
+	enemy.hp = 1.0
+	battle.advance(1.0 / 60.0)
+	check(battle.finished and battle.victory, "The injured last survivor wins by landing the final hit")
+	screen._settle()
+	check(run.wave == 2 and run.army == roster and screen.battle == null,
+		"Victory restores all six to their original slots at 100% with progression intact")
+	await capture("09-six-allies-revived.png")
+	var reopened := Run.new(profile, PATH)
+	check(reopened.army == roster and reopened.wave == 2 and reopened.earned == 1,
+		"Checkpoint reload keeps the original six identities and one victory reward")
+	await mouse(screen.wave_button)
+	battle = screen.battle
+	check(full_battle_health(battle), "The next wave begins with all six revived units at full HP")
+	for slot in 6:
+		force_enemy_hit(battle, slot)
+	check(battle.finished and not battle.victory and battle.survivors().is_empty(), "Live combat defeats the whole team")
+	screen._settle()
+	check(run.active and run.wave == 2 and run.lives == 4 and run.army == roster,
+		"Nonterminal defeat restores the entire formation at full HP and consumes one life")
+	check(run.confirm_absorption(run.unit_key(0), run.unit_key(5)) and run.army_count() == 5,
+		"A revived character can be absorbed during preparation")
+	root.remove_child(screen)
+	screen.queue_free()
+	DirAccess.remove_absolute(PATH)
+
+func force_enemy_hit(battle: Battle, slot: int) -> void:
+	var victim := battle.units[slot]
+	var enemy := battle.units[6]
+	victim.hp = 1.0
+	enemy.position = victim.position + Vector2(35, 0)
+	enemy.cooldown = 0.0
+	for index in 6:
+		battle.units[index].cooldown = 10.0
+	battle.advance(1.0 / 60.0)
+
+func full_battle_health(battle: Battle) -> bool:
+	return battle != null and battle.units.filter(func(unit): return unit.friendly and unit.hp == unit.max_hp).size() == 6
 
 func effect_checks() -> void:
 	var ordinary := strike_with("")
@@ -287,14 +404,17 @@ func mouse(control: Control, point := Vector2.ZERO, hold := 0.0) -> void:
 		point = control.size * 0.5
 	var position := control.get_global_transform_with_canvas() * point
 	for pressed in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = pressed
-		event.position = position
-		root.push_input(event, true)
+		push_mouse(position, pressed)
 		await process_frame
 		if pressed and hold > 0:
 			await create_timer(hold).timeout
+
+func push_mouse(position: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = position
+	root.push_input(event, true)
 
 func touch(control: Control, hold: float) -> void:
 	var position := root.get_final_transform() * control.get_global_transform_with_canvas() * (control.size * 0.5)

@@ -338,7 +338,7 @@ func complete_battle(victory: bool, survivors: Dictionary, kills: int) -> bool:
 
 func settle_pending() -> bool:
 	var victory: bool = pending.victory
-	var survivors: Dictionary = pending.survivors
+	var before := snapshot().duplicate(true)
 	var kills: int = int(pending.kills)
 	var kind := wave_kind()
 	var bonus := 0
@@ -353,11 +353,6 @@ func settle_pending() -> bool:
 			return false
 		amount = int(receipt.amount)
 		bonus = int(receipt.bonus)
-		for slot in capacity:
-			if survivors.has(str(slot)):
-				army[slot].hp_ratio = minf(1.0, float(survivors[str(slot)]) + 0.32)
-			else:
-				army[slot] = {}
 		var payout := float(BALANCE.wave_gold if kind == "Wave" else BALANCE.milestone_gold)
 		gold += roundi(payout * (1.0 + 0.20 * profile.level("reward")))
 		earned += amount
@@ -365,7 +360,6 @@ func settle_pending() -> bool:
 		bosses += int(kind == "Boss")
 		if last:
 			result = "Victory"
-	# A normal defeat rolls back casualties to the pre-battle formation.
 	else:
 		lives = maxi(0, lives - 1)
 		if kind != "Wave" or lives == 0:
@@ -375,12 +369,18 @@ func settle_pending() -> bool:
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
+	if victory or active:
+		for entry in army:
+			if not entry.is_empty():
+				entry.hp_ratio = 1.0
 	if victory and active:
 		wave += 1
 	reset_reels()
 	pending = {}
-	save()
-	return true
+	if save():
+		return true
+	_restore_snapshot(before)
+	return false
 
 func snapshot() -> Dictionary:
 	return {
@@ -441,6 +441,7 @@ func load_run() -> bool:
 		keys[entry.uid] = true
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
 			return false
+		entry.stars = int(entry.stars)
 		if not Profile._integer(entry.get("legacy_level", 1)) or entry.get("legacy_level", 1) < 1:
 			return false
 		if not entry.get("promotions") is Array or entry.promotions.size() > Growth.DATA.promotion_levels.size():
@@ -478,13 +479,16 @@ func load_run() -> bool:
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 	data.pending = outcome
-	army.assign(data.army)
-	for field in snapshot():
-		if field not in ["version", "army"]:
-			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
-	active = result.is_empty()
+	_restore_snapshot(data)
 	if pending.is_empty():
 		compact_reserves()
 	if data.version == 1:
 		save()
 	return true
+
+func _restore_snapshot(data: Dictionary) -> void:
+	army.assign(data.army)
+	for field in snapshot():
+		if field not in ["version", "army"]:
+			set(field, int(data[field]) if typeof(get(field)) == TYPE_INT else data[field])
+	active = result.is_empty()

@@ -135,7 +135,7 @@ func _restart_check() -> void:
 		check(not profile.credit_wave(run.run_id, 1, 1, 1, "", 0).is_empty(), "Credit before simulated interruption")
 	else:
 		check(run.wave == 2 and run.gold == 595 and run.earned == 1, "New process restores the completed wave")
-		check(profile.crystals == 1 and run.army[0].hp_ratio > 0.6, "New process retained a single reward and the surviving hero")
+		check(profile.crystals == 1 and run.army_count() == 2 and run.army.all(func(hero): return hero.is_empty() or hero.hp_ratio == 1.0), "New process retained one reward and revived the full roster")
 	print("Phase 4 restart (%s): %d checks, %d failure(s)" % [restart_mode, checks, failures])
 	quit(int(failures > 0))
 

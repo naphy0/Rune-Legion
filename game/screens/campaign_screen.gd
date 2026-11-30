@@ -51,6 +51,11 @@ var absorb_target := ""
 var source_key := ""
 var continuous := false
 var hold_time := -1.0
+var held_input: InputEvent
+var long_press := false
+var authorized_target := ""
+var next_absorb := 0.0
+var imprint_decision := {}
 var stop_button: Button
 var move_button: Button
 var promotion_button: Button
@@ -58,6 +63,7 @@ var moving := false
 var growth_dialog := false
 var covered_focus: Array[Control] = []
 const ABSORB_HOLD := 0.45
+const ABSORB_INTERVAL := 0.30
 const BASE_SKILLS := {
 	"Knight": "Fast melee strikes",
 	"Archer": "Long-range bow attacks",
@@ -180,9 +186,8 @@ func _ready() -> void:
 	pause_button = button(stage_panel, "Pause", _pause, 901, 812, 160, "battle")
 	speed_button = button(stage_panel, "Speed ×1", _speed, 723, 812, 160, "battle")
 	lock_button = button(stage_panel, "Lock", _lock, 20, 812, 156)
-	absorb_button = button(stage_panel, "Absorb · Hold for more", _choose_absorption, 192, 812, 272)
-	absorb_button.button_down.connect(func(): hold_time = 0.0)
-	absorb_button.button_up.connect(func(): call_deferred("_clear_hold"))
+	absorb_button = button(stage_panel, "Absorb · Hold for auto", _choose_absorption, 192, 812, 272)
+	get_window().focus_exited.connect(_release_absorb)
 	stop_button = button(stage_panel, "Stop / Cancel", _stop_absorption, 480, 812, 219)
 	move_button = button(stage_panel, "Move formation", _choose_move, 480, 812, 219)
 	status("Summon heroes and choose their formation." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
@@ -254,7 +259,7 @@ func refresh() -> void:
 	var hero := run.hero_at(selected)
 	lock_button.disabled = not ready or absorbing or hero.is_empty()
 	lock_button.text = "Unlock" if hero.get("locked", false) else "Lock"
-	absorb_button.disabled = lock_button.disabled or not run.promotion_options(selected).is_empty()
+	absorb_button.disabled = not ready or hero.is_empty() or (absorbing and not continuous) or not run.promotion_options(selected).is_empty()
 	stop_button.visible = absorbing or moving
 	move_button.visible = not stop_button.visible
 	move_button.disabled = lock_button.disabled
@@ -289,7 +294,7 @@ func refresh() -> void:
 			item.add_theme_constant_override("icon_max_width", 38)
 			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
-		item.disabled = not ready
+		item.disabled = not ready or continuous
 		item.pressed.connect(_pick.bind(slot))
 		formation_row.add_child(item)
 	field.selected = selected
@@ -300,6 +305,9 @@ func refresh() -> void:
 		grid.show_symbols(run.grid, Run.winning_lines(run.grid))
 
 func _show_machine() -> void:
+	imprint_decision = {}
+	held_input = null
+	authorized_target = ""
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -379,7 +387,8 @@ func _pick(slot: int) -> void:
 		return
 	summon_panel.hide()
 	if not absorb_target.is_empty():
-		_show_absorb_preview(run.unit_key(slot))
+		if not continuous:
+			_show_absorb_preview(run.unit_key(slot))
 		return
 	if selected >= 0 and (moving or run.hero_at(slot).is_empty()):
 		var key := run.unit_key(selected)
@@ -390,6 +399,9 @@ func _pick(slot: int) -> void:
 	else:
 		selected = slot if not run.hero_at(slot).is_empty() else -1
 	refresh()
+	if authorized_target != run.unit_key(selected):
+		authorized_target = ""
+		imprint_decision = {}
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
 
@@ -399,18 +411,91 @@ func _choose_move() -> void:
 	refresh()
 	_focus_formation()
 
-func _clear_hold() -> void:
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(absorb_button):
+		return
+	var mouse: bool = event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT
+	var keyboard: bool = event is InputEventKey and event.is_action("ui_accept")
+	if not mouse and not keyboard:
+		return
+	if held_input != null and event.get_class() == held_input.get_class() and event.device == held_input.device:
+		if (mouse or event.keycode == held_input.keycode) and not event.is_pressed():
+			_release_absorb()
+		return
+	if not event.is_pressed() or event.is_echo() or absorb_button.disabled or is_instance_valid(overlay):
+		return
+	if (mouse and Rect2(Vector2.ZERO, absorb_button.size).has_point(absorb_button.get_global_transform_with_canvas().affine_inverse() * event.position)) or (keyboard and absorb_button.has_focus()):
+		held_input = event
+		hold_time = 0.0
+		long_press = false
+
+func _release_absorb() -> void:
+	held_input = null
 	hold_time = -1.0
+	if continuous and not growth_dialog:
+		_finish_automatic("Automatic absorption stopped.")
 
 func _choose_absorption() -> void:
-	if absorb_button.disabled or run.unit_key(selected).is_empty():
+	if long_press or absorb_button.disabled or run.unit_key(selected).is_empty():
 		return
 	absorb_target = run.unit_key(selected)
-	continuous = hold_time >= ABSORB_HOLD
-	hold_time = -1.0
 	_absorption_status()
 	refresh()
 	_focus_formation()
+
+func _begin_automatic() -> void:
+	absorb_target = run.unit_key(selected)
+	if absorb_target != authorized_target:
+		var card := _growth_card("Enable automatic absorption",
+			"Target · " + _unit_location(run.hero_at(selected), selected), 304)
+		var warning := UI.label("Holding Absorb permanently consumes eligible unlocked allies, including reserves. Release to stop.", 24)
+		warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(card, warning, 25, 125, 730, 88)
+		button(card, "Cancel", _stop_absorption, 25, 224, 190).grab_focus()
+		button(card, "Enable", _authorize_automatic, 525, 224, 245, "gold")
+		refresh()
+		return
+	continuous = true
+	next_absorb = 0.0
+	refresh()
+	status("Automatic absorption running. Release Absorb to stop.")
+
+func _authorize_automatic() -> void:
+	authorized_target = absorb_target
+	_release_absorb()
+	_close()
+	growth_dialog = false
+	absorb_target = ""
+	refresh()
+	status("Hold Absorb to start automatic absorption.")
+	absorb_button.grab_focus()
+
+func _finish_automatic(message: String) -> void:
+	continuous = false
+	absorb_target = ""
+	source_key = ""
+	refresh()
+	status(message)
+
+func _advance_automatic() -> void:
+	# Consume reserves first, then work backward through deployed slots.
+	for slot in range(run.army.size() - 1, -1, -1):
+		var key := run.unit_key(slot)
+		var preview := run.preview_absorption(absorb_target, key)
+		if preview.is_empty():
+			continue
+		if imprint_decision.get("target") == absorb_target and imprint_decision.get("source") == key:
+			var decision := imprint_decision
+			imprint_decision = {}
+			_commit_absorption(absorb_target, key, decision.id, decision.replace, preview.gain)
+			return
+		imprint_decision = {}
+		if preview.slots > 0 and not preview.imprints.is_empty():
+			_show_absorb_preview(key)
+			return
+		_commit_absorption(absorb_target, key, "", -1, preview.gain)
+		return
+	_finish_automatic("No eligible allies remain for automatic absorption.")
 
 func _focus_formation() -> void:
 	for item: Button in formation_row.get_children():
@@ -419,10 +504,10 @@ func _focus_formation() -> void:
 			return
 
 func _absorption_status() -> void:
-	status(("Continuous absorption" if continuous else "Single absorption") +
-		"  ·  Choose a source hero, then confirm. The gold-highlighted target survives.")
+	status("Single absorption  ·  Choose a source hero, then confirm. The highlighted target survives.")
 
 func _stop_absorption() -> void:
+	imprint_decision = {}
 	if growth_dialog:
 		_close()
 	growth_dialog = false
@@ -430,7 +515,7 @@ func _stop_absorption() -> void:
 	source_key = ""
 	continuous = false
 	moving = false
-	hold_time = -1.0
+	_release_absorb()
 	status("Formation ready.")
 	refresh()
 	if not absorb_button.disabled:
@@ -470,7 +555,7 @@ func _show_absorb_preview(key: String) -> void:
 	refresh()
 	var recipient := run.hero_at(run.slot_for(absorb_target))
 	var donor := run.hero_at(run.slot_for(key))
-	var card := _growth_card("Confirm absorption", "%s gains %d XP · Level %d" % [
+	var card := _growth_card("Choose an imprint" if continuous else "Confirm absorption", "%s gains %d XP · Level %d" % [
 		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
 	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
 	place(card, warning, 25, 129, 740, 48)
@@ -503,12 +588,22 @@ func _show_absorb_preview(key: String) -> void:
 		description.text = Growth.effect_text(Growth.DATA.imprints[choices[index].id]) if index > 0 else "")
 	var target := absorb_target
 	button(card, "Cancel", _cancel_preview, 25, 468, 216).grab_focus()
-	button(card, "Absorb source", func():
+	button(card, "Apply choice" if continuous else "Absorb source", func():
 		var decision: Dictionary = choices[choice.selected]
-		_commit_absorption(target, key, decision.id, decision.replace, preview.gain)
+		if continuous and held_input == null:
+			imprint_decision = {"target": target, "source": key, "id": decision.id, "replace": decision.replace}
+			_close()
+			growth_dialog = false
+			_finish_automatic("Imprint choice ready. Hold Absorb to continue.")
+			absorb_button.grab_focus()
+		else:
+			_commit_absorption(target, key, decision.id, decision.replace, preview.gain)
 	, 494, 468, 276, "gold")
 
 func _cancel_preview() -> void:
+	if continuous:
+		_stop_absorption()
+		return
 	_close()
 	growth_dialog = false
 	source_key = ""
@@ -517,10 +612,13 @@ func _cancel_preview() -> void:
 	_focus_formation()
 
 func _commit_absorption(target: String, donor: String, imprint: String, replace: int, gain: int) -> void:
-	if not growth_dialog or donor != source_key or target != absorb_target:
+	if target != absorb_target or (not continuous and not growth_dialog) or (growth_dialog and donor != source_key):
 		return
 	if not run.confirm_absorption(target, donor, imprint, replace):
-		status("Absorption could not be saved. Both heroes are still available.")
+		if continuous and not growth_dialog:
+			_finish_automatic("Absorption could not be saved. Both heroes are still available.")
+		else:
+			status("Absorption could not be saved. Both heroes are still available.")
 		return
 	_close()
 	growth_dialog = false
@@ -528,12 +626,12 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	selected = run.slot_for(target)
 	if not continuous:
 		absorb_target = ""
-	status("%d XP gained. Choose another source or stop." % gain if continuous else "Source absorbed. %d XP gained." % gain)
+	status(("Source absorbed. %d XP gained. Release Absorb to stop." if continuous else "Source absorbed. %d XP gained.") % gain)
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
-	elif continuous:
-		_focus_formation()
+	elif continuous and held_input == null:
+		_finish_automatic("Automatic absorption paused. Hold Absorb to continue.")
 	else:
 		absorb_button.grab_focus()
 
@@ -570,8 +668,8 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
-	elif continuous:
-		_focus_formation()
+	elif continuous and held_input == null:
+		_finish_automatic("Automatic absorption paused. Hold Absorb to continue.")
 
 func _lock() -> void:
 	if selected >= 0 and not run.army[selected].is_empty():
@@ -680,8 +778,16 @@ func _speed() -> void:
 	speed_button.text = "Speed ×%d" % speed
 
 func _process(delta: float) -> void:
-	if hold_time >= 0.0:
+	if held_input != null:
 		hold_time += delta
+		if not long_press and hold_time >= ABSORB_HOLD:
+			long_press = true
+			_begin_automatic()
+		if continuous and not growth_dialog:
+			next_absorb -= delta
+			if next_absorb <= 0.0:
+				next_absorb = ABSORB_INTERVAL
+				_advance_automatic()
 	if battle == null or paused:
 		return
 	if battle.finished:
@@ -750,6 +856,8 @@ func _campaign() -> void:
 		button(card, "Run Results", _results, 350, 356, 190)
 
 func _new_run(stage: int, difficulty: String) -> void:
+	authorized_target = ""
+	imprint_decision = {}
 	summon_panel.hide()
 	if not run.start(stage, difficulty):
 		return

@@ -29,7 +29,7 @@ func _init(run: Run) -> void:
 		units.append({
 			"slot": slot, "friendly": true, "position": formation(slot),
 			"display_name": Display.unit_name(hero), "rarity": hero.rarity,
-			"max_hp": float(hero.hp), "hp": float(hero.hp) * hero.hp_ratio,
+			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),
 			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
 			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
