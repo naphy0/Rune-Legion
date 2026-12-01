@@ -44,6 +44,7 @@ var hud: Label
 var lives_label: Label
 var chapter_label: Label
 var battlefield_enabled := true
+var loading_transition := false
 var absorb_halo: Panel
 var currencies: BoxContainer
 var status_label: Label
@@ -410,10 +411,10 @@ func prep_panel(parent: Control, bounds: Rect2, texture: String, x_margin: float
 	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 	return item
 
-func premium_panel(parent: Control, bounds: Rect2, texture: String, margins: Vector2, center := true) -> Panel:
+func premium_panel(parent: Control, bounds: Rect2, texture: String, margins: Vector2, center := true, tint := Color.WHITE) -> Panel:
 	var item := Panel.new()
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	item.add_theme_stylebox_override("panel", Premium.premium_patch(texture, margins, Color.WHITE, center))
+	item.add_theme_stylebox_override("panel", Premium.premium_patch(texture, margins, tint, center))
 	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 	return item
 
@@ -848,7 +849,7 @@ func _stop_absorption() -> void:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if progress_reset_pending:
+	if progress_reset_pending or loading_transition:
 		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
@@ -1315,7 +1316,7 @@ func _open_skill_shop() -> void:
 		_tutorial_event("shop")
 		relic_shop_panel.refresh_bar()
 
-func _modal(title: String, subtitle: String, modal_focus := false, back := Callable()) -> Panel:
+func _modal(title: String, subtitle: String, modal_focus := false, back := Callable(), premium_style := false) -> Panel:
 	_close()
 	if modal_focus:
 		_cover_keyboard_focus()
@@ -1325,11 +1326,15 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	place(ui, shade, 0, 0, 1920, 1080)
 	_update_tutorial()
 	var card := panel(shade, 46, 40, 1828, 1000)
-	if title == "Rune Legion" or title in ["Victory", "Defeat"]:
+	if title in ["Victory", "Defeat"]:
 		_paint(card, Art.texture("environment", "sanctum", Art.SANCTUM), Rect2(2, 2, 1824, 996))
-	place(card, UI.label(title, 62 if title == "Rune Legion" else 50, UI.GOLD, true), 28, 12, 1470, 73)
+	place(card, UI.label(title, 50, UI.GOLD, true), 28, 12, 1470, 73)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
-	button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
+	if premium_style:
+		card.add_theme_stylebox_override("panel", Premium.premium_patch("panel_background", Vector2(24, 19), Color("#776580")))
+		_menu_button(card, "Back", back if back.is_valid() else _close, Rect2(1650, 25, 145, 58))
+	else:
+		button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
 	return card
 
 func _close() -> void:
@@ -1343,6 +1348,23 @@ func _close() -> void:
 	covered_focus.clear()
 	_update_tutorial.call_deferred()
 
+func _menu_button(parent: Control, label: String, action: Callable, bounds: Rect2, primary := false) -> Button:
+	var item := prep_button(parent, label, action, bounds, "magic")
+	Premium.premium_button(item, "spin_button" if primary else "panel_background", Vector2(44, 20) if primary else Vector2(22, 16))
+	item.add_theme_font_override("font", UI.SERIF)
+	item.add_theme_font_size_override("font_size", 25)
+	return item
+
+func _menu_overlay() -> ColorRect:
+	_close()
+	_cover_keyboard_focus()
+	var shade := ColorRect.new()
+	shade.color = Color("#100d18")
+	overlay = shade
+	place(ui, shade, 0, 0, DESIGN.x, DESIGN.y)
+	_update_tutorial()
+	return shade
+
 func _main_menu(message := "") -> void:
 	battlefield_enabled = false
 	field.release_environment()
@@ -1355,26 +1377,93 @@ func _main_menu(message := "") -> void:
 		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
 	elif run.recovered_checkpoint:
 		notice = "Recovered the campaign from a backup."
-	if notice.is_empty():
-		notice = "Prepare your legion, explore five chapters and challenge their guardians."
 	if not message.is_empty():
 		notice = message
 	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
-	var card := _modal("Rune Legion", notice, true, _resume_campaign if can_resume else _main_menu)
-	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
+	var menu := _menu_overlay()
+	var art := Art.premium_texture("menu/main_menu.webp")
+	place(menu, Art.image(art if art != null else Art.SANCTUM, true), 0, 0, DESIGN.x, DESIGN.y)
+	var rail := premium_panel(menu, Rect2(50, 50, 510, 980), "panel_background", Vector2(27, 21), true, Color("#65546e"))
+	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
+	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
 	resume.disabled = not can_resume
-	var checkpoint := "%s   ·   %s   ·   Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if not resume.disabled else "No resumable campaign"
-	place(card, UI.label(checkpoint, 22, UI.IVORY), 42, 141, 1080, 28)
-	button(card, "Campaign", _campaign, 40, 250, 345)
-	button(card, "Permanent Research", _research, 40, 325, 345)
-	button(card, "Help & Tutorials", guide.help, 40, 400, 345)
-	button(card, "Settings", _settings, 40, 475, 345)
+	var checkpoint := "%s · %s · Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if can_resume else "No resumable campaign"
+	var summary := UI.label(checkpoint, 22, UI.IVORY, true)
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(rail, summary, 24, 210, 462, 44)
+	_menu_button(rail, "Campaign", _campaign, Rect2(38, 355, 434, 70), not can_resume)
+	_menu_button(rail, "Permanent Research", _research, Rect2(53, 449, 404, 60))
+	_menu_button(rail, "Help & Tutorials", guide.help.bind(_main_menu), Rect2(53, 524, 404, 60))
+	_menu_button(rail, "Settings", _settings, Rect2(53, 599, 404, 60))
 	if not run.result.is_empty():
-		button(card, "Run Results", _results, 40, 550, 345)
-	if not can_resume:
-		for item in card.get_children():
-			if item is Button and item.text == "Back":
-				item.hide()
+		_menu_button(rail, "Run Results", _results, Rect2(53, 674, 404, 60))
+	if can_resume:
+		_menu_button(menu, "Back", _continue_from_menu, Rect2(1728, 56, 146, 58))
+	if not notice.is_empty():
+		var message_label := UI.label(notice, 21, UI.IVORY)
+		message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(rail, message_label, 38, 767, 434, 155)
+
+func _continue_from_menu() -> void:
+	if not run.active or run.unreadable_checkpoint or profile.unreadable:
+		return
+	_enter_with_art(run.chapter_id, run.wave, run.wave_limit(), run.difficulty, _resume_campaign)
+
+func _enter_with_art(chapter: String, wave: int, limit: int, difficulty: String, action: Callable) -> void:
+	if loading_transition:
+		return
+	var path := Art.premium_battlefield_path(chapter, Art.battlefield_slot(chapter, wave, limit))
+	if path.is_empty() or ResourceLoader.has_cached(path):
+		action.call()
+		return
+	if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+		action.call()
+		return
+	loading_transition = true
+	var fraction: Array = []
+	var progress := ResourceLoader.load_threaded_get_status(path, fraction)
+	if progress == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var indicator := _show_loading(chapter, difficulty, path)
+		while progress == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if not fraction.is_empty():
+				indicator.value = float(fraction[0])
+			await get_tree().process_frame
+			progress = ResourceLoader.load_threaded_get_status(path, fraction)
+	var ready_art: Texture2D
+	if progress == ResourceLoader.THREAD_LOAD_LOADED:
+		# Hold the resource until the synchronous preparation refresh takes ownership.
+		ready_art = ResourceLoader.load_threaded_get(path) as Texture2D
+	loading_transition = false
+	action.call()
+	ready_art = null
+
+func _show_loading(chapter: String, difficulty: String, requested_path := "") -> ProgressBar:
+	var loading := _menu_overlay()
+	loading.name = "CampaignLoading"
+	var art: Texture2D
+	if chapter == Campaign.ENDLESS and requested_path == Art.premium_battlefield_path(chapter, 0):
+		art = Art.premium_battlefield(chapter, 1)
+	else:
+		art = Art.premium_campaign_art(chapter, true)
+	place(loading, Art.image(art if art != null else Art.SANCTUM, true), 0, 0, DESIGN.x, DESIGN.y)
+	place(loading, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 579, 39, 762, 189)
+	var plate := premium_panel(loading, Rect2(581, 824, 758, 152), "panel_background", Vector2(30, 20))
+	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+	var title := UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 32, UI.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(plate, title, 24, 17, 710, 48)
+	var status_text := UI.label("Loading battlefield artwork…", 25, UI.IVORY)
+	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(plate, status_text, 24, 66, 710, 37)
+	var progress := ProgressBar.new()
+	progress.max_value = 1.0
+	progress.step = 0.0
+	progress.show_percentage = false
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.add_theme_stylebox_override("background", UI.surface(Color("#18101e"), Color("#9d744f"), 5))
+	progress.add_theme_stylebox_override("fill", UI.surface(Color("#d88ce8"), UI.GOLD, 5))
+	place(plate, progress, 180, 112, 398, 10)
+	return progress
 
 func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -> void:
 	var image := Art.image(asset, true)
@@ -1391,22 +1480,24 @@ func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -
 	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 
 func _settings() -> void:
-	var card := _modal("Settings", "Adjust display preferences or manage local progression.", true, _main_menu)
+	var card := _modal("Settings", "Adjust display preferences or manage local progression.", true, _main_menu, true)
+	var display := premium_panel(card, Rect2(44, 169, 826, 365), "panel_background", Vector2(28, 22))
+	place(display, UI.label("Display", 32, UI.GOLD, true), 36, 23, 700, 50)
 	var quality := OptionButton.new()
 	UI.style_choice(quality)
 	quality.add_item("Low")
 	quality.add_item("High")
 	quality.select(Visuals.quality)
 	quality.add_theme_font_size_override("font_size", 24)
-	place(card, UI.label("Visual quality", 25), 45, 174, 220, 64)
-	place(card, quality, 290, 174, 260, 64)
+	place(display, UI.label("Visual quality", 25), 38, 93, 340, 64)
+	place(display, quality, 493, 93, 286, 64)
 	var reduced := CheckButton.new()
 	reduced.text = "Reduced effects"
 	reduced.button_pressed = Visuals.reduced
 	reduced.add_theme_font_size_override("font_size", 25)
-	place(card, reduced, 45, 254, 465, 64)
-	var feedback := UI.label("", 21, UI.MUTED)
-	place(card, feedback, 45, 324, 1100, 52)
+	place(display, reduced, 38, 177, 741, 64)
+	var feedback := UI.label("", 21, UI.IVORY)
+	place(display, feedback, 38, 263, 728, 52)
 	quality.item_selected.connect(func(value):
 		Visuals.quality = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
@@ -1414,10 +1505,15 @@ func _settings() -> void:
 		Visuals.reduced = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 
-	button(card, "Reset All Progress", _reset_progress_prompt, 45, 402, 345)
+	var progress := premium_panel(card, Rect2(910, 169, 872, 365), "panel_background", Vector2(28, 22))
+	place(progress, UI.label("Local progress", 32, UI.GOLD, true), 36, 23, 770, 50)
+	var warning := UI.label("Reset your local campaign, unlocks, records, and tutorial history. Display preferences are kept.", 23)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(progress, warning, 38, 93, 785, 108)
+	_menu_button(progress, "Reset All Progress", _reset_progress_prompt, Rect2(38, 243, 345, 58))
 
 func _reset_progress_prompt() -> void:
-	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings)
+	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings, true)
 	var instruction := UI.label("Type RESET, then confirm the permanent reset. Display preferences are preserved.", 24)
 	place(card, instruction, 45, 171, 1590, 52)
 	var phrase := LineEdit.new()
@@ -1445,7 +1541,7 @@ func _reset_progress_prompt() -> void:
 	confirm.name = "ConfirmProgressReset"
 	confirm.disabled = true
 	phrase.text_changed.connect(func(value: String): confirm.disabled = value != "RESET")
-	button(card, "Cancel", _settings, 457, 337, 185)
+	_menu_button(card, "Cancel", _settings, Rect2(457, 337, 185, 58))
 	phrase.grab_focus()
 
 func _erase_progress() -> Error:
@@ -1513,7 +1609,7 @@ func _campaign(mode_index := 0) -> void:
 	var introduction := "Choose a chapter and difficulty. Permanent research carries into each campaign."
 	if _tutorial_enabled() and not tutorial.is_done("campaign_select") and not run.active:
 		introduction = "Choose an unlocked chapter and tap Start Campaign to summon your first recruits."
-	var card := _modal("Campaign Map", introduction, false, _main_menu)
+	var card := _modal("Campaign Selection", introduction, true, _main_menu, true)
 	var modes := OptionButton.new()
 	UI.style_choice(modes)
 	for difficulty: String in Campaign.MODES:
@@ -1530,33 +1626,44 @@ func _campaign(mode_index := 0) -> void:
 	_chapter_card(card, Campaign.CHAPTERS.size(), Campaign.ENDLESS, "Normal")
 
 func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> void:
-	var card := panel(parent, 30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351)
+	var card := premium_panel(parent, Rect2(30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351),
+		"panel_background", Vector2(24, 18), true, Color("#87708c"))
+	card.name = "Chapter_" + chapter
 	var endless := chapter == Campaign.ENDLESS
-	_paint(card, Art.background("abyssal_realm" if endless else chapter), Rect2(2, 2, 571, 347), 0.48)
 	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
-	var tint := Color(definition.get("color", "#bf9df1"))
-	var name_text: String = definition.get("name", "Endless Mode")
 	var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
 	var available := Campaign.available(profile.campaign_records, chapter, mode)
-	var line := ColorRect.new()
-	line.color = tint
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(card, line, 14, 14, 4, 319)
-	place(card, UI.label(name_text, 32, tint, true), 31, 20, 510, 48)
+	var current := run.active and run.chapter_id == chapter and run.difficulty == mode
+	var art := Art.image(Art.premium_campaign_art(chapter), true)
+	art.name = "ChapterArt"
+	art.clip_contents = true
+	art.modulate = Color.WHITE if available else Color("#8d8098")
+	place(card, art, 12, 13, 193, 325)
+	if not available:
+		place(card, Art.image(Premium.art("lock")), 76, 139, 65, 65)
+	var tint := Color(definition.get("color", "#e0b4ff"))
+	var state := "✓ Completed" if int(record.get("clears", 0)) > 0 else ("Available" if available else "Locked")
+	if current:
+		state = "Current campaign · " + state
+	var chapter_title: String = definition.get("name", "Endless Mode")
+	place(card, UI.label(chapter_title, 30, UI.GOLD, true), 221, 40, 344, 43)
+	place(card, UI.label(state, 19, Color("#ffe0a2") if current else tint), 223, 84, 336, 29)
+	var heading := "Unlimited waves · Normal" if endless else "Chapter %d  ·  %d waves  ·  %s" % [index + 1, definition.waves, mode]
+	place(card, UI.label(heading, 18, UI.IVORY), 223, 113, 336, 30)
 	if endless:
-		place(card, UI.label("Unlimited waves  ·  Judgment every 10", 22), 31, 78, 510, 38)
-		place(card, UI.label("New boss milestones award Rune Crystals.", 22), 31, 122, 520, 38)
-		place(card, UI.label("Personal best  ·  Wave %d" % int(record.get("highest", 0)), 22, UI.GOLD), 31, 181, 510, 38)
+		place(card, UI.label("Judgment every 10 waves", 20, UI.IVORY), 223, 155, 340, 27)
+		place(card, UI.label("Personal best · Wave %d" % int(record.get("highest", 0)), 20, UI.GOLD), 223, 200, 340, 35)
 	else:
 		var boss: Dictionary = Campaign.DATA.bosses[definition.boss]
-		place(card, UI.label("%d waves  ·  %s" % [definition.waves, mode], 22), 31, 72, 510, 33)
-		place(card, UI.label(boss.name, 23, UI.IVORY, true), 31, 108, 510, 32)
-		place(card, UI.label(boss.hint, 19, UI.MUTED), 31, 140, 510, 30)
+		place(card, UI.label(boss.name, 22, UI.IVORY, true), 223, 146, 336, 31)
+		var hint := UI.label(boss.hint, 17, UI.MUTED)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(card, hint, 223, 179, 336, 44)
 		var first := Campaign.clear_reward(chapter, mode, true)
 		var repeat := Campaign.clear_reward(chapter, mode, false)
-		place(card, UI.label("Clear bonus  ·  %d first / %d repeat Crystals" % [first, repeat], 20, UI.GOLD), 31, 177, 510, 34)
-		place(card, UI.label("Highest wave %d   ·   Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 21), 31, 214, 510, 32)
-	var caption := "Start campaign" if not endless else "Start Endless"
+		place(card, UI.label("Crystals · %d first / %d repeat" % [first, repeat], 18, UI.GOLD), 223, 226, 336, 26)
+		place(card, UI.label("Highest wave %d · Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 18), 223, 251, 336, 31)
+	var caption := "Start Endless" if endless else "Start campaign"
 	if not available:
 		if endless:
 			caption = "Clear Abyssal Realm on Normal"
@@ -1564,17 +1671,30 @@ func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -
 			caption = "Clear %s on Normal" % Campaign.DATA.chapters[Campaign.CHAPTERS[index - 1]].name
 		else:
 			caption = "Clear this chapter on " + Campaign.MODES[Campaign.MODES.find(mode) - 1]
-	var start := button(card, caption, _request_new_run.bind(chapter, mode), 31, 275, 510, "gold")
+	var start := _menu_button(card, caption, _request_new_run.bind(chapter, mode, true), Rect2(216, 284, 343, 58), available)
+	start.add_theme_font_size_override("font_size", 20 if available else 17)
 	start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
 
-func _request_new_run(chapter: String, difficulty: String) -> void:
+func _request_new_run(chapter: String, difficulty: String, with_loading := false) -> void:
+	if loading_transition or (with_loading and not is_instance_valid(overlay)):
+		return
 	if run.active:
 		var card := _modal("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(),
-			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))))
-		button(card, "Replace and Start", _new_run.bind(chapter, difficulty), 40, 175, 345, "gold")
-		button(card, "Keep Current Campaign", _resume_campaign, 40, 250, 345)
+			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))), true)
+		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+		place(card, Art.image(Art.premium_campaign_art(chapter), true), 552, 170, 295, 440)
+		place(card, UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 30, UI.GOLD, true), 40, 161, 499, 55)
+		_menu_button(card, "Replace and Start", _start_from_map.bind(chapter, difficulty, with_loading), Rect2(40, 247, 430, 65), true)
+		_menu_button(card, "Keep Current Campaign", _resume_campaign, Rect2(40, 329, 430, 65))
 		return
-	_new_run(chapter, difficulty)
+	_start_from_map(chapter, difficulty, with_loading)
+
+func _start_from_map(chapter: String, difficulty: String, with_loading: bool) -> void:
+	if with_loading:
+		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+		_enter_with_art(chapter, 1, int(definition.get("waves", 0)), difficulty, _new_run.bind(chapter, difficulty))
+	else:
+		_new_run(chapter, difficulty)
 
 func _new_run(chapter: Variant, difficulty: String) -> void:
 	absorption_mode = false

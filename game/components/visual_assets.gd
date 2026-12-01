@@ -85,11 +85,22 @@ static func battlefield_slot(chapter: String, wave: int, wave_limit: int) -> int
 	return 2
 
 # Art slot order follows the supplied collection. Wave selection belongs to the caller.
-static func premium_battlefield(chapter: String, slot: int) -> Texture2D:
+static func premium_battlefield_path(chapter: String, slot: int) -> String:
 	var variants: Array = PREMIUM_BATTLEFIELDS.get(chapter, [])
 	if slot < 0 or slot >= variants.size():
+		return ""
+	return PREMIUM_ROOT + "battlefields/%s.webp" % variants[slot]
+
+static func premium_battlefield(chapter: String, slot: int) -> Texture2D:
+	var path := premium_battlefield_path(chapter, slot)
+	return load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path, "Texture2D") else null
+
+static func premium_campaign_art(chapter: String, loading := false) -> Texture2D:
+	if chapter == "endless":
+		return premium_battlefield(chapter, 0)
+	if not CAMPAIGN_ENVIRONMENT_THRESHOLDS.has(chapter):
 		return null
-	return premium_texture("battlefields/%s.webp" % variants[slot])
+	return premium_texture("%s/%s.webp" % ["loading" if loading else "campaign", chapter])
 
 static func premium_boss_portrait(boss: String) -> Texture2D:
 	if not PREMIUM_BOSS_PORTRAITS.has(boss):

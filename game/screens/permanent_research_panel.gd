@@ -36,7 +36,7 @@ func open(confirm_reset := false) -> void:
 				feedback.text = "Research could not be reset."
 		, 241, 261, 330, "gold")
 		return
-	var card: Panel = screen._modal("Permanent Research", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true)
+	var card: Panel = screen._modal("Permanent Research", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
 	balance = UI.label("", 22, UI.GOLD)
 	screen.place(card, Art.image(Art.premium_reward_icon("research")), 35, 125, 32, 32)
 	screen.place(card, balance, 75, 124, 1360, 36)
