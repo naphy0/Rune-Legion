@@ -124,6 +124,7 @@ func update(battle, dt: float) -> void:
 		if battle.elapsed + 0.00001 >= float(revival.due):
 			var unit: Dictionary = revival.unit
 			unit.hp = unit.max_hp * float(equipped.revive.health)
+			unit.visual_revive_at = battle.elapsed
 			unit.relic_shield = 0.0
 			unit.cooldown = unit.period
 			emit(battle, "revive", unit.position, unit.position, "", unit.hp)

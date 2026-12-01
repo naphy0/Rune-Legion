@@ -523,7 +523,7 @@ func cascade_refill(symbols: Array, wins: Array) -> Dictionary:
 	return {"board": board, "origins": origins, "removed": removed.keys()}
 
 func can_call_starter() -> bool:
-	return can_manage_cores() and stage == 1 and wave == 1 and not has_core_offer() and army_count() == 0 and not can_spin()
+	return can_manage_cores() and not has_core_offer() and army_count() == 0 and not can_spin()
 
 func call_starter() -> bool:
 	if not can_call_starter():
@@ -543,7 +543,7 @@ static func new_recruit(id: int) -> Dictionary:
 	return {
 		"id": id, "uid": Crypto.new().generate_random_bytes(16).hex_encode(),
 		"xp": 0, "locked": false, "hp_ratio": 1.0, "stars": 0,
-		"imprints": [], "promotions": []
+		"imprints": [], "imprint_ranks": {}, "promotions": []
 	}
 
 func nudge(reel: int, reverse := false) -> Dictionary:
@@ -814,13 +814,37 @@ func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var donor := army[source]
 	var projected := recipient.duplicate()
 	projected.xp += experience.total
-	var candidates: Array = donor.imprints.duplicate()
-	var native := native_imprint(donor)
+	var skills := unit_skill_ranks(donor)
+	var known := unit_skill_ranks(recipient)
+	var slots := Growth.unlocked_slots(Growth.level(projected))
+	var options: Array[Dictionary] = []
+	for id: String in skills:
+		var current: int = known.get(id, 0)
+		if current >= Growth.MAX_SKILL_RANK:
+			continue
+		if current > 0:
+			options.append({"id": id, "replace": -1, "rank": current + 1, "upgrade": true})
+		elif recipient.imprints.size() < slots:
+			options.append({"id": id, "replace": -1, "rank": skills[id], "upgrade": false})
+		else:
+			for index in recipient.imprints.size():
+				options.append({"id": id, "replace": index, "rank": skills[id], "upgrade": false})
+	var candidates: Array = []
+	for option in options:
+		if option.id not in candidates:
+			candidates.append(option.id)
+	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected),
+		"imprints": candidates, "slots": slots, "skill_options": options}
+
+func unit_skill_ranks(entry: Dictionary) -> Dictionary:
+	var ranks := {}
+	var native := native_imprint(entry)
+	var stored: Dictionary = entry.get("imprint_ranks", {})
 	if not native.is_empty():
-		candidates.append(native)
-	candidates = candidates.filter(func(id): return id != native_imprint(recipient) and id not in recipient.imprints)
-	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected), "imprints": candidates,
-		"slots": Growth.unlocked_slots(Growth.level(projected))}
+		ranks[native] = int(stored.get(native, 1))
+	for id: String in entry.imprints:
+		ranks[id] = int(stored.get(id, 1))
+	return ranks
 
 func confirm_absorption(target_key: String, source_key: String, imprint := "", replace := -1, defer_harvest := false) -> bool:
 	var preview := preview_absorption(target_key, source_key)
@@ -829,21 +853,30 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	var target := slot_for(target_key)
 	var source := slot_for(source_key)
 	var recipient := army[target]
-	var full: bool = recipient.imprints.size() >= preview.slots
+	var choice := {}
 	if not imprint.is_empty():
-		if imprint not in preview.imprints or preview.slots == 0:
+		for option: Dictionary in preview.skill_options:
+			if option.id == imprint and option.replace == replace:
+				choice = option
+				break
+		if choice.is_empty():
 			return false
-		if (full and (replace < 0 or replace >= recipient.imprints.size())) or (not full and replace != -1):
-			return false
+	elif replace != -1:
+		return false
 	var previous := army.duplicate(true)
 	var core_previous := cores.state.duplicate(true)
 	var donor_class: String = CATALOG.heroes[army[source].id]["class"]
 	recipient.xp += preview.gain
-	if not imprint.is_empty():
-		if full:
-			recipient.imprints[replace] = imprint
-		else:
-			recipient.imprints.append(imprint)
+	if not choice.is_empty():
+		var ranks: Dictionary = recipient.get("imprint_ranks", {})
+		if not choice.upgrade:
+			if replace >= 0:
+				ranks.erase(recipient.imprints[replace])
+				recipient.imprints[replace] = imprint
+			else:
+				recipient.imprints.append(imprint)
+		ranks[imprint] = choice.rank
+		recipient.imprint_ranks = ranks
 	army[source] = {}
 	compact_reserves()
 	cores.begin_action()
@@ -883,11 +916,9 @@ func hero_at(slot: int) -> Dictionary:
 	hero.subclass = hero["class"]
 	hero.visual_stage = entry.promotions.size()
 	hero.combat_effects = {}
-	var imprint_ids: Array = entry.imprints.duplicate()
-	if not hero.native_imprint.is_empty():
-		imprint_ids.append(hero.native_imprint)
-	for id: String in imprint_ids:
-		_add_effect(hero.combat_effects, Growth.DATA.imprints[id], 1.0 + bonus("imprint_power"))
+	hero.unit_skills = unit_skill_ranks(entry)
+	for id: String in hero.unit_skills:
+		_add_effect(hero.combat_effects, Growth.skill_definition(id, hero.unit_skills[id]), 1.0 + bonus("imprint_power"))
 	for tier in entry.promotions.size():
 		var choice: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][entry.promotions[tier]]
 		hero.subclass = choice.name
@@ -1186,7 +1217,13 @@ func load_run() -> bool:
 		profile.campaign_active = active
 		if pending.is_empty():
 			compact_reserves()
-		if data.version < SAVE_VERSION:
+		var missing := shop.missing_stock_tail(run_id) if active and pending.is_empty() else []
+		if not missing.is_empty():
+			var saved_count: int = shop.state.stock.size()
+			shop.state.stock.append_array(missing)
+			if not save():
+				shop.state.stock.resize(saved_count)
+		elif data.version < SAVE_VERSION:
 			save()
 		return true
 	return false
@@ -1288,6 +1325,14 @@ func _validate_run(data: Dictionary) -> bool:
 			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id) or id == native_imprint(entry):
 				return false
 			seen[id] = true
+		var ranks: Variant = entry.get("imprint_ranks", {})
+		if not ranks is Dictionary:
+			return false
+		for id: Variant in ranks:
+			if (id != native_imprint(entry) and not seen.has(id)) or not Profile._integer(ranks[id]) or not (1 <= ranks[id] and ranks[id] <= Growth.MAX_SKILL_RANK):
+				return false
+			ranks[id] = int(ranks[id])
+		entry.imprint_ranks = ranks
 	if not data.get("grid") is Array or not data.grid.size() in [0, 9] or data.grid.any(func(symbol): return symbol not in CATALOG.classes and symbol != Cores.WILD):
 		return false
 	if not data.get("credited_lines") is Dictionary or not data.get("nudged") is bool:

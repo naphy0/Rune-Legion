@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CombatAnimation := preload("res://game/components/combat_animation.gd")
+
 const Display := preload("res://game/components/unit_display.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Relics := preload("res://game/progression/combat_relics.gd")
@@ -8,6 +10,8 @@ const LIMIT := 75.0
 
 var units: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
+var skill_events: Array[Dictionary] = []
+const SKILL_FEEDBACK_TIME := 0.9
 var elapsed := 0.0
 var finished := false
 var victory := false
@@ -57,7 +61,7 @@ func _init(run: Run, preview := false) -> void:
 			"attack": float(hero.attack), "defense": float(hero.defense),
 			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
 			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
-			"cooldown": 0.25, "boss": false, "modifiers": modifiers
+			"cooldown": 0.25, "boss": false, "modifiers": modifiers, "unit_skills": hero.unit_skills
 		})
 	if not run.chapter_id.is_empty():
 		_build_encounter(run)
@@ -168,10 +172,11 @@ func _enemy_ability(unit: Dictionary) -> void:
 	# The event holds the caster for rendering; the caster's warning holds only cast data.
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
-	unit.visual_direction = Vector2(unit.position).direction_to(target.position)
+	CombatAnimation.aim(unit, Vector2(unit.position).direction_to(target.position))
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
+	unit.visual_cast_at = elapsed
 	match cast.ability:
 		"summon", "regrow", "curse":
 			if cast.ability == "regrow":
@@ -183,6 +188,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 			for other in units:
 				if not other.friendly and other.hp <= 0 and not other.boss and other.essence_reward > 0 and not other.get("enemy_revived", false):
 					other.hp = other.max_hp * 0.35
+					other.visual_revive_at = elapsed
 					other.enemy_revived = true
 					break
 		"phase":
@@ -230,6 +236,9 @@ func advance(dt: float) -> void:
 		effects[index].age += dt
 		if effects[index].age >= 0.7:
 			effects.remove_at(index)
+	for index in range(skill_events.size() - 1, -1, -1):
+		if elapsed - float(skill_events[index].time) >= SKILL_FEEDBACK_TIME:
+			skill_events.remove_at(index)
 	if not relics.equipped.is_empty():
 		relics.update(self, dt)
 	if elapsed - dt < LIMIT:
@@ -245,7 +254,7 @@ func advance(dt: float) -> void:
 					attack_speed *= 1.55
 				_enemy_ability(unit)
 			unit.cooldown -= dt * speed * attack_speed
-			_act(unit, dt * speed)
+			_act(unit, dt * speed, speed * attack_speed)
 	units.append_array(reinforcements)
 	reinforcements.clear()
 	var allies := units.any(func(unit): return unit.friendly and unit.hp > 0)
@@ -253,7 +262,7 @@ func advance(dt: float) -> void:
 	finished = (not allies or not foes or elapsed >= LIMIT) and relics.revivals.is_empty()
 	victory = finished and allies and not foes
 
-func _act(unit: Dictionary, dt: float) -> void:
+func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var target := {}
 	var healing := false
 	if unit.kind == "Healer":
@@ -265,7 +274,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 		return
 	var origin: Vector2 = unit.position
 	var end: Vector2 = target.position
-	unit.visual_direction = origin.direction_to(end)
+	CombatAnimation.aim(unit, origin.direction_to(end))
 	if origin.distance_to(end) > float(unit.range):
 		var movement := origin.direction_to(end)
 		for ally in units:
@@ -277,8 +286,17 @@ func _act(unit: Dictionary, dt: float) -> void:
 				movement += offset.normalized() * ((66 - distance) / 66.0) * 0.8
 		unit.position = (origin + movement.limit_length() * float(unit.motion) * dt).clamp(
 			Vector2(70, 92), FIELD - Vector2(70, 74))
+		if unit.position != origin:
+			if elapsed - unit.get("visual_move_at", -INF) > CombatAnimation.MOVE_GRACE:
+				unit.visual_walk_started = elapsed
+			unit.visual_move_at = elapsed
 		return
 	if unit.cooldown > 0:
+		if unit.kind == "Archer" and not healing and cooldown_rate > 0:
+			var remaining: float = unit.cooldown / cooldown_rate
+			if remaining <= CombatAnimation.action_duration(unit) * CombatAnimation.BOW_RELEASE:
+				unit.visual_windup_at = elapsed
+				unit.visual_release_in = remaining
 		return
 	unit.cooldown = unit.period
 	if unit.friendly and relics.equipped.has("attack_speed"):
@@ -287,12 +305,17 @@ func _act(unit: Dictionary, dt: float) -> void:
 	var ranged: bool = unit.range > 100
 	unit.visual_action = "heal" if healing else ("cast" if unit.kind in ["Mage", "Healer"] else ("ranged" if ranged else "melee"))
 	unit.visual_action_at = elapsed
+	var shot: bool = unit.visual_action in ["ranged", "cast"] and ranged
+	var impact_delay := CombatAnimation.PROJECTILE_TIME if shot else 0.0
 	if healing:
-		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
+		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
 		target.hp += amount
+		if amount > 0.0:
+			_skill_feedback(unit, "mending")
 	else:
 		var critical := rng.randf() * 100.0 < float(unit.critical)
-		var attack: float = float(unit.attack) * (1.5 if critical else 1.0) * (1.0 + unit.modifiers.get("strike", 0.0))
+		var opening: float = unit.modifiers.get("opening_strike", 0.0) if target.hp > target.max_hp * 0.75 else 0.0
+		var attack: float = float(unit.attack) * (1.5 if critical else 1.0) * (1.0 + unit.modifiers.get("strike", 0.0) + opening)
 		if unit.kind == "Healer":
 			attack *= 0.58
 		if not unit.friendly and unit.kind == "Mage":
@@ -300,21 +323,37 @@ func _act(unit: Dictionary, dt: float) -> void:
 		if elapsed < unit.get("weakened_until", 0.0):
 			attack *= 0.72
 		var armor := float(target.defense) * (0.45 if unit.kind == "Mage" else 1.0)
+		var pierce: float = clampf(unit.modifiers.get("pierce", 0.0), 0.0, 1.0)
+		armor *= 1.0 - pierce
 		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
 		amount *= 1.0 - clampf(target.modifiers.get("guard", 0.0), 0.0, 0.95)
 		amount *= 1.0 + relics.attack_bonus(unit, target, ranged, self)
-		var actual := _damage(target, amount)
+		var actual := _damage(target, amount, impact_delay)
 		relics.on_attack(self, unit, target, amount, actual, ranged)
+		if actual > 0.0:
+			_skill_feedback(unit, "strike", impact_delay, target.position)
+			if opening > 0.0:
+				_skill_feedback(unit, "opening_strike", impact_delay, target.position)
+			if pierce > 0.0 and target.defense > 0.0:
+				_skill_feedback(unit, "pierce", impact_delay, target.position)
+			var healed := minf(unit.max_hp - unit.hp, actual * unit.modifiers.get("mending", 0.0))
+			if healed > 0.0:
+				unit.hp += healed
+				effects.append({"from": origin, "to": origin, "heal": true, "ranged": false, "amount": roundi(healed), "age": 0.0})
+				_skill_feedback(unit, "mending")
 		var chain: float = unit.modifiers.get("chain", 0.0)
-		if chain > 0:
-			_chain(target, end, amount * chain)
+		if chain > 0 and _chain(target, end, amount * chain):
+			_skill_feedback(unit, "chain")
 		var push: float = unit.modifiers.get("push", 0.0)
 		if push > 0 and target.hp > 0:
 			target.position = (end + origin.direction_to(end) * push).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
+			if target.position != end:
+				_skill_feedback(unit, "push")
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
-		"ranged": ranged, "age": 0.0})
+		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,
+		"source": unit, "target": target, "age": 0.0})
 
-func _damage(target: Dictionary, amount: float) -> float:
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
 	if elapsed < target.get("enemy_shield_until", 0.0):
@@ -322,8 +361,13 @@ func _damage(target: Dictionary, amount: float) -> float:
 		amount -= absorbed
 		target.enemy_shield -= absorbed
 	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
+	if actual > 0.0:
+		if elapsed >= target.get("visual_hit_at", -INF):
+			target.visual_hp_before = target.hp
+		target.visual_hit_at = elapsed + impact_delay
 	target.hp -= actual
 	if target.hp <= 0:
+		target.visual_death_at = elapsed + impact_delay
 		if target.friendly:
 			relics.on_death(self, target)
 		elif not target.get("rewarded", false):
@@ -332,7 +376,17 @@ func _damage(target: Dictionary, amount: float) -> float:
 			essence_kills += int(target.essence_reward)
 	return actual
 
-func _chain(primary: Dictionary, origin: Vector2, amount: float) -> void:
+func _skill_feedback(unit: Dictionary, effect: String, delay := 0.0, impact := Vector2.INF) -> void:
+	if not unit.modifiers.has(effect):
+		return
+	var skills: Dictionary = unit.get("unit_skills", {})
+	for id: String in skills:
+		var definition: Dictionary = Run.Growth.DATA.imprints[id]
+		if definition.effect == effect:
+			skill_events.append({"name": definition.name, "position": unit.position if impact == Vector2.INF else impact,
+				"slot": unit.slot, "time": elapsed + delay, "effect": effect})
+
+func _chain(primary: Dictionary, origin: Vector2, amount: float) -> bool:
 	var closest := {}
 	var distance := float(Run.Growth.DATA.chain_radius)
 	for other in units:
@@ -343,10 +397,11 @@ func _chain(primary: Dictionary, origin: Vector2, amount: float) -> void:
 			closest = other
 			distance = gap
 	if closest.is_empty():
-		return
+		return false
 	_damage(closest, amount)
 	effects.append({"from": origin, "to": closest.position, "amount": roundi(amount),
-		"heal": false, "ranged": true, "age": 0.0})
+		"heal": false, "ranged": true, "visual_action": "chain", "age": 0.0})
+	return true
 
 func _target(unit: Dictionary, healing: bool) -> Dictionary:
 	var closest := {}

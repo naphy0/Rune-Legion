@@ -6,6 +6,7 @@ const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const RelicEffects := preload("res://game/screens/relic_effects.gd")
 const Art := Sprites.Art
+const Motion := Battle.CombatAnimation
 const Settings := preload("res://game/components/visual_settings.gd")
 const Display := preload("res://game/components/unit_display.gd")
 
@@ -16,6 +17,7 @@ signal absorption_dropped(donor: String, target: String)
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
 const FRIENDLY_SCALE := 1.24
+const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
@@ -49,16 +51,16 @@ var drop_preview := {}
 var run: Run
 const RELIC_ART := {
 	"chain_lightning": "lightning", "explosion": "explosion", "health_regeneration": "healing",
-	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "meteor",
+	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "explosion", "slow": "ice_burst",
 }
 const MAX_PREMIUM_EFFECTS := 8
 var combat_art: Dictionary = {}
+var finish_animation_time := 0.0
+var render_units: Array[Dictionary] = []
 var battle: Battle
 var selected := -1
 var source := -1
 var absorbing := false
-var visual_battle: Battle
-var poses := {}
 var visual_time := 0.0
 var preview_frame := 0.0
 var preview: Battle
@@ -193,10 +195,17 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			var anchor := ground_point(run.deployment_position(slot))
 			if anchor.y < front:
 				continue
-			var art := Sprites.icon({"class": run.hero_at(slot)["class"]})
-			var extent := sprite_extent(art) * REGULAR_FACTOR * FRIENDLY_SCALE
+			var hero := run.hero_at(slot)
+			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE
 			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
-			var bounds := Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
+			var frame := Motion.sample(Motion.ALLIES.get(hero["class"], ""), "idle", visual_time + slot * 0.09)
+			var bounds: Rect2
+			if frame.has("bounds"):
+				var local: Rect2 = frame.bounds
+				bounds = Rect2(feet + local.position * multiplier, local.size * multiplier)
+			else:
+				var extent := sprite_extent(Sprites.icon(hero)) * multiplier
+				bounds = Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
 			if bounds.has_point(point):
 				best = slot
 				front = anchor.y
@@ -292,30 +301,70 @@ func _draw_premium_effects() -> Array[int]:
 	var drawn := illustrated.size()
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
-		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "")
-		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.31):
+		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
+		if event.get("visual_action", "") == "chain":
+			effect = "lightning"
+		var delay: float = event.get("impact_delay", 0.0)
+		if event.age >= delay and event.age < delay + 0.31 and _paint_combat_effect(effect, event, 0.31, delay, _impact_point(event)):
 			drawn += 1
 			if drawn == MAX_PREMIUM_EFFECTS:
 				break
 	return illustrated
 
-func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) -> bool:
-	if event.age >= lifetime:
+func _body_scale(unit: Dictionary) -> float:
+	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	var factor := FRIENDLY_SCALE if unit.get("friendly", false) else (1.08 if unit.get("boss", false) else 1.16)
+	return base * factor * COMBATANT_VISUAL_SCALE
+
+func _body_point(world: Vector2, unit: Dictionary, socket: Vector2) -> Vector2:
+	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	return ground_point(world) + Vector2(0, FOOT_OFFSET * base) + socket * _body_scale(unit)
+
+func _impact_point(event: Dictionary) -> Vector2:
+	var target: Dictionary = event.get("target", {})
+	return _body_point(target.get("position", event.to), target, Vector2(0, -54))
+
+func _projectile_origin(event: Dictionary) -> Vector2:
+	var bow_release: bool = event.get("visual_action", "") == "ranged"
+	var socket := Vector2(48.5, -69.5) if bow_release else Vector2(31, -64)
+	if event.to.x < event.from.x:
+		socket.x = -socket.x
+	return _body_point(event.from, event.get("source", {}), socket)
+
+func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0, point_override := Vector2.INF) -> bool:
+	var age: float = event.age - delay
+	if age < 0.0 or age >= lifetime:
 		return false
-	if not combat_art.has(effect):
-		combat_art[effect] = Art.premium_combat_effect(effect)
-	var texture: Texture2D = combat_art[effect]
-	if texture == null:
-		return false
-	var progress: float = event.age / lifetime
-	var point := ground_point(event.to) + Vector2(0, -18)
-	var extent := texture.get_size()
-	extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+	var progress := age / lifetime
+	var origin := ground_point(event.from)
+	var target := ground_point(event.to)
+	var point := target + Vector2(0, -18) if point_override == Vector2.INF else point_override
 	var angle := 0.0
-	if effect == "sword_slash":
-		angle = (ground_point(event.to) - ground_point(event.from)).angle()
+	if effect in ["sword_slash", "fireball"]:
+		angle = (target - origin).angle()
+	if effect == "fireball":
+		angle = (_impact_point(event) - _projectile_origin(event)).angle()
+	var frame := Motion.sample("effects", effect.replace("_", "-"), age, lifetime)
+	var texture: Texture2D
+	var bounds: Rect2
+	if not frame.is_empty():
+		if frame.get("empty", false):
+			return true
+		texture = frame.texture
+		bounds = frame.bounds
+		if effect in ["fireball", "hit_spark"]:
+			bounds = Rect2(bounds.position * 0.59, bounds.size * 0.59)
+	else:
+		if not combat_art.has(effect):
+			combat_art[effect] = Art.premium_combat_effect(effect)
+		texture = combat_art[effect]
+		if texture == null:
+			return false
+		var extent := texture.get_size()
+		extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+		bounds = Rect2(-extent * 0.5, extent)
 	draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE / scale, 0.0, point) * Transform2D(angle, Vector2.ZERO))
-	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, Color(1, 1, 1, (1.0 - progress) * 0.86))
+	draw_texture_rect(texture, bounds, false, Color(1, 1, 1, (1.0 - progress) * 0.86))
 	draw_set_transform(Vector2.ZERO)
 	return true
 
@@ -327,9 +376,6 @@ func _draw() -> void:
 	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
-	if visual_battle != battle:
-		visual_battle = battle
-		poses.clear()
 	if battle == null and dragging and not absorbing:
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
@@ -342,15 +388,19 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		var units := display.units.duplicate() if battle != null else preparation_units()
+		render_units.clear()
 		if battle != null:
-			units.sort_custom(_depth_order)
-		for unit in units:
+			var time := battle.elapsed + finish_animation_time
+			for unit: Dictionary in battle.units:
+				if unit.hp > 0 or time - unit.get("visual_death_at", -INF) < Motion.DEATH_TIME:
+					render_units.append(unit)
+			render_units.sort_custom(_depth_order)
+		else:
+			render_units.assign(preparation_units())
+		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
-				var on_ground: Dictionary = unit.duplicate()
-				on_ground.position = ground_point(unit.position)
-				RelicEffects.draw_states(self, battle, on_ground)
+				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
 	if battle == null and not dragging and selected >= 0 and selected < run.capacity:
 		var hero := run.hero_at(selected)
 		if not hero.is_empty():
@@ -378,6 +428,7 @@ func _draw() -> void:
 	_draw_health_bars(health_bars)
 	if battle != null:
 		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
+		_draw_skill_feedback()
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
@@ -419,20 +470,25 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	var padded := source.get_size() + padding * 2
 	var border := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
 	var glow := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
-	for y in source.get_height():
-		for x in source.get_width():
-			var alpha := source.get_pixel(x, y).a
-			if alpha < 0.35:
-				continue
-			var center := Vector2i(x, y) + padding
-			for offset_y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-				for offset_x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-					var distance := offset_x * offset_x + offset_y * offset_y
-					if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
-						var pixel := center + Vector2i(offset_x, offset_y)
-						glow.set_pixelv(pixel, Color.WHITE)
-						if distance <= 9:
-							border.set_pixelv(pixel, Color.WHITE)
+	source.convert(Image.FORMAT_RGBA8)
+	var pixels := source.get_data()
+	for index in range(0, pixels.size(), 4):
+		pixels[index] = 255
+		pixels[index + 1] = 255
+		pixels[index + 2] = 255
+		pixels[index + 3] = 255 if pixels[index + 3] >= 90 else 0
+	var mask := Image.create_from_data(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8, pixels)
+	var region := Rect2i(Vector2i.ZERO, mask.get_size())
+	# Stamp the whole alpha mask with native image blits instead of expanding
+	# every opaque pixel through a nested GDScript loop.
+	for y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+		for x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+			var distance := x * x + y * y
+			if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
+				var offset := padding + Vector2i(x, y)
+				glow.blit_rect_mask(mask, mask, region, offset)
+				if distance <= 9:
+					border.blit_rect_mask(mask, mask, region, offset)
 	var result := {"border": ImageTexture.create_from_image(border),
 		"glow": ImageTexture.create_from_image(glow), "source_size": Vector2(source.get_size())}
 	outlines[asset] = result
@@ -440,43 +496,50 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 
 func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
-	var alive: bool = unit.hp > 0
 	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
 	var factor := base_factor * (FRIENDLY_SCALE if unit.friendly else (1.08 if unit.boss else 1.16))
-	var phase := visual_time if battle == null else battle.elapsed
+	var phase := visual_time if battle == null else battle.elapsed + finish_animation_time
+	var visible_hp := Motion.visible_health(unit, phase)
+	var alive := visible_hp > 0.0
 	var pivot := point
 	var fade := 1.0
 	var tilt := 0.0
 	var flash := Color.WHITE
-	var direction: Vector2 = unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
+	var direction := Motion.direction(unit)
 	var facing := -1.0 if direction.x < -0.06 else 1.0
 	var stretch := Vector2.ONE
-	if Settings.decorative():
-		var key := [unit.friendly, unit.slot]
-		if not poses.has(key):
-			poses[key] = {"hp": unit.hp, "position": point, "event": -INF, "move": -INF, "revive": -INF}
-		var pose: Dictionary = poses[key]
-		if pose.hp != unit.hp:
-			pose.event = phase
-			pose.hit = unit.hp < pose.hp
-			if pose.hp <= 0.0 and alive:
-				pose.revive = phase
-			pose.hp = unit.hp
-		if point != pose.position:
-			pose.move = phase
-			pose.position = point
+	var actor := Motion.actor_for(unit)
+	var animation := Motion.state(unit, phase)
+	var frame := Motion.frame_for(actor, unit, animation, phase)
+	if frame.get("empty", false):
+		return
+	if not frame.is_empty():
+		var age: float = phase - unit.get("visual_death_at", -INF)
+		if not alive:
+			fade = clampf(1.0 - (age - Motion.DEATH_TIME * 0.67) / (Motion.DEATH_TIME * 0.33), 0.0, 1.0)
+			# Archer and witch have no authored death. Use a grounded fall and fade.
+			if not Motion.CLIPS[actor].has("death") and actor != "slime-boss":
+				tilt = facing * (1.0 - fade) * 0.88
+				stretch.y = lerpf(0.62, 1.0, fade)
+		elif animation == "revive":
+			var revived := clampf((phase - unit.visual_revive_at) / Motion.REVIVAL_TIME, 0.0, 1.0)
+			fade = lerpf(0.45, 1.0, revived)
+			stretch.y *= lerpf(0.72, 1.0, revived)
+		elif animation == "hit":
+			flash = Color("#ffacae").lerp(Color.WHITE, clampf((phase - unit.visual_hit_at) / Motion.HIT_TIME, 0.0, 1.0))
+	elif Settings.decorative():
 		if alive:
 			var step := phase * 16.0 + float(unit.slot)
-			var walking: bool = phase - pose.move < 0.12 and battle != null
+			var walking := animation == "walk"
 			var breath := sin(phase * 3.2 + unit.slot)
 			stretch = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
 			if walking:
 				pivot.y -= absf(sin(step)) * 5.0
 				tilt = sin(step) * 0.07
-			var age: float = phase - unit.get("visual_action_at", -INF)
-			var action: String = unit.get("visual_action", "")
+			var age: float = phase - maxf(unit.get("visual_action_at", -INF), unit.get("visual_cast_at", -INF))
+			var action: String = animation
 			var aim := (direction * GROUND_SCALE).normalized()
-			var motion := sin(PI * clampf(age / 0.29, 0.0, 1.0))
+			var motion := sin(PI * clampf(age / Battle.CombatAnimation.ACTION_TIME, 0.0, 1.0))
 			match action:
 				"melee":
 					pivot += aim * motion * 18.0
@@ -494,24 +557,25 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 				var channel := 0.5 + 0.5 * sin(phase * 14.0)
 				pivot.y -= channel * 6.0
 				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
-			var reaction := clampf(1.0 - (phase - pose.event) / 0.22, 0.0, 1.0)
+			var hit_age: float = phase - unit.get("visual_hit_at", -INF)
+			var reaction := clampf(1.0 - hit_age / Motion.HIT_TIME, 0.0, 1.0) if hit_age >= 0.0 else 0.0
 			if reaction > 0.0:
-				flash = flash.lerp(Color("#ffacae") if pose.hit else Color("#a0ffd0"), reaction)
-				if pose.hit:
-					pivot -= aim * reaction * 5.0
-					tilt -= facing * reaction * 0.11
-			var revival := clampf((phase - pose.revive) / 0.36, 0.0, 1.0)
+				flash = flash.lerp(Color("#ffacae"), reaction)
+				pivot -= aim * reaction * 5.0
+				tilt -= facing * reaction * 0.11
+			var revival := clampf((phase - unit.get("visual_revive_at", -INF)) / Battle.CombatAnimation.REVIVAL_TIME, 0.0, 1.0)
 			stretch.y *= lerpf(0.62, 1.0, revival)
 			fade = lerpf(0.45, 1.0, revival)
 		else:
-			fade = clampf(1.0 - (phase - pose.event) / 0.45, 0.0, 1.0)
+			fade = clampf(1.0 - (phase - unit.get("visual_death_at", -INF)) / Battle.CombatAnimation.DEATH_TIME, 0.0, 1.0)
 			tilt = facing * (1.0 - fade) * 0.88
 			stretch.y = lerpf(0.62, 1.0, fade)
 	elif not alive:
 		return
 	if fade <= 0.0:
 		return
-	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - factor))
+	var visual_factor := factor * COMBATANT_VISUAL_SCALE
+	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
 	point = ground_point(point)
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
@@ -523,8 +587,10 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_circle(Vector2.ZERO, 39 if intense else 32, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
 		draw_arc(Vector2.ZERO, 39 if intense else 32, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
 		draw_set_transform(Vector2.ZERO)
-	var asset := Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
-		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
+	var asset: Texture2D = frame.get("texture")
+	if asset == null:
+		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
+			"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
 	if not unit.friendly:
 		if not asset is AtlasTexture:
 			# Dedicated enemy art faces left at rest.
@@ -532,10 +598,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
-	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor * stretch)
-	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
+	draw_circle(point + Vector2(0, FOOT_OFFSET * base_factor), 26, Color("#100d1c99"), true, -1, true)
+	draw_set_transform(pivot, tilt, Vector2(facing, 1) * visual_factor * stretch)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
+	if not frame.is_empty():
+		sprite_bounds = frame.bounds
+		sprite_bounds.position.y += FOOT_OFFSET
+		extent = sprite_bounds.size
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
 		if unit.get("relic_shield", 0.0) > 0.0:
@@ -554,13 +624,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			var glow := 0.29 + sin(phase * 3.0) * 0.09 if Settings.decorative() else 0.29
 			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
 		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
-	draw_texture_rect(asset, sprite_bounds, false, Color(flash, fade))
+	var sprite := Motion.healer_texture(frame) if unit.friendly and unit.kind == "Healer" and not frame.is_empty() else asset
+	draw_texture_rect(sprite, sprite_bounds, false, Color(flash, fade))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
 	var bar_width := 52.0 * factor / base_factor
-	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
-	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * visual_factor - 7)), Vector2(bar_width, 5))
+	health_bars.append({"rect": bar, "ratio": visible_hp / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
 	if (battle != null and (unit.boss or unit.get("elite", false))) or (battle == null and unit.slot == selected and not dragging):
@@ -585,18 +656,76 @@ func _draw_warning(warning: Dictionary) -> void:
 	if active:
 		draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
 
+func _draw_skill_feedback() -> void:
+	var font := ThemeDB.fallback_font
+	var rows := {}
+	for event: Dictionary in battle.skill_events:
+		var age: float = battle.elapsed + finish_animation_time - event.time
+		if age < 0.0 or age >= Battle.SKILL_FEEDBACK_TIME:
+			continue
+		var row: int = rows.get(event.slot, 0)
+		rows[event.slot] = row + 1
+		var caption: String = event.name
+		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var feet := ground_point(event.position)
+		var position := Vector2(feet.x - width * 0.5, maxf(22.0, feet.y - 142.0 - age * 22.0 - row * 21.0))
+		var alpha := clampf((Battle.SKILL_FEEDBACK_TIME - age) * 4.0, 0.0, 1.0)
+		var color := Color(SKILL_TINTS.get(event.get("effect", ""), UI.GOLD), alpha)
+		if age < 0.26:
+			_draw_skill_accent(event.get("effect", ""), feet + Vector2(0, -24), age / 0.26, color)
+		draw_string_outline(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 6, Color(0.06, 0.03, 0.08, alpha))
+		draw_string(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+
+const SKILL_TINTS := {
+	"strike": Color("#ffb365"), "opening_strike": Color("#ffe38c"),
+	"chain": Color("#a9cbff"), "pierce": Color("#ed9afa"),
+	"mending": Color("#9af5ba"), "push": Color("#a8eaff"),
+}
+
+func _draw_skill_accent(effect: String, center: Vector2, progress: float, tint: Color) -> void:
+	var radius := lerpf(13.0, 35.0, progress)
+	tint.a *= 1.0 - progress
+	match effect:
+		"strike":
+			draw_line(center + Vector2(-radius, radius * 0.6), center + Vector2(radius, -radius * 0.6), tint, 5, true)
+		"opening_strike":
+			draw_arc(center, radius, 0.0, TAU, 20, tint, 3, true)
+		"pierce":
+			draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), tint, 4, true)
+			draw_line(center + Vector2(4, -5), center + Vector2(radius, 0), tint, 3, true)
+		"chain":
+			draw_arc(center, radius, -1.0, 1.0, 14, tint, 3, true)
+			draw_arc(center, radius, PI - 1.0, PI + 1.0, 14, tint, 3, true)
+		"mending":
+			draw_line(center - Vector2(radius * 0.5, 0), center + Vector2(radius * 0.5, 0), tint, 4, true)
+			draw_line(center - Vector2(0, radius * 0.5), center + Vector2(0, radius * 0.5), tint, 4, true)
+		"push":
+			draw_arc(center, radius, 0.0, TAU, 18, tint, 3, true)
+			draw_arc(center, radius + 6, 0.0, TAU, 18, tint, 2, true)
+
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
 	var age: float = effect.age
-	var target := ground_point(effect.to)
-	if effect.ranged and age < 0.20:
-		var source := ground_point(effect.from)
-		var position := source.lerp(target, age / 0.20)
-		draw_line(source.lerp(target, maxf(0, age / 0.20 - .20)), position, tint, 3, true)
-		draw_circle(position, 5, tint, true, -1, true)
+	var delay: float = effect.get("impact_delay", 0.0)
+	if age >= delay + 0.54:
 		return
-	if age < 0.36 and Settings.decorative() and effect.ranged:
-		draw_arc(target, 14 + age * 38, -0.8, 1.25, 20, tint, 3, true)
-	tint.a = 1 - age / 0.7
+	var target := _impact_point(effect)
+	if delay > 0.0 and age < delay:
+		var source := _projectile_origin(effect)
+		var travel := age / delay
+		var tip := source.lerp(target, travel)
+		if effect.get("visual_action") == "cast" and Settings.decorative() and _paint_combat_effect("fireball", effect, delay, 0.0, tip):
+			return
+		var forward := source.direction_to(target)
+		draw_line(tip - forward * 24.0, tip, tint, 2.5, true)
+		var shoulder := tip - forward * 8.0
+		var wing := forward.orthogonal() * 3.5
+		draw_line(shoulder + wing, tip, tint, 2.0, true)
+		draw_line(shoulder - wing, tip, tint, 2.0, true)
+		return
+	age -= delay
+	if age < 0.20 and delay > 0.0:
+		draw_arc(target, 5 + age * 66, 0.0, TAU, 20, Color(tint, 1.0 - age * 5.0), 2, true)
+	tint.a = clampf(1.0 - age / 0.54, 0.0, 1.0)
 	var value := ("+" if effect.heal else "−") + str(effect.amount)
-	draw_string(ThemeDB.fallback_font, target + Vector2(12, -44 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)
+	draw_string(ThemeDB.fallback_font, target + Vector2(12, -18 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)

@@ -25,8 +25,7 @@ static func draw_ground(canvas: CanvasItem, battle) -> void:
 	canvas.draw_arc(center, radius, 0, TAU, 40, Color(tint, 0.85), 3, true)
 	canvas.draw_arc(center, radius - 7, -PI / 2.0, -PI / 2.0 + TAU * progress, 32, Color("#fff0ac"), 3, true)
 
-static func draw_states(canvas: CanvasItem, battle, unit: Dictionary) -> void:
-	var point: Vector2 = unit.position
+static func draw_states(canvas: CanvasItem, battle, unit: Dictionary, point: Vector2) -> void:
 	var time: float = battle.elapsed
 	var phase := sin(time * 5.0 + float(unit.slot)) * 0.5 + 0.5
 	if unit.friendly:
