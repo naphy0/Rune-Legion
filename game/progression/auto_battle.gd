@@ -52,7 +52,7 @@ func _init(run: Run, preview := false) -> void:
 		var modifiers: Dictionary = hero.combat_effects
 		units.append({
 			"slot": slot, "friendly": true, "position": run.deployment_position(slot),
-			"display_name": Display.unit_name(hero), "rarity": hero.rarity,
+			"display_name": Display.unit_name(hero), "rarity": hero.rarity, "visual_stage": hero.visual_stage,
 			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),
 			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
@@ -168,6 +168,7 @@ func _enemy_ability(unit: Dictionary) -> void:
 	# The event holds the caster for rendering; the caster's warning holds only cast data.
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
+	unit.visual_direction = Vector2(unit.position).direction_to(target.position)
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
@@ -264,6 +265,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 		return
 	var origin: Vector2 = unit.position
 	var end: Vector2 = target.position
+	unit.visual_direction = origin.direction_to(end)
 	if origin.distance_to(end) > float(unit.range):
 		var movement := origin.direction_to(end)
 		for ally in units:
@@ -283,6 +285,8 @@ func _act(unit: Dictionary, dt: float) -> void:
 		relics.emit(self, "attack_speed", origin, end, "trail")
 	var amount := 0.0
 	var ranged: bool = unit.range > 100
+	unit.visual_action = "heal" if healing else ("cast" if unit.kind in ["Mage", "Healer"] else ("ranged" if ranged else "melee"))
+	unit.visual_action_at = elapsed
 	if healing:
 		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
 		target.hp += amount

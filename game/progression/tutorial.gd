@@ -50,9 +50,9 @@ func next_lesson(facts: Dictionary) -> Dictionary:
 	if not facts.get("safe", false) or profile.tutorial.is_empty():
 		return best
 	for lesson: Dictionary in LESSONS:
-		if lesson.get("obsolete", false) or is_done(lesson.id) or not lesson.get("after", []).all(is_done):
+		if lesson.get("obsolete", false) or lesson.get("reference", false) or is_done(lesson.id) or not lesson.get("after", []).all(is_done):
 			continue
-		if not facts.get(lesson.trigger, false) and lesson.id not in profile.tutorial.encountered:
+		if not facts.get(lesson.trigger, false):
 			continue
 		if best.is_empty() or lesson.priority < best.priority:
 			best = lesson

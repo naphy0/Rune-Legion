@@ -878,6 +878,7 @@ func hero_at(slot: int) -> Dictionary:
 	hero.level = Growth.level(entry)
 	hero.native_imprint = native_imprint(entry)
 	hero.subclass = hero["class"]
+	hero.visual_stage = entry.promotions.size()
 	hero.combat_effects = {}
 	var imprint_ids: Array = entry.imprints.duplicate()
 	if not hero.native_imprint.is_empty():

@@ -11,11 +11,11 @@ var card: Panel
 var title: Label
 var body: Label
 var clock := 0.0
-var card_position := Vector2(1041, 444)
-var on_dismiss := Callable()
+const CARD_POSITION := Vector2(1041, 444)
 var absorption_pair := Vector2i(-1, -1)
-var acknowledge_button: Button
-var skip_buttons: Array[Button] = []
+var skip_button: Button
+var targets: Array[Control] = []
+var readable: Array[Control] = []
 
 func _init(campaign: Control, progress: Tutorial) -> void:
 	screen = campaign
@@ -24,7 +24,7 @@ func _init(campaign: Control, progress: Tutorial) -> void:
 	hide()
 
 func _ready() -> void:
-	card = screen.panel(self, card_position.x, card_position.y, 443, 243)
+	card = screen.panel(self, CARD_POSITION.x, CARD_POSITION.y, 443, 222)
 	card.draw.connect(_draw_rune)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_theme_stylebox_override("panel", UI.surface(Color("#231834f5"), UI.GOLD))
@@ -34,37 +34,69 @@ func _ready() -> void:
 	body = UI.label("", 21, UI.IVORY)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(card, body, 19, 62, 403, 122)
-	for item in [["Got it", 19, 100, _acknowledge.bind(false)], ["Skip Lesson", 128, 145, _acknowledge.bind(true)], ["Skip All", 282, 139, _skip_all]]:
-		var button := UI.button(item[0], "gold" if item[0] == "Got it" else "secondary")
-		button.custom_minimum_size.y = 44
-		button.add_theme_font_size_override("font_size", 17)
-		button.pressed.connect(item[3])
-		screen.place(card, button, item[1], 184, item[2], 44)
-		if item[0] == "Got it":
-			acknowledge_button = button
-		else:
-			skip_buttons.append(button)
+	screen.place(card, body, 19, 62, 403, 105)
+	skip_button = UI.button("Skip", "secondary")
+	skip_button.pressed.connect(_skip_all)
+	skip_button.custom_minimum_size.y = 44
+	screen.place(card, skip_button, 292, 169, 132, 44)
+	set_process_input(false)
 
-func show_lesson(lesson: Dictionary, anchor: Control) -> void:
-	if lesson.is_empty():
-		current = {}
-		target = null
-		hide()
-		set_process(false)
-		return
-	if current != lesson:
-		clock = 0.0
-		title.text = lesson.title
-		body.text = lesson.text
-	acknowledge_button.visible = not lesson.get("required", false)
-	for item in skip_buttons:
-		item.visible = not lesson.get("feedback", false)
+func show_lesson(lesson: Dictionary, anchor: Control, allowed: Array[Control] = [], reading: Array[Control] = []) -> void:
 	current = lesson
 	target = anchor
-	show()
-	set_process(true)
-	queue_redraw()
+	targets = allowed.duplicate()
+	readable = reading.duplicate()
+	if is_instance_valid(anchor) and anchor not in targets:
+		targets.append(anchor)
+	var active := not lesson.is_empty() and not targets.is_empty()
+	visible = active
+	set_process(active)
+	set_process_input(active)
+	if not active:
+		absorption_pair = Vector2i(-1, -1)
+	if active:
+		get_parent().move_child(self, -1)
+		title.text = lesson.title
+		body.text = lesson.text
+		card.position = CARD_POSITION
+		var occupied := _rects(targets + readable)
+		for candidate in [CARD_POSITION, Vector2(1438, 810), Vector2(24, 20), Vector2(700, 858), Vector2(24, 810), Vector2(1438, 20)]:
+			var bounds := Rect2(candidate, card.size)
+			if not occupied.any(func(rect: Rect2): return bounds.intersects(rect)):
+				card.position = candidate
+				break
+		queue_redraw()
+
+func _rects(items: Array[Control]) -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	var inverse := get_global_transform_with_canvas().affine_inverse()
+	for item: Control in items:
+		if is_instance_valid(item) and item.is_visible_in_tree():
+			rects.append((inverse * item.get_global_transform_with_canvas()) * Rect2(Vector2.ZERO, item.size))
+	return rects
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey or event is InputEventJoypadButton:
+		get_viewport().set_input_as_handled()
+		return
+	# Preserve pointer capture for an in-progress field drag.
+	if screen.field.pointer != -2:
+		return
+	if event is InputEventMouseButton or event is InputEventScreenTouch:
+		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+		if Rect2(card.position + skip_button.position, skip_button.size).has_point(point):
+			return
+		# The Fight button and reserve strip are layered above the field.
+		if screen.field in targets:
+			var layered: Array[Control] = [screen.wave_button, screen.absorb_button, screen.reserve_scroll]
+			for rect: Rect2 in _rects(layered.filter(func(item): return item not in targets)):
+				if rect.has_point(point):
+					get_viewport().set_input_as_handled()
+					return
+		for rect: Rect2 in _rects(targets):
+			if rect.has_point(point):
+				return
+		get_viewport().set_input_as_handled()
 
 func _process(delta: float) -> void:
 	clock = fposmod(clock + delta, TAU)
@@ -74,23 +106,48 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if current.is_empty():
 		return
-	if current.get("dim", false):
-		draw_rect(Rect2(Vector2.ZERO, size), Color("#09061122"))
-	if absorption_pair.x >= 0 and not screen.field.dragging:
-		_draw_absorption_path()
+	var remaining: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
+	var holes := _rects(targets + readable)
+	if absorption_pair.x >= 0:
+		holes = _rects(readable)
+		var field: Control = screen.field
+		var local := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+		for slot in [absorption_pair.x, absorption_pair.y]:
+			var feet: Vector2 = local * field.ground_point(screen.run.deployment_position(slot))
+			holes.append(Rect2(feet - Vector2(56, 116), Vector2(112, 158)))
+	for hole: Rect2 in holes:
+		var next: Array[Rect2] = []
+		for rect: Rect2 in remaining:
+			var cut := rect.intersection(hole)
+			if not cut.has_area():
+				next.append(rect)
+				continue
+			next.append(Rect2(rect.position, Vector2(rect.size.x, cut.position.y - rect.position.y)))
+			next.append(Rect2(Vector2(rect.position.x, cut.end.y), Vector2(rect.size.x, rect.end.y - cut.end.y)))
+			next.append(Rect2(Vector2(rect.position.x, cut.position.y), Vector2(cut.position.x - rect.position.x, cut.size.y)))
+			next.append(Rect2(Vector2(cut.end.x, cut.position.y), Vector2(rect.end.x - cut.end.x, cut.size.y)))
+		remaining = next
+	for rect: Rect2 in remaining:
+		if rect.has_area():
+			draw_rect(rect, Color("#090611a6"))
+	if absorption_pair.x >= 0:
+		if not screen.field.dragging:
+			_draw_absorption_path()
+		return
 	var pulse := 0.5 + 0.5 * sin(clock * 4.0)
 	if not is_instance_valid(target) or not target.is_visible_in_tree():
 		return
 	var local := get_global_transform_with_canvas().affine_inverse() * target.get_global_transform_with_canvas()
 	var outline := Rect2(local.origin, target.size * local.get_scale()).grow(4.0)
-	draw_rect(outline.grow(2), Color(UI.GOLD, 0.25), false, 5)
-	draw_rect(outline, Color(UI.GOLD, 0.78 + 0.20 * pulse), false, 2)
-	var above := outline.position.y > 65.0
+	draw_rect(outline.grow(5), Color(UI.GOLD, 0.19 + 0.24 * pulse), false, 10)
+	draw_rect(outline, Color(UI.GOLD, 0.78 + 0.20 * pulse), false, 4)
+	var modal_action: bool = is_instance_valid(screen.overlay) and current.get("id", "") in ["buy_relic", "upgrade", "promotion", Tutorial.ABSORPTION_LESSON]
+	var above := outline.position.y > 105.0 and (not modal_action or outline.end.y > size.y - 92.0)
 	var tip := Vector2(outline.get_center().x, outline.position.y - 7 - pulse * 8 if above else outline.end.y + 7 + pulse * 8)
 	var stem := -1.0 if above else 1.0
-	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-9, 14 * stem),
-		tip + Vector2(-3, 14 * stem), tip + Vector2(-3, 24 * stem), tip + Vector2(3, 24 * stem),
-		tip + Vector2(3, 14 * stem), tip + Vector2(9, 14 * stem)]), UI.GOLD)
+	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-34, 35 * stem),
+		tip + Vector2(-13, 35 * stem), tip + Vector2(-13, 66 * stem), tip + Vector2(13, 66 * stem),
+		tip + Vector2(13, 35 * stem), tip + Vector2(34, 35 * stem)]), Color("#ffe495"))
 
 func _draw_absorption_path() -> void:
 	var field: Control = screen.field
@@ -120,19 +177,11 @@ func _draw_rune() -> void:
 	card.draw_polyline(diamond, Color("#ffdf9b"), 2, true)
 	card.draw_circle(center, 3.0 + pulse * 1.8, UI.GOLD, true, -1, true)
 
-func _acknowledge(skipped: bool) -> void:
-	if not skipped and current.get("required", false):
-		return
-	model.resolve(current.get("id", ""), skipped)
-	_dismiss()
-
 func _skip_all() -> void:
 	model.skip_all()
-	_dismiss()
-
-func _dismiss() -> void:
-	if on_dismiss.is_valid():
-		on_dismiss.call()
+	show_lesson({}, null)
+	if screen.absorption_mode and not screen.growth_dialog:
+		screen._stop_absorption()
 	else:
 		screen._update_tutorial()
 

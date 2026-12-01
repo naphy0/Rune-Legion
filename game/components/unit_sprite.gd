@@ -22,7 +22,22 @@ static func region(kind: String, role: String, rarity: String) -> Rect2:
 
 static func icon(hero: Dictionary) -> Texture2D:
 	var kind: String = hero["class"]
+	var stage: int = hero.get("visual_stage", 0)
+	if stage > 0:
+		var variant := Art.texture("chibi", progression_art_id(hero))
+		if variant != null:
+			return variant
 	return Art.texture("chibi", kind.to_lower(), fallback(kind))
+
+static func character_portrait(hero: Dictionary) -> Texture2D:
+	if hero.get("visual_stage", 0) > 0:
+		var variant := Art.texture("portraits", progression_art_id(hero))
+		if variant != null:
+			return variant
+	return portrait(hero["class"])
+
+static func progression_art_id(hero: Dictionary) -> String:
+	return "%s_t%d_%s" % [String(hero["class"]).to_lower(), hero.visual_stage, String(hero.subclass).to_snake_case()]
 
 static func portrait(kind: String) -> Texture2D:
 	return Art.texture("portraits", kind.to_lower(), fallback(kind))

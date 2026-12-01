@@ -188,7 +188,7 @@ func show_offer() -> void:
 		return
 
 	var card := _dialog("Choose a Rune Core", "Campaign reward · %d paid spins" % int(state.milestone))
-	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 436, 19, 44, 44)
+	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 486, 19, 44, 44)
 	var columns := maxi(3, state.offer.size())
 	var step := 1542.0 / columns
 	var width := step - 15.0
@@ -258,7 +258,7 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var description := UI.label(core.description, 18 if compact else 21)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	screen.place(tile, description, 32, 122, width - 64, 108)
+	screen.place(tile, description, 51, 122, width - 102, 108)
 
 func _choose(id: String) -> void:
 	_update(screen.run.choose_core(id))

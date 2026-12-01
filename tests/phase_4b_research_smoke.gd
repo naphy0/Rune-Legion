@@ -183,7 +183,7 @@ func _interface() -> void:
 	screen._research()
 	await process_frame
 	var panel: RefCounted = screen.permanent_research
-	check(panel.coach != null and panel.coach.visible, "Research opens contextual rune guide")
+	check(screen.guide.visible and screen.guide.current.id == "research_tree", "Research opens contextual rune guide")
 	check(panel.map.positions.size() == 20 and not panel.buy.disabled, "Summoning branch fits map and shows eligible root purchase")
 	panel._filter("engineering")
 	check(panel.map.positions.size() == 30, "Branch filter shows all Engineering nodes")
@@ -197,7 +197,7 @@ func _interface() -> void:
 	check(panel.selected == "affinity_knight", "A simulated touch selects a node on the map")
 	await tap_node(panel.map, "rare_fortune")
 	panel.buy.pressed.emit()
-	check(player.research_level("rare_fortune") == 1 and not panel.coach.visible, "Purchasing a node advances research guidance")
+	check(player.research_level("rare_fortune") == 1 and not screen.guide.visible, "Purchasing a node advances research guidance")
 	panel.reset.pressed.emit()
 	var confirm := find_button(screen.overlay, "Confirm free reset")
 	check(confirm != null and player.research_level("rare_fortune") == 1, "Reset preview waits for confirmation")
