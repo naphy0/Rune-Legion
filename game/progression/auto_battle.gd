@@ -1,5 +1,7 @@
 extends RefCounted
 
+const CombatAnimation := preload("res://game/components/combat_animation.gd")
+
 const Display := preload("res://game/components/unit_display.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Relics := preload("res://game/progression/combat_relics.gd")
@@ -168,10 +170,11 @@ func _enemy_ability(unit: Dictionary) -> void:
 	# The event holds the caster for rendering; the caster's warning holds only cast data.
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
-	unit.visual_direction = Vector2(unit.position).direction_to(target.position)
+	CombatAnimation.aim(unit, Vector2(unit.position).direction_to(target.position))
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
+	unit.visual_cast_at = elapsed
 	match cast.ability:
 		"summon", "regrow", "curse":
 			if cast.ability == "regrow":
@@ -183,6 +186,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 			for other in units:
 				if not other.friendly and other.hp <= 0 and not other.boss and other.essence_reward > 0 and not other.get("enemy_revived", false):
 					other.hp = other.max_hp * 0.35
+					other.visual_revive_at = elapsed
 					other.enemy_revived = true
 					break
 		"phase":
@@ -265,7 +269,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 		return
 	var origin: Vector2 = unit.position
 	var end: Vector2 = target.position
-	unit.visual_direction = origin.direction_to(end)
+	CombatAnimation.aim(unit, origin.direction_to(end))
 	if origin.distance_to(end) > float(unit.range):
 		var movement := origin.direction_to(end)
 		for ally in units:
@@ -277,6 +281,10 @@ func _act(unit: Dictionary, dt: float) -> void:
 				movement += offset.normalized() * ((66 - distance) / 66.0) * 0.8
 		unit.position = (origin + movement.limit_length() * float(unit.motion) * dt).clamp(
 			Vector2(70, 92), FIELD - Vector2(70, 74))
+		if unit.position != origin:
+			if elapsed - unit.get("visual_move_at", -INF) > CombatAnimation.MOVE_GRACE:
+				unit.visual_walk_started = elapsed
+			unit.visual_move_at = elapsed
 		return
 	if unit.cooldown > 0:
 		return
@@ -312,7 +320,7 @@ func _act(unit: Dictionary, dt: float) -> void:
 		if push > 0 and target.hp > 0:
 			target.position = (end + origin.direction_to(end) * push).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
-		"ranged": ranged, "age": 0.0})
+		"ranged": ranged, "visual_action": unit.visual_action, "age": 0.0})
 
 func _damage(target: Dictionary, amount: float) -> float:
 	if target.hp <= 0 or amount <= 0:
@@ -323,7 +331,10 @@ func _damage(target: Dictionary, amount: float) -> float:
 		target.enemy_shield -= absorbed
 	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
 	target.hp -= actual
+	if actual > 0.0:
+		target.visual_hit_at = elapsed
 	if target.hp <= 0:
+		target.visual_death_at = elapsed
 		if target.friendly:
 			relics.on_death(self, target)
 		elif not target.get("rewarded", false):

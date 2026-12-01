@@ -6,6 +6,7 @@ const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const RelicEffects := preload("res://game/screens/relic_effects.gd")
 const Art := Sprites.Art
+const Motion := Battle.CombatAnimation
 const Settings := preload("res://game/components/visual_settings.gd")
 const Display := preload("res://game/components/unit_display.gd")
 
@@ -49,16 +50,15 @@ var drop_preview := {}
 var run: Run
 const RELIC_ART := {
 	"chain_lightning": "lightning", "explosion": "explosion", "health_regeneration": "healing",
-	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "meteor",
+	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "explosion", "slow": "ice_burst",
 }
 const MAX_PREMIUM_EFFECTS := 8
 var combat_art: Dictionary = {}
+var finish_animation_time := 0.0
 var battle: Battle
 var selected := -1
 var source := -1
 var absorbing := false
-var visual_battle: Battle
-var poses := {}
 var visual_time := 0.0
 var preview_frame := 0.0
 var preview: Battle
@@ -193,10 +193,17 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			var anchor := ground_point(run.deployment_position(slot))
 			if anchor.y < front:
 				continue
-			var art := Sprites.icon({"class": run.hero_at(slot)["class"]})
-			var extent := sprite_extent(art) * REGULAR_FACTOR * FRIENDLY_SCALE
+			var hero := run.hero_at(slot)
+			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE
 			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
-			var bounds := Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
+			var frame := Motion.sample(Motion.ALLIES.get(hero["class"], ""), "idle", visual_time + slot * 0.09)
+			var bounds: Rect2
+			if frame.has("bounds"):
+				var local: Rect2 = frame.bounds
+				bounds = Rect2(feet + local.position * multiplier, local.size * multiplier)
+			else:
+				var extent := sprite_extent(Sprites.icon(hero)) * multiplier
+				bounds = Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
 			if bounds.has_point(point):
 				best = slot
 				front = anchor.y
@@ -292,7 +299,15 @@ func _draw_premium_effects() -> Array[int]:
 	var drawn := illustrated.size()
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
-		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "")
+		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
+		if event.get("visual_action", "") == "cast" and not event.heal:
+			effect = "fireball"
+		if effect == "hit_spark":
+			if event.age < 0.20:
+				continue
+			var impact := event.duplicate()
+			impact.age -= 0.20
+			event = impact
 		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.31):
 			drawn += 1
 			if drawn == MAX_PREMIUM_EFFECTS:
@@ -302,20 +317,36 @@ func _draw_premium_effects() -> Array[int]:
 func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) -> bool:
 	if event.age >= lifetime:
 		return false
-	if not combat_art.has(effect):
-		combat_art[effect] = Art.premium_combat_effect(effect)
-	var texture: Texture2D = combat_art[effect]
-	if texture == null:
-		return false
 	var progress: float = event.age / lifetime
-	var point := ground_point(event.to) + Vector2(0, -18)
-	var extent := texture.get_size()
-	extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+	var origin := ground_point(event.from)
+	var target := ground_point(event.to)
+	var point := target + Vector2(0, -18)
 	var angle := 0.0
-	if effect == "sword_slash":
-		angle = (ground_point(event.to) - ground_point(event.from)).angle()
+	if effect in ["sword_slash", "fireball"]:
+		angle = (target - origin).angle()
+	if effect == "fireball":
+		point = origin.lerp(target, minf(1.0, event.age / 0.20)) + Vector2(0, -18)
+	var frame := Motion.sample("effects", effect.replace("_", "-"), event.age, lifetime)
+	var texture: Texture2D
+	var bounds: Rect2
+	if not frame.is_empty():
+		if frame.get("empty", false):
+			return true
+		texture = frame.texture
+		bounds = frame.bounds
+		if effect in ["fireball", "hit_spark"]:
+			bounds = Rect2(bounds.position * 0.59, bounds.size * 0.59)
+	else:
+		if not combat_art.has(effect):
+			combat_art[effect] = Art.premium_combat_effect(effect)
+		texture = combat_art[effect]
+		if texture == null:
+			return false
+		var extent := texture.get_size()
+		extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+		bounds = Rect2(-extent * 0.5, extent)
 	draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE / scale, 0.0, point) * Transform2D(angle, Vector2.ZERO))
-	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, Color(1, 1, 1, (1.0 - progress) * 0.86))
+	draw_texture_rect(texture, bounds, false, Color(1, 1, 1, (1.0 - progress) * 0.86))
 	draw_set_transform(Vector2.ZERO)
 	return true
 
@@ -327,9 +358,6 @@ func _draw() -> void:
 	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
-	if visual_battle != battle:
-		visual_battle = battle
-		poses.clear()
 	if battle == null and dragging and not absorbing:
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
@@ -443,40 +471,46 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var alive: bool = unit.hp > 0
 	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
 	var factor := base_factor * (FRIENDLY_SCALE if unit.friendly else (1.08 if unit.boss else 1.16))
-	var phase := visual_time if battle == null else battle.elapsed
+	var phase := visual_time if battle == null else battle.elapsed + finish_animation_time
 	var pivot := point
 	var fade := 1.0
 	var tilt := 0.0
 	var flash := Color.WHITE
-	var direction: Vector2 = unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
+	var direction := Motion.direction(unit)
 	var facing := -1.0 if direction.x < -0.06 else 1.0
 	var stretch := Vector2.ONE
-	if Settings.decorative():
-		var key := [unit.friendly, unit.slot]
-		if not poses.has(key):
-			poses[key] = {"hp": unit.hp, "position": point, "event": -INF, "move": -INF, "revive": -INF}
-		var pose: Dictionary = poses[key]
-		if pose.hp != unit.hp:
-			pose.event = phase
-			pose.hit = unit.hp < pose.hp
-			if pose.hp <= 0.0 and alive:
-				pose.revive = phase
-			pose.hp = unit.hp
-		if point != pose.position:
-			pose.move = phase
-			pose.position = point
+	var actor := Motion.actor_for(unit)
+	var animation := Motion.state(unit, phase)
+	var frame := Motion.frame_for(actor, unit, animation, phase)
+	if frame.get("empty", false):
+		return
+	if not frame.is_empty():
+		var age: float = phase - unit.get("visual_death_at", -INF)
+		if not alive:
+			fade = clampf(1.0 - (age - Motion.DEATH_TIME * 0.67) / (Motion.DEATH_TIME * 0.33), 0.0, 1.0)
+			# Archer and witch have no authored death. Use a grounded fall and fade.
+			if not Motion.CLIPS[actor].has("death") and actor != "slime-boss":
+				tilt = facing * (1.0 - fade) * 0.88
+				stretch.y = lerpf(0.62, 1.0, fade)
+		elif animation == "revive":
+			var revived := clampf((phase - unit.visual_revive_at) / Motion.REVIVAL_TIME, 0.0, 1.0)
+			fade = lerpf(0.45, 1.0, revived)
+			stretch.y *= lerpf(0.72, 1.0, revived)
+		elif animation == "hit":
+			flash = Color("#ffacae").lerp(Color.WHITE, clampf((phase - unit.visual_hit_at) / Motion.HIT_TIME, 0.0, 1.0))
+	elif Settings.decorative():
 		if alive:
 			var step := phase * 16.0 + float(unit.slot)
-			var walking: bool = phase - pose.move < 0.12 and battle != null
+			var walking := animation == "walk"
 			var breath := sin(phase * 3.2 + unit.slot)
 			stretch = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
 			if walking:
 				pivot.y -= absf(sin(step)) * 5.0
 				tilt = sin(step) * 0.07
-			var age: float = phase - unit.get("visual_action_at", -INF)
-			var action: String = unit.get("visual_action", "")
+			var age: float = phase - maxf(unit.get("visual_action_at", -INF), unit.get("visual_cast_at", -INF))
+			var action: String = animation
 			var aim := (direction * GROUND_SCALE).normalized()
-			var motion := sin(PI * clampf(age / 0.29, 0.0, 1.0))
+			var motion := sin(PI * clampf(age / Battle.CombatAnimation.ACTION_TIME, 0.0, 1.0))
 			match action:
 				"melee":
 					pivot += aim * motion * 18.0
@@ -494,17 +528,16 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 				var channel := 0.5 + 0.5 * sin(phase * 14.0)
 				pivot.y -= channel * 6.0
 				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
-			var reaction := clampf(1.0 - (phase - pose.event) / 0.22, 0.0, 1.0)
+			var reaction := clampf(1.0 - (phase - unit.get("visual_hit_at", -INF)) / Battle.CombatAnimation.HIT_TIME, 0.0, 1.0)
 			if reaction > 0.0:
-				flash = flash.lerp(Color("#ffacae") if pose.hit else Color("#a0ffd0"), reaction)
-				if pose.hit:
-					pivot -= aim * reaction * 5.0
-					tilt -= facing * reaction * 0.11
-			var revival := clampf((phase - pose.revive) / 0.36, 0.0, 1.0)
+				flash = flash.lerp(Color("#ffacae"), reaction)
+				pivot -= aim * reaction * 5.0
+				tilt -= facing * reaction * 0.11
+			var revival := clampf((phase - unit.get("visual_revive_at", -INF)) / Battle.CombatAnimation.REVIVAL_TIME, 0.0, 1.0)
 			stretch.y *= lerpf(0.62, 1.0, revival)
 			fade = lerpf(0.45, 1.0, revival)
 		else:
-			fade = clampf(1.0 - (phase - pose.event) / 0.45, 0.0, 1.0)
+			fade = clampf(1.0 - (phase - unit.get("visual_death_at", -INF)) / Battle.CombatAnimation.DEATH_TIME, 0.0, 1.0)
 			tilt = facing * (1.0 - fade) * 0.88
 			stretch.y = lerpf(0.62, 1.0, fade)
 	elif not alive:
@@ -523,8 +556,10 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_circle(Vector2.ZERO, 39 if intense else 32, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
 		draw_arc(Vector2.ZERO, 39 if intense else 32, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
 		draw_set_transform(Vector2.ZERO)
-	var asset := Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
-		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
+	var asset: Texture2D = frame.get("texture")
+	if asset == null:
+		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
+			"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
 	if not unit.friendly:
 		if not asset is AtlasTexture:
 			# Dedicated enemy art faces left at rest.
@@ -536,6 +571,10 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
+	if not frame.is_empty():
+		sprite_bounds = frame.bounds
+		sprite_bounds.position.y += FOOT_OFFSET
+		extent = sprite_bounds.size
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
 		if unit.get("relic_shield", 0.0) > 0.0:
@@ -554,12 +593,13 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			var glow := 0.29 + sin(phase * 3.0) * 0.09 if Settings.decorative() else 0.29
 			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
 		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
-	draw_texture_rect(asset, sprite_bounds, false, Color(flash, fade))
+	var sprite := Motion.healer_texture(frame) if unit.friendly and unit.kind == "Healer" and not frame.is_empty() else asset
+	draw_texture_rect(sprite, sprite_bounds, false, Color(flash, fade))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
 	var bar_width := 52.0 * factor / base_factor
-	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * factor - 7)), Vector2(bar_width, 5))
 	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))

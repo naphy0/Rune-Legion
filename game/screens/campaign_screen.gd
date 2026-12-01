@@ -1286,6 +1286,7 @@ func _start_battle() -> void:
 	field.finish_environment_transition()
 	battle = Battle.new(run)
 	field.battle = battle
+	field.finish_animation_time = 0.0
 	_announce_wave()
 	_clear_wave_rewards()
 	status("Battle paused. Tap Resume to begin." if paused else "Automatic battle in progress.")
@@ -1419,9 +1420,13 @@ func _process(delta: float) -> void:
 		return
 	if battle.finished:
 		if relic_finish_time > 0.0:
-			relic_finish_time -= delta
+			var visual_delta := minf(delta, 0.25) * speed
+			relic_finish_time -= visual_delta
+			field.finish_animation_time += visual_delta
 			for event: Dictionary in battle.relics.events:
-				event.age += delta
+				event.age += visual_delta
+			for event: Dictionary in battle.effects:
+				event.age += visual_delta
 			field.queue_redraw()
 			if relic_finish_time <= 0.0:
 				_finish_battle()
@@ -1452,6 +1457,11 @@ func _settle() -> void:
 	if not battle.relics.events.is_empty():
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
+	for unit: Dictionary in battle.units:
+		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
+		if unit.hp <= 0 and death_age < Battle.CombatAnimation.DEATH_TIME and not Battle.CombatAnimation.actor_for(unit).is_empty():
+			relic_finish_time = maxf(relic_finish_time, Battle.CombatAnimation.DEATH_TIME - death_age)
+	if relic_finish_time > 0.0:
 		pause_button.disabled = true
 		quit_button.disabled = true
 		return
