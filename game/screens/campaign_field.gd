@@ -47,6 +47,12 @@ var drag_key := ""
 var drop_preview := {}
 
 var run: Run
+const RELIC_ART := {
+	"chain_lightning": "lightning", "explosion": "explosion", "health_regeneration": "healing",
+	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "meteor",
+}
+const MAX_PREMIUM_EFFECTS := 8
+var combat_art: Dictionary = {}
 var battle: Battle
 var selected := -1
 var source := -1
@@ -260,6 +266,52 @@ func _draw_environment(texture: Texture2D, opacity: float) -> void:
 	var shown := display_size / maxf(display_size.x / native.x, display_size.y / native.y)
 	draw_texture_rect_region(texture, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown), Color(1.0, 1.0, 1.0, opacity))
 
+func release_combat_art() -> void:
+	combat_art.clear()
+
+func _draw_premium_effects() -> Array[int]:
+	var illustrated: Array[int] = []
+	if not Settings.decorative():
+		if not combat_art.is_empty():
+			release_combat_art()
+		return illustrated
+	for index in range(battle.relics.events.size() - 1, -1, -1):
+		var event: Dictionary = battle.relics.events[index]
+		var effect: String = RELIC_ART.get(event.kind, "")
+		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.44):
+			illustrated.append(index)
+			if illustrated.size() == MAX_PREMIUM_EFFECTS:
+				return illustrated
+	var drawn := illustrated.size()
+	for index in range(battle.effects.size() - 1, -1, -1):
+		var event: Dictionary = battle.effects[index]
+		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "")
+		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.31):
+			drawn += 1
+			if drawn == MAX_PREMIUM_EFFECTS:
+				break
+	return illustrated
+
+func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) -> bool:
+	if event.age >= lifetime:
+		return false
+	if not combat_art.has(effect):
+		combat_art[effect] = Art.premium_combat_effect(effect)
+	var texture: Texture2D = combat_art[effect]
+	if texture == null:
+		return false
+	var progress: float = event.age / lifetime
+	var point := ground_point(event.to) + Vector2(0, -18)
+	var extent := texture.get_size()
+	extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+	var angle := 0.0
+	if effect == "sword_slash":
+		angle = (ground_point(event.to) - ground_point(event.from)).angle()
+	draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE / scale, 0.0, point) * Transform2D(angle, Vector2.ZERO))
+	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, Color(1, 1, 1, (1.0 - progress) * 0.86))
+	draw_set_transform(Vector2.ZERO)
+	return true
+
 func _draw() -> void:
 	if run == null:
 		return
@@ -275,6 +327,7 @@ func _draw() -> void:
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
 		draw_rect(ground, Color("#b3e7c387"), false, 2)
+	var health_bars: Array[Dictionary] = []
 	if battle != null:
 		draw_set_transform(GROUND_ORIGIN + Vector2(0, 27), 0.0, GROUND_SCALE)
 		RelicEffects.draw_ground(self, battle)
@@ -284,7 +337,7 @@ func _draw() -> void:
 	if display != null:
 		var units := display.units if battle != null else preparation_units()
 		for unit in units:
-			_draw_unit(unit)
+			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
 				var on_ground: Dictionary = unit.duplicate()
 				on_ground.position = ground_point(unit.position)
@@ -305,8 +358,16 @@ func _draw() -> void:
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
+	var illustrated_relics: Array[int] = []
 	if battle != null:
-		RelicEffects.draw_events(self, battle, ground_point)
+		illustrated_relics = _draw_premium_effects()
+	for health in health_bars:
+		var bar: Rect2 = health.rect
+		draw_rect(bar, Color("#171123"))
+		bar.size.x *= health.ratio
+		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
+	if battle != null:
+		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
@@ -350,7 +411,7 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	outlines[asset] = result
 	return result
 
-func _draw_unit(unit: Dictionary) -> void:
+func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
 	var alive: bool = unit.hp > 0
 	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
@@ -428,9 +489,7 @@ func _draw_unit(unit: Dictionary) -> void:
 		return
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * factor - 7)), Vector2(bar_width, 5))
-	draw_rect(bar, Color("#171123"))
-	bar.size.x *= float(unit.hp) / float(unit.max_hp)
-	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))
+	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
 		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
@@ -467,7 +526,7 @@ func _draw_effect(effect: Dictionary) -> void:
 		draw_line(source.lerp(target, maxf(0, age / 0.20 - .20)), position, tint, 3, true)
 		draw_circle(position, 5, tint, true, -1, true)
 		return
-	if age < 0.36 and Settings.decorative():
+	if age < 0.36 and Settings.decorative() and effect.ranged:
 		draw_arc(target, 14 + age * 38, -0.8, 1.25, 20, tint, 3, true)
 	tint.a = 1 - age / 0.7
 	var value := ("+" if effect.heal else "−") + str(effect.amount)

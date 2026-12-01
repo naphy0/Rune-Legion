@@ -49,6 +49,12 @@ var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
 var inspection_sprite: TextureRect
+var inspection_rarity: TextureRect
+var boss_panel: Panel
+var boss_portrait: TextureRect
+var boss_details: Label
+var boss_portrait_id := ""
+var wave_rewards: HBoxContainer
 var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
@@ -186,6 +192,7 @@ func _ready() -> void:
 	help_button = prep_button(header, "", _help, Rect2(1384, 6, 58, 51), "secondary", "help")
 	help_button.tooltip_text = "Help & Tutorials"
 	research_button = prep_button(header, "Research", _research, Rect2(1454, 6, 168, 51), "secondary", "research")
+	research_button.icon = Art.premium_reward_icon("research")
 	campaign_button = prep_button(header, "Main Menu", _main_menu, Rect2(1634, 6, 214, 51), "secondary", "home")
 
 	var console := premium_panel(ui, Rect2(14, 228, 426, 799), "panel_background", Vector2(27, 20))
@@ -204,7 +211,9 @@ func _ready() -> void:
 	for reel in 3:
 		nudge_buttons.append(prep_button(machine, "Nudge ↓", _nudge.bind(reel), Rect2(41 + 97 * reel, 427, 88, 47)))
 		reverse_buttons.append(prep_button(machine, "↑", _nudge.bind(reel, true), Rect2(87 + 97 * reel, 427, 42, 47)))
-		nudge_buttons[reel].add_theme_font_size_override("font_size", 16)
+		nudge_buttons[reel].icon = Art.premium_reward_icon("nudge")
+		nudge_buttons[reel].add_theme_constant_override("icon_max_width", 13)
+		nudge_buttons[reel].add_theme_font_size_override("font_size", 14)
 		reverse_buttons[reel].tooltip_text = "Nudge up"
 	spin_button = prep_button(machine, "Spin", _spin, Rect2(27, 484, 333, 76), "magic")
 	spin_button.icon = Art.premium_reward_icon("gold")
@@ -244,12 +253,14 @@ func _ready() -> void:
 	place(console, hero_panel, 56, 0, 349, 895)
 	hero_panel.scale = Vector2.ONE * 0.91
 	place(hero_panel, UI.label("Character", 35, Premium.GOLD, true), 30, 50, 290, 55)
-	inspection_frame = prep_panel(hero_panel, Rect2(29, 116, 291, 215), "reel_plate", 17, 17, Color("#846467"))
-	inspection_sprite = TextureRect.new()
-	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(inspection_frame, inspection_sprite, 6, 7, 279, 201)
+	inspection_frame = Panel.new()
+	inspection_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inspection_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	place(hero_panel, inspection_frame, 29, 108, 291, 235)
+	inspection_sprite = Art.image(null)
+	place(inspection_frame, inspection_sprite, 56, 27, 179, 181)
+	inspection_rarity = Art.image(null)
+	place(inspection_frame, inspection_rarity, 39, 0, 213, 235)
 	detail = UI.label("", 19)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -316,7 +327,7 @@ func _ready() -> void:
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
 	place(summon_panel, summon_title, 19, 10, 240, 50)
-	var dismiss := prep_button(summon_panel, "Close", summon_panel.hide, Rect2(285, 13, 88, 42))
+	var dismiss := prep_button(summon_panel, "Close", _show_summons.bind([]), Rect2(285, 13, 88, 42))
 	dismiss.custom_minimum_size.y = 42
 	dismiss.size.y = 42
 	dismiss.add_theme_font_size_override("font_size", 17)
@@ -340,7 +351,8 @@ func _ready() -> void:
 	place(stage_panel, overflow_label, 690, 493, 696, 34)
 	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_label = UI.label("", 18, Premium.GOLD)
-	place(ui, status_label, 56, 1024, 1745, 43)
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(ui, status_label, 56, 1024, 1220, 43)
 	wave_button = prep_button(stage_panel, "Fight", _start_battle, Rect2(1138, 560, 275, 81), "magic")
 	Premium.premium_button(wave_button, "fight_button", Vector2(49, 22))
 	wave_button.add_theme_font_override("font", UI.SERIF)
@@ -349,6 +361,16 @@ func _ready() -> void:
 	speed_button = prep_button(lower_bar, "×1", _speed, Rect2(1290, 11, 138, 53), "secondary", "speed")
 	for chrome: Button in [help_button, research_button, campaign_button, shop_button, pause_button, speed_button, absorb_button]:
 		Premium.premium_button(chrome, "panel_background", Vector2(22, 16))
+	boss_panel = premium_panel(stage_panel, Rect2(31, 33, 456, 132), "panel_background", Vector2(32, 23))
+	boss_portrait = Art.image(null)
+	place(boss_panel, boss_portrait, 11, 8, 110, 112)
+	boss_details = UI.label("", 18, UI.IVORY, true)
+	boss_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	boss_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(boss_panel, boss_details, 125, 10, 314, 112)
+	boss_panel.hide()
+	wave_rewards = UI.stack(false, 12)
+	place(ui, wave_rewards, 1300, 1029, 573, 34)
 	get_window().focus_exited.connect(field.cancel_pointer)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
@@ -464,7 +486,7 @@ func refresh() -> void:
 	for reel in 3:
 		var item := nudge_buttons[reel]
 		item.disabled = not ready or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
-		item.text = "↓" if reverse else "Nudge ↓"
+		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "Nudge down"
 		item.size.x = 42 if reverse else 88
 		reverse_buttons[reel].visible = reverse
@@ -488,14 +510,16 @@ func refresh() -> void:
 		machine.hide()
 		odds_panel.hide()
 		inspection_sprite.texture = Sprites.portrait(hero["class"])
-		var tint := Color(Display.RARITIES[hero.rarity][1])
-		inspection_frame.add_theme_stylebox_override("panel", Premium.patch("reel_plate", 17, 17, tint.darkened(0.25)))
+		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
 			detail_scroll.scroll_vertical = 0
-	elif not odds_panel.visible:
-		machine.show()
+	else:
+		inspection_rarity.texture = null
+		inspection_sprite.texture = null
+		if not odds_panel.visible:
+			machine.show()
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
@@ -531,9 +555,31 @@ func refresh() -> void:
 	if battlefield_enabled and run.active:
 		field.update_environment()
 	field.refresh_preview()
+	_refresh_boss_panel()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
+
+func _refresh_boss_panel() -> void:
+	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
+	var id: String = chapter.get("boss", "")
+	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() != "Final Boss":
+		boss_panel.hide()
+		boss_portrait.texture = null
+		boss_portrait_id = ""
+		return
+	if boss_portrait_id != id:
+		boss_portrait.texture = Art.premium_boss_portrait(id)
+		boss_portrait_id = id
+	boss_panel.visible = boss_portrait.texture != null
+	var info := run.boss_definition()
+	var hint: String = info.hint
+	if battle != null:
+		for unit in battle.units:
+			if unit.boss:
+				hint = "Health %d / %d" % [ceili(maxf(0.0, unit.hp)), ceili(unit.max_hp)]
+				break
+	boss_details.text = "%s\n%s · %s · Wave %d\n%s" % [info.name, run.chapter_name(), run.difficulty, run.wave, hint]
 
 func _tutorial_enabled() -> bool:
 	return tutorial != null and tutorial.profile == profile
@@ -724,7 +770,7 @@ func _pick_reserve(slot: int) -> void:
 func _pick(slot: int) -> void:
 	if not run.active or battle != null or rolling or not run.pending.is_empty() or is_instance_valid(overlay):
 		return
-	summon_panel.hide()
+	_show_summons([])
 	selected = slot if not run.hero_at(slot).is_empty() else -1
 	if not run.promotion_options(selected).is_empty() and absorption_mode:
 		_stop_absorption()
@@ -736,7 +782,7 @@ func _deploy_hero(key: String, point: Vector2) -> void:
 	if absorption_mode or is_instance_valid(overlay):
 		return
 	if run.deploy(key, point):
-		summon_panel.hide()
+		_show_summons([])
 		status("Deployment saved.")
 		_tutorial_event("arrange")
 		refresh()
@@ -764,7 +810,7 @@ func _choose_absorption() -> void:
 		return
 	absorption_mode = true
 	field.cancel_pointer()
-	summon_panel.hide()
+	_show_summons([])
 	status("Drag an unlocked source onto its recipient.")
 	refresh()
 
@@ -859,13 +905,15 @@ func _show_absorb_preview(key: String) -> void:
 		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
 	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
 	place(card, warning, 25, 125, 740, 42)
-	place(card, UI.label(_experience_text(preview.experience), 22, UI.MUTED), 25, 173, 740, 42)
+	place(card, Art.image(Art.premium_reward_icon("character_xp")), 25, 177, 26, 30)
+	place(card, Art.image(Art.premium_reward_icon("awakening")), 56, 177, 26, 30)
+	place(card, UI.label(_experience_text(preview.experience), 20, UI.MUTED), 89, 173, 676, 42)
 	var choice := OptionButton.new()
 	UI.style_choice(choice)
 	choice.add_theme_font_size_override("font_size", 21)
 	choice.add_item("Continue without inheriting an imprint")
 	var choices := [{"id": "", "replace": -1}]
-	var imprint_icon := Art.texture("research", "evolution")
+	var imprint_icon := Art.premium_reward_icon("promotion")
 	choice.add_theme_constant_override("icon_max_width", 27)
 	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
 	var full: bool = recipient.imprints.size() >= preview.slots
@@ -961,7 +1009,7 @@ func _show_promotion() -> void:
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
-		place(column, Art.image(Art.texture("research", "evolution")), 13, 16, 37, 37)
+		place(column, Art.image(Art.premium_reward_icon("promotion")), 13, 16, 37, 37)
 		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
 		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
 		place(column, UI.label("Passive   +%d%% %s" % [
@@ -1007,7 +1055,7 @@ func spin_reels(final_grid: Array) -> void:
 func _play_spin(final_grid: Array) -> void:
 	if absorption_mode or rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
 		return
-	summon_panel.hide()
+	_show_summons([])
 	cascade_label.text = ""
 	rolling = true
 	selected = -1
@@ -1100,12 +1148,12 @@ func _show_summons(results: Array) -> void:
 		create_tween().tween_property(summon_panel, "modulate", Color.WHITE, 0.38)
 	for result: Dictionary in results:
 		var row := HBoxContainer.new()
-		var sprite := TextureRect.new()
-		sprite.texture = Sprites.portrait(result["class"])
-		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sprite.custom_minimum_size = Vector2(47, 54)
-		row.add_child(sprite)
+		var badge := Control.new()
+		badge.custom_minimum_size = Vector2(47, 54)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(badge)
+		place(badge, Art.image(Sprites.portrait(result["class"])), 7, 6, 33, 42)
+		place(badge, Art.image(Art.premium_rarity_frame(result.rarity)), 0, 0, 47, 54)
 		var copy := VBoxContainer.new()
 		copy.add_theme_constant_override("separation", 0)
 		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
@@ -1133,7 +1181,7 @@ func _start_battle() -> void:
 	if not run.begin_battle():
 		status("Resolve the save error before fighting.")
 		return
-	summon_panel.hide()
+	_show_summons([])
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -1143,6 +1191,7 @@ func _start_battle() -> void:
 	field.finish_environment_transition()
 	battle = Battle.new(run)
 	field.battle = battle
+	_clear_wave_rewards()
 	status("Battle paused. Tap Resume to begin." if paused else "Automatic battle in progress.")
 	_tutorial_event("battle")
 	refresh()
@@ -1208,15 +1257,21 @@ func _process(delta: float) -> void:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
 	field.queue_redraw()
+	_refresh_boss_panel()
 	relic_shop_panel.update_relic_activity()
 	if battle.finished:
 		_settle()
 
 func _settle() -> void:
+	var gold_before := run.gold
+	var essence_before := int(run.shop.state.essence)
+	var crystals_before := profile.crystals
 	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills, battle.essence_kills, battle.attempt_id):
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
 		return
+	_show_wave_rewards(run.gold - gold_before if battle.victory else 0,
+		int(run.shop.state.essence) - essence_before, profile.crystals - crystals_before)
 	if not battle.relics.events.is_empty():
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
@@ -1229,12 +1284,28 @@ func _finish_battle() -> void:
 	battle = null
 	run.preparation_locked = false
 	field.battle = null
+	field.release_combat_art()
 	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
 	refresh()
 	cascade_label.text = ""
 	core_panel.notify(run.cores.notices)
 	if not run.active:
 		_results()
+
+func _clear_wave_rewards() -> void:
+	for child in wave_rewards.get_children():
+		wave_rewards.remove_child(child)
+		child.queue_free()
+
+func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
+	_clear_wave_rewards()
+	for entry in [["gold", "Gold", gold], ["essence", "Essence", essence], ["crystals", "Crystals", crystals]]:
+		if entry[2] <= 0:
+			continue
+		var icon := Art.image(Art.premium_reward_icon(entry[0]))
+		icon.custom_minimum_size = Vector2(25, 25)
+		wave_rewards.add_child(icon)
+		wave_rewards.add_child(UI.label("+%d %s" % [entry[2], entry[1]], 18, UI.GOLD))
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
@@ -1275,6 +1346,10 @@ func _close() -> void:
 func _main_menu(message := "") -> void:
 	battlefield_enabled = false
 	field.release_environment()
+	field.release_combat_art()
+	_refresh_boss_panel()
+	_clear_wave_rewards()
+	_show_summons([])
 	var notice := profile.notice
 	if run.unreadable_checkpoint:
 		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
@@ -1403,7 +1478,7 @@ func _finish_progress_reset() -> void:
 	paused = false
 	accumulator = 0.0
 	relic_finish_time = 0.0
-	summon_panel.hide()
+	_show_summons([])
 	core_panel.banner.hide()
 	cascade_label.text = ""
 	progress_reset_pending = false
@@ -1513,7 +1588,8 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)
 		return
-	summon_panel.hide()
+	_show_summons([])
+	_clear_wave_rewards()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -1535,6 +1611,16 @@ func _results() -> void:
 	if Visuals.decorative():
 		card.modulate = Color("#d9c9ff") if run.result == "Defeat" else Color("#ffe2ad")
 		create_tween().tween_property(card, "modulate", Color.WHITE, 0.55)
+	var complete := run.result == "Victory" and Campaign.DATA.chapters.has(run.chapter_id)
+	var reward := panel(card, 1274, 165, 470, 543)
+	Premium.reward_card(reward, "boss" if complete else "standard", Vector2(470, 543))
+	place(reward, Art.image(Art.premium_reward_icon("crystals")), 171, 73, 128, 128)
+	var total := UI.label("%d Rune Crystals" % (run.earned + run.bonuses), 36, UI.GOLD, true)
+	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, total, 40, 220, 390, 61)
+	var reward_label := UI.label("Campaign completion" if complete else "Run rewards", 24, UI.IVORY)
+	reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, reward_label, 40, 297, 390, 42)
 	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
 		"Highest wave reached   %s" % peak,

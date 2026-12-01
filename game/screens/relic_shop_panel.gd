@@ -145,6 +145,7 @@ func show_shop() -> void:
 	var next := shop.next_refresh()
 	var refresh_text := "Next refresh · Wave %d" % next if (run.wave_limit() == 0 or next <= run.wave_limit()) else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
+	screen.place(card, Art.image(Art.premium_reward_icon("combat_relic")), 525, 15, 45, 45)
 	var columns := 4 if shop.state.stock.size() > 6 else 3
 	var step := 1292.0 / columns
 	for index in shop.state.stock.size():
@@ -157,13 +158,14 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 	var capped := level >= int(Run.Shop.DATA.max_level)
 	var tint: Color = COLORS[relic.rarity]
 	var tile := _tile(card, pos, Vector2(width, 233), tint)
+	Premium.reward_card(tile, Premium.reward_style(relic.rarity), Vector2(width, 233))
 	var icon := Art.texture("relics", offer.id)
 	if icon != null:
-		screen.place(tile, Art.image(icon), 17, 12, 43, 43)
+		screen.place(tile, Art.image(icon), 25, 30, 36, 36)
 	var heading := UI.label(relic.name, 26 if width < 500 else 30, UI.IVORY, true)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	screen.place(tile, heading, 68 if icon != null else 20, 10, width - 87 if icon != null else width - 40, 47)
-	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, width - 40, 37)
+	screen.place(tile, heading, 68 if icon != null else 25, 27, width - 95 if icon != null else width - 51, 40)
+	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 25, 65, width - 51, 32)
 	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, copy, 20, 100, width - 40, 61)

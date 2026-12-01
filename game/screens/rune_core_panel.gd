@@ -188,6 +188,7 @@ func show_offer() -> void:
 		return
 
 	var card := _dialog("Choose a Rune Core", "Campaign reward · %d paid spins" % int(state.milestone))
+	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 436, 19, 44, 44)
 	var columns := maxi(3, state.offer.size())
 	var step := 1542.0 / columns
 	var width := step - 15.0
@@ -244,22 +245,20 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var core := engine.definition(id)
 	var tint: Color = COLORS[core.rarity]
 	var tile: Panel = screen.panel(parent, x, y, width, 282)
-	var surface := UI.surface(Color("#20172e"), tint, 13)
-	surface.set_border_width_all(2)
-	tile.add_theme_stylebox_override("panel", surface)
+	Premium.reward_card(tile, Premium.reward_style(core.rarity), Vector2(width, 282))
 	var compact := width < 400
-	var heading := UI.label(core.name, 26 if compact else 35, UI.IVORY, true)
+	var heading := UI.label(core.name, 24 if compact else 31, UI.IVORY, true)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var left := 70 if compact else 106
 	var symbol := Art.texture("cores", id)
 	var icon: Control = Art.image(symbol) if symbol != null else UI.label(core.icon, 42 if compact else 66, tint)
-	screen.place(tile, icon, 14, 11, left - 19, 73)
-	screen.place(tile, heading, left, 16, width - left - 15, 57)
-	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 76, width - left - 18, 32)
-	var description := UI.label(core.description, 19 if compact else 24)
+	screen.place(tile, icon, 26, 46, left - 31, 60)
+	screen.place(tile, heading, left, 49, width - left - 32, 39)
+	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 87, width - left - 24, 29)
+	var description := UI.label(core.description, 18 if compact else 21)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	screen.place(tile, description, 24, 124, width - 48, 140)
+	screen.place(tile, description, 32, 122, width - 64, 108)
 
 func _choose(id: String) -> void:
 	_update(screen.run.choose_core(id))

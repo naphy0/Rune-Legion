@@ -112,3 +112,24 @@ static func _draw_battlefield_frame(frame: Control, texture: Texture2D) -> void:
 	for edge in [Vector2(0, 0), Vector2(655, frame.size.x - 100)]:
 		for row: Vector4 in side_rows:
 			frame.draw_texture_rect_region(texture, Rect2(edge.y, row.z, 100, row.w), Rect2(edge.x, row.x, 100, row.y))
+
+
+static func reward_card(parent: Control, style: String, bounds: Vector2) -> void:
+	var frame := NinePatchRect.new()
+	frame.texture = Artwork.premium_reward_card(style)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Scale the preserved source corners uniformly before spanning the blank center.
+	frame.scale = Vector2.ONE * 0.28
+	frame.size = bounds / frame.scale
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		frame.set_patch_margin(side, 170)
+	parent.add_child(frame)
+
+static func reward_style(rarity: String) -> String:
+	match rarity:
+		"Rare", "R":
+			return "rare"
+		"SR", "SSR", "UR":
+			return "premium"
+		_:
+			return "standard"

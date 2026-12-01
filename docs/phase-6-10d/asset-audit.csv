@@ -1,0 +1,33 @@
+Asset filename,Category,Existing interface or combat event,Integration status,Verification,Remaining limitations
+boss_portraits/ancient_forest_guardian.png,boss_portraits,Whispering Forest final-wave briefing and combat health panel,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+boss_portraits/cursed_king.png,boss_portraits,Fallen Kingdom final-wave briefing and combat health panel,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+boss_portraits/eternal_pharaoh.png,boss_portraits,Crimson Desert final-wave briefing and combat health panel,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+boss_portraits/frost_dragon.png,boss_portraits,Frozen Citadel final-wave briefing and combat health panel,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Source maximum alpha is 253.
+boss_portraits/abyssal_emperor.png,boss_portraits,Abyssal Realm final-wave briefing and combat health panel,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+rarity_frames/common.png,rarity_frames,N character inspection and recruitment results,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+rarity_frames/rare.png,rarity_frames,R character inspection and recruitment results,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+rarity_frames/sr.png,rarity_frames,SR character inspection and recruitment results,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Source has a faint matte near its top edge.
+rarity_frames/ssr.png,rarity_frames,SSR character inspection and recruitment results,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+rarity_frames/ur.png,rarity_frames,UR character inspection and recruitment results,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/gold.png,reward_icons,"Live currency HUD, Spin cost and credited wave Gold",Previously integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/essence.png,reward_icons,Live currency HUD and credited wave Essence,Previously integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/crystals.png,reward_icons,Live currency HUD and credited wave and campaign Crystals,Previously integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/rune_core.png,reward_icons,Existing paid-spin Rune Core offer,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/combat_relic.png,reward_icons,Existing Character Skill Shop,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/character_xp.png,reward_icons,Existing absorption XP preview,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/evolution.png,reward_icons,Existing promotion choices and absorption imprint selection,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/awakening.png,reward_icons,Existing Awakening component in the absorption XP breakdown,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Existing XP component; no new Awakening action.
+reward_icons/extra_life.png,reward_icons,Permanent Research Survival I and II starting-life bonuses,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Existing starting-life bonus; no new life reward.
+reward_icons/research.png,reward_icons,Gameplay Research button and Permanent Research balance,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_icons/nudge.png,reward_icons,Existing Nudge control,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_cards/standard.png,reward_cards,"Common Rune Core and relic offerings, and non-boss run results",Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_cards/rare.png,reward_cards,Rare Rune Core and relic offerings,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_cards/premium.png,reward_cards,SR and SSR Rune Core and relic offerings,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+reward_cards/boss.png,reward_cards,Campaign victory results after the final boss,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/sword_slash.png,combat_effects,Existing non-ranged damage event at its target,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/lightning.png,combat_effects,Existing Lightning Stone chain-lightning hit,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Existing chain line still identifies the source and target.
+combat_effects/explosion.png,combat_effects,Existing Explosive Mark area-damage event,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/healing.png,combat_effects,Existing Healer attack and Healing Spring regeneration,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/shield.png,combat_effects,Existing Divine Barrier and damage-protection events,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/revival.png,combat_effects,Existing Phoenix Feather revival,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,
+combat_effects/meteor.png,combat_effects,Existing Meteor Stone impact,Integrated and verified,Godot texture load and alpha verified; rendered in a functional interface,Existing warning and impact radius remain visible.

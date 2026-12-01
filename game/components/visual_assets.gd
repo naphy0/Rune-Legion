@@ -106,3 +106,14 @@ static func premium_texture(relative_path: String) -> Texture2D:
 	if ResourceLoader.exists(path, "Texture2D"):
 		return load(path) as Texture2D
 	return null
+
+
+static func premium_rarity_frame(rarity: String) -> Texture2D:
+	var file: String = {"N": "common", "R": "rare", "SR": "sr", "SSR": "ssr", "UR": "ur"}.get(rarity, "")
+	return premium_texture("rarity_frames/%s.png" % file) if not file.is_empty() else null
+
+static func premium_reward_card(style: String) -> Texture2D:
+	return premium_texture("reward_cards/%s.png" % style)
+
+static func premium_combat_effect(effect: String) -> Texture2D:
+	return premium_texture("combat_effects/%s.png" % effect)

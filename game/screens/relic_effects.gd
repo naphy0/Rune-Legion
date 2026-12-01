@@ -46,9 +46,9 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary) -> void:
 		if time < unit.get("relic_slow_until", 0.0):
 			_particles(canvas, point, COLORS.slow, time, 5, "ice")
 
-static func draw_events(canvas: CanvasItem, battle, project: Callable) -> void:
-	for event: Dictionary in battle.relics.events:
-		_draw_event(canvas, event, project)
+static func draw_events(canvas: CanvasItem, battle, project: Callable, illustrated: Array[int]) -> void:
+	for index in battle.relics.events.size():
+		_draw_event(canvas, battle.relics.events[index], project, index in illustrated)
 	if battle.relics.meteor_warning:
 		var remaining: float = battle.relics.meteor_due - battle.elapsed
 		var warning: float = battle.relics.equipped.meteor.warning
@@ -58,7 +58,7 @@ static func draw_events(canvas: CanvasItem, battle, project: Callable) -> void:
 			var start := center + Vector2(100, -230)
 			_projectile(canvas, start, start.lerp(center, fall), COLORS.meteor, 13)
 
-static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable) -> void:
+static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable, illustrated: bool) -> void:
 	var lifetime := float(Relics.DATA.visuals.duration)
 	var progress := clampf(float(event.age) / lifetime, 0.0, 1.0)
 	var fade := 1.0 - progress
@@ -70,7 +70,8 @@ static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable
 			var shape := "flame" if event.kind == "burn" else "mist" if event.kind == "poison" else "ice"
 			_particles(canvas, target, tint, progress * 0.75, 5, shape)
 		"health_regeneration":
-			_particles(canvas, target, tint, progress * 0.85, 6, "heal")
+			if not illustrated:
+				_particles(canvas, target, tint, progress * 0.85, 6, "heal")
 		"damage_reduction", "shield":
 			var radius := 43.0 if event.kind == "shield" else 36.0
 			canvas.draw_arc(target, radius + progress * 8.0, 0, TAU, 28, Color(tint, fade * 0.83), 3.5, true)
@@ -105,11 +106,12 @@ static func _draw_event(canvas: CanvasItem, event: Dictionary, project: Callable
 		"explosion", "meteor":
 			_ring(canvas, target, float(event.radius), progress, tint)
 		"revive":
-			_particles(canvas, target + Vector2(0, 17), tint, progress * 0.7, 9, "flame")
-			for side in [-1, 1]:
-				var wing := PackedVector2Array([target, target + Vector2(side * 17, -20), target + Vector2(side * 48, -34 - progress * 18), target + Vector2(side * 39, -4), target])
-				canvas.draw_colored_polygon(wing, Color(tint, fade * 0.44))
-				canvas.draw_polyline(wing, Color(tint, fade), 2, true)
+			if not illustrated:
+				_particles(canvas, target + Vector2(0, 17), tint, progress * 0.7, 9, "flame")
+				for side in [-1, 1]:
+					var wing := PackedVector2Array([target, target + Vector2(side * 17, -20), target + Vector2(side * 48, -34 - progress * 18), target + Vector2(side * 39, -4), target])
+					canvas.draw_colored_polygon(wing, Color(tint, fade * 0.44))
+					canvas.draw_polyline(wing, Color(tint, fade), 2, true)
 	if event.amount > 0.0:
 		var heals: bool = event.kind in ["health_regeneration", "life_steal", "revive"]
 		var number := roundi(float(event.amount))
