@@ -48,14 +48,17 @@ func _init(player: Profile, checkpoint := DEFAULT_PATH, auto_start := true) -> v
 	for symbol: String in CATALOG.classes:
 		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
 	save_path = checkpoint
-	if load_run():
+	var abandoned := _has_abandonment_marker()
+	if abandoned:
+		_finish_abandonment()
+	if not abandoned and load_run():
 		resumed_checkpoint = true
 		if not pending.is_empty():
 			settle_pending()
 		last_harvest = finish_absorption_session()
 	else:
-		unreadable_checkpoint = Store.exists(save_path)
-		if auto_start and not unreadable_checkpoint:
+		unreadable_checkpoint = not abandoned and Store.exists(save_path)
+		if auto_start and not abandoned and not unreadable_checkpoint:
 			start(1, "Easy")
 			save()
 		else:
@@ -878,6 +881,7 @@ func hero_at(slot: int) -> Dictionary:
 	hero.level = Growth.level(entry)
 	hero.native_imprint = native_imprint(entry)
 	hero.subclass = hero["class"]
+	hero.visual_stage = entry.promotions.size()
 	hero.combat_effects = {}
 	var imprint_ids: Array = entry.imprints.duplicate()
 	if not hero.native_imprint.is_empty():
@@ -1135,8 +1139,35 @@ func snapshot() -> Dictionary:
 		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "bonuses": bonuses, "result": result, "pending": pending
 	}
 
+func abandon_campaign() -> bool:
+	if not active or not pending.is_empty() or unreadable_checkpoint or profile.unreadable:
+		return false
+	if not save_path.is_empty():
+		# Commit the abandonment before deleting any recoverable checkpoint copy.
+		if not Store.write(save_path + ".abandoned", {"abandoned": true}):
+			return false
+		_finish_abandonment()
+	saved_run = {}
+	active = false
+	profile.campaign_active = false
+	preparation_locked = false
+	battle_id = ""
+	battle_seed = ""
+	result = ""
+	resumed_checkpoint = false
+	recovered_checkpoint = false
+	return true
+
+func _has_abandonment_marker() -> bool:
+	return not save_path.is_empty() and FileAccess.file_exists(save_path + ".abandoned")
+
+func _finish_abandonment() -> Error:
+	return Store.finish_progress_reset(save_path + ".abandoned", PackedStringArray([save_path]))
+
 func save() -> bool:
 	save_failed = unreadable_checkpoint or profile.unreadable
+	if not save_failed and _has_abandonment_marker():
+		save_failed = _finish_abandonment() != OK
 	if not save_failed and not save_path.is_empty():
 		var committed := Store.commit(save_path, snapshot(), saved_run)
 		save_failed = committed.is_empty()

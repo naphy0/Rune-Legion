@@ -76,6 +76,14 @@ func _check_outline_colors(image: Image) -> void:
 	for rarity in palette.size():
 		check(counts[rarity] >= 35, "%s outline renders in reduced-effects mode (%d matching pixels)" % [palette[rarity][0], counts[rarity]])
 
+func confirm_absorption(screen: Control) -> Button:
+	if not is_instance_valid(screen.overlay):
+		return null
+	for item: Button in screen.overlay.find_children("*", "Button", true, false):
+		if item.text == "Confirm Absorption":
+			return item
+	return null
+
 func _tutorial_migration() -> void:
 	var player := Run.Profile.new("")
 	var facts := {"safe": true, "absorb_drag_v2": true}
@@ -113,22 +121,16 @@ func _run() -> void:
 	screen.profile = player
 	root.add_child(screen)
 	await process_frame
-	check(screen.guide.target == screen.absorb_button and not screen.guide.acknowledge_button.visible, "First valid pair highlights the absorption icon with no premature completion button")
-	screen.guide._acknowledge(false)
-	check(not screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Acknowledgement cannot complete the practical lesson")
-	screen.guide._acknowledge(true)
-	check(screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Skip Lesson resolves the practical tutorial")
-	screen.tutorial.event("spin")
-	screen.tutorial.resolve("welcome", false)
+	check(screen.guide.target == screen.absorb_button and screen.guide.skip_button.visible, "A valid pair highlights absorption with Skip as the only lesson control")
+	screen.tutorial.skip_all()
 	screen.refresh()
-	check(screen.guide.current.get("id") == "select_hero", "Tutorial asks the player to inspect a recruit")
 	var transform: Transform2D = screen.field.get_global_transform_with_canvas()
 	var origin := run.deployment_position(0)
 	await press(transform * screen.field.ground_point(origin), true, false)
 	await move(transform * screen.field.ground_point((origin + Vector2(3, 2))), false)
 	await press(transform * screen.field.ground_point((origin + Vector2(3, 2))), false, false)
 	check(screen.selected == 0 and screen.hero_panel.visible and not screen.machine.visible and screen.detail.text.contains("Attack"), "Short mouse motion remains a tap and opens the sidebar")
-	check(run.deployment_position(0).is_equal_approx(origin) and screen.guide.current.get("id") == "formation", "Tap leaves deployment intact and advances guidance")
+	check(run.deployment_position(0).is_equal_approx(origin), "Tap leaves deployment intact")
 	await click(screen.return_button)
 	check(screen.machine.visible and not screen.hero_panel.visible, "Returning restores the slot machine")
 	var deployed := Vector2(153.25, 592.75)
@@ -136,7 +138,6 @@ func _run() -> void:
 	await move(transform * screen.field.ground_point(deployed), false)
 	await press(transform * screen.field.ground_point(deployed), false, false)
 	check(run.deployment_position(0).is_equal_approx(deployed) and screen.selected == -1, "Mouse drag places a character without selecting or snapping")
-	check(player.tutorial.completed.has("formation") and screen.guide.current.get("id") == "battle", "Deployment advances tutorial to battle")
 	var outside := Vector2(610, 329)
 	await press(transform * screen.field.ground_point(deployed), true, false)
 	await move(transform * screen.field.ground_point(outside), false)
@@ -230,6 +231,9 @@ func _run() -> void:
 	Visuals.reduced = true
 	run.grid = ["Knight", "Knight", "Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Mage"]
 	screen.refresh()
+	check(run.deploy(donor, touch_place + Vector2(85.0, -8.0)), "Position the tutorial donor near its intended target")
+	run.army[0].locked = true
+	screen.refresh()
 	var prep_source: Vector2 = transform * screen.field.ground_point(touch_place)
 	await press(prep_source, true, false)
 	await move(prep_source + Vector2(35, -18), false)
@@ -237,7 +241,7 @@ func _run() -> void:
 	await press(prep_source, false, false)
 	await click(screen.absorb_button)
 	check(screen.absorption_mode and screen.absorb_button.button_pressed and screen.absorb_button.scale.x >= 1.3
-		and screen.absorb_indicator.visible and screen.absorb_instruction.visible, "Active absorption icon is larger and has a visible caption")
+		and screen.absorb_indicator.visible and screen.absorb_instruction.is_visible_in_tree(), "Active absorption icon is larger and has a visible caption")
 	check(screen.guide.absorption_pair.x >= 0 and screen.guide.absorption_pair.y >= 0 and screen.guide.current.id == Tutorial.ABSORPTION_LESSON, "Mode activation shows a valid drag demonstration")
 	var donor_point := run.deployment_position(1)
 	var protected_point := run.deployment_position(2)
@@ -263,15 +267,20 @@ func _run() -> void:
 	check(xp > 0 and screen.field.drop_preview.get("gain") == xp, "Drag onto another character shows correct XP")
 	await capture("phase-6-8-absorption.png")
 	await press(transform * screen.field.ground_point(touch_place), false, false)
-	check(run.slot_for(donor) == -1 and run.army[0].xp == xp and run.unit_key(0) == target, "Release consumes only the source and transfers XP")
+	check(run.slot_for(donor) == 1 and not screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Release opens review with the source intact")
+	var confirm := confirm_absorption(screen)
+	check(confirm != null, "Valid guided drop opens confirmation")
+	if confirm != null:
+		await click(confirm)
+	check(run.slot_for(donor) == -1 and run.army[0].xp == xp and run.unit_key(0) == target, "Confirmation consumes only the source and transfers XP")
 	check(screen.absorption_mode, "Absorption mode stays active for another drag")
-	check(screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON) and screen.guide.current.get("feedback", false) and screen.guide.title.text.contains(str(xp)), "Successful release teaches the earned XP and how to exit")
+	check(screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON) and screen.guide.current.get("feedback", false) and screen.guide.title.text.contains(str(xp)), "Confirmation teaches the earned XP and how to exit")
 	var survivors: Array = screen.field.preparation_units()
 	check(survivors.size() == 4 and survivors.any(func(unit): return unit.slot == 0 and unit.position.is_equal_approx(touch_place))
 		and not survivors.any(func(unit): return unit.slot == 1), "Target remains at its saved position with the source and drag preview removed")
 	check(not screen.has_method("_begin_automatic") and not screen.has_method("_advance_automatic"), "Bulk absorption UI paths are removed")
 	await click(screen.absorb_button)
-	check(not screen.absorption_mode and not screen.absorb_instruction.visible, "Toggle restores normal interaction")
+	check(not screen.absorption_mode and not screen.absorb_instruction.is_visible_in_tree(), "Toggle restores normal interaction")
 	await click(screen.return_button)
 	await click(screen.shop_button)
 	check(is_instance_valid(screen.overlay) and screen.machine.is_visible_in_tree() and screen.overlay.get_node("BattlefieldShop").position.x > 420, "Shop opens in the battlefield while the reels stay visible")
@@ -310,6 +319,10 @@ func _run() -> void:
 	await press(transform * screen.field.ground_point(second_source), true, true)
 	await move(transform * screen.field.ground_point(touch_place), true)
 	await press(transform * screen.field.ground_point(touch_place), false, true)
+	confirm = confirm_absorption(screen)
+	check(confirm != null, "Valid second drop opens confirmation")
+	if confirm != null:
+		await click(confirm, true)
 	check(run.slot_for(extra.uid) == -1 and run.slot_for(target) == 0 and screen.field.preparation_units().size() == 4
 		and run.deployment_position(0).is_equal_approx(touch_place), "A second successful drag on touch leaves only the correct survivors")
 	await click(screen.absorb_button)

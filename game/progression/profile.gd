@@ -169,15 +169,15 @@ func research_blocker(id: String) -> String:
 	if not Research.DATA.nodes.has(id):
 		return "Unknown research"
 	if campaign_active:
-		return "Available between campaigns"
+		return "Purchases unlock when the active campaign ends."
 	var node: Dictionary = Research.DATA.nodes[id]
 	if research_level(id) >= int(node.levels):
-		return "Max level"
+		return "All ranks already purchased."
 	for parent: String in node.requires:
 		if research_level(parent) == 0:
-			return "Prerequisites incomplete"
+			return "Requires %s." % Research.DATA.nodes[parent].name
 	if crystals < Research.cost(id, research_level(id)):
-		return "Insufficient Rune Crystals"
+		return "Need %d more Rune Crystals for this rank." % (Research.cost(id, research_level(id)) - crystals)
 	return ""
 
 func buy_research(id: String) -> bool:

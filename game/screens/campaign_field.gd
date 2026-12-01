@@ -448,32 +448,65 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var fade := 1.0
 	var tilt := 0.0
 	var flash := Color.WHITE
-	var facing := 1.0
+	var direction: Vector2 = unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
+	var facing := -1.0 if direction.x < -0.06 else 1.0
+	var stretch := Vector2.ONE
 	if Settings.decorative():
 		var key := [unit.friendly, unit.slot]
 		if not poses.has(key):
-			poses[key] = {"hp": unit.hp, "position": point, "event": -INF, "move": -INF}
+			poses[key] = {"hp": unit.hp, "position": point, "event": -INF, "move": -INF, "revive": -INF}
 		var pose: Dictionary = poses[key]
 		if pose.hp != unit.hp:
 			pose.event = phase
 			pose.hit = unit.hp < pose.hp
+			if pose.hp <= 0.0 and alive:
+				pose.revive = phase
 			pose.hp = unit.hp
 		if point != pose.position:
 			pose.move = phase
 			pose.position = point
-		var recent: bool = phase - pose.event < 0.22
 		if alive:
-			pivot.y += sin(phase * (15.0 if phase - pose.move < 0.12 else 3.5) + unit.slot) * 3.5
-			if recent:
-				flash = Color("#ffacae") if pose.hit else Color("#a0ffd0")
-			if battle != null:
-				for effect in battle.effects:
-					if effect.age < 0.17 and point.distance_to(effect.from) < 20.0:
-						pivot += point.direction_to(effect.to) * sin(effect.age * PI / 0.17) * 13.0
-						break
+			var step := phase * 16.0 + float(unit.slot)
+			var walking: bool = phase - pose.move < 0.12 and battle != null
+			var breath := sin(phase * 3.2 + unit.slot)
+			stretch = Vector2(1.0 - breath * 0.012, 1.0 + breath * 0.025)
+			if walking:
+				pivot.y -= absf(sin(step)) * 5.0
+				tilt = sin(step) * 0.07
+			var age: float = phase - unit.get("visual_action_at", -INF)
+			var action: String = unit.get("visual_action", "")
+			var aim := (direction * GROUND_SCALE).normalized()
+			var motion := sin(PI * clampf(age / 0.29, 0.0, 1.0))
+			match action:
+				"melee":
+					pivot += aim * motion * 18.0
+					tilt += facing * motion * 0.19
+				"ranged":
+					pivot -= aim * motion * 8.0
+					tilt -= facing * motion * 0.14
+				"cast":
+					pivot.y -= motion * 9.0
+					stretch *= Vector2(1.0 + motion * 0.08, 1.0 + motion * 0.09)
+				"heal":
+					stretch *= Vector2(1.0 + motion * 0.11, 1.0 - motion * 0.045)
+					flash = flash.lerp(Color("#b9ffe4"), motion * 0.50)
+			if unit.has("ability_warning"):
+				var channel := 0.5 + 0.5 * sin(phase * 14.0)
+				pivot.y -= channel * 6.0
+				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
+			var reaction := clampf(1.0 - (phase - pose.event) / 0.22, 0.0, 1.0)
+			if reaction > 0.0:
+				flash = flash.lerp(Color("#ffacae") if pose.hit else Color("#a0ffd0"), reaction)
+				if pose.hit:
+					pivot -= aim * reaction * 5.0
+					tilt -= facing * reaction * 0.11
+			var revival := clampf((phase - pose.revive) / 0.36, 0.0, 1.0)
+			stretch.y *= lerpf(0.62, 1.0, revival)
+			fade = lerpf(0.45, 1.0, revival)
 		else:
 			fade = clampf(1.0 - (phase - pose.event) / 0.45, 0.0, 1.0)
-			tilt = (1.0 - fade) * 0.75
+			tilt = facing * (1.0 - fade) * 0.88
+			stretch.y = lerpf(0.62, 1.0, fade)
 	elif not alive:
 		return
 	if fade <= 0.0:
@@ -490,18 +523,29 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_circle(Vector2.ZERO, 39 if intense else 32, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
 		draw_arc(Vector2.ZERO, 39 if intense else 32, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
 		draw_set_transform(Vector2.ZERO)
-	var asset := Sprites.icon({"class": unit.kind}) if unit.friendly else Art.texture(
+	var asset := Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
 		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
 	if not unit.friendly:
-		if asset is AtlasTexture:
-			facing = -1.0
-		elif not unit.boss:
+		if not asset is AtlasTexture:
+			# Dedicated enemy art faces left at rest.
+			facing *= -1.0
+		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
-	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor)
+	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor * stretch)
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
+	if alive and battle != null:
+		var shield_tint := Color.TRANSPARENT
+		if unit.get("relic_shield", 0.0) > 0.0:
+			shield_tint = RelicEffects.COLORS.shield
+		elif battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
+			shield_tint = Color("#e8ca83")
+		if shield_tint.a > 0.0:
+			var radius := sprite_bounds.size.length() * 0.5 + 6.0
+			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
+			draw_arc(sprite_bounds.get_center(), radius, 0, TAU, 48, Color(shield_tint, 0.82), 2.5, true)
 	if unit.friendly:
 		var mask := silhouette(asset)
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
@@ -517,8 +561,6 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
 	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
-	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
-		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
 	if (battle != null and (unit.boss or unit.get("elite", false))) or (battle == null and unit.slot == selected and not dragging):

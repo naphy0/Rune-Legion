@@ -30,11 +30,13 @@ func _init(campaign: Control, machine: Control, field_panel: Control) -> void:
 		Premium.premium_button(socket, "core_socket", Vector2.ZERO)
 		socket.add_theme_constant_override("icon_max_width", 30)
 		sockets.append(socket)
-	banner = screen.prep_panel(field_panel, Rect2(488, 91, 681, 120), "foundry", 41, 42)
+	banner = screen.panel(field_panel, 500, 112, 490, 68)
+	banner.add_theme_stylebox_override("panel", UI.surface(Color("#120e1af5"), UI.GOLD, 9))
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner_text = UI.label("", 20, UI.GOLD)
+	banner_text = screen._notification_label("", 20, UI.GOLD)
+	banner_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	banner_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(banner, banner_text, 18, 3, 655, 114)
+	screen.place(banner, banner_text, 22, 12, 446, 44)
 	banner.hide()
 
 func refresh(ready: bool) -> void:
@@ -52,6 +54,12 @@ func refresh(ready: bool) -> void:
 		socket.tooltip_text = "%s · %s" % [core.name, _short_status(engine, id)] if not id.is_empty() else ("Locked socket" if locked else "Empty Rune Core socket")
 		socket.disabled = not ready or id.is_empty()
 		socket.self_modulate = Color("#bbb1a0") if locked else Color.WHITE
+
+func hide_banner() -> void:
+	if banner_tween != null:
+		banner_tween.kill()
+		banner_tween = null
+	banner.hide()
 
 func _short_status(engine: Run.Cores, id: String) -> String:
 	var state := engine.status(id)
@@ -78,8 +86,8 @@ func notify(entries: Array) -> void:
 		var message: String = by_id[id]
 		lines.append("%s · %s%s" % [engine.definition(id).name, message, " ×%d" % counts[id] if counts[id] > 1 and engine.definition(id).effect in ["gold", "twin"] else ""])
 	banner_text.text = "\n".join(lines)
-	banner.size.y = 30 + lines.size() * 29
-	banner_text.size.y = banner.size.y - 6
+	banner_text.size.y = banner_text.get_minimum_size().y
+	banner.size.y = banner_text.size.y + 24
 	banner.show()
 	if banner_tween != null:
 		banner_tween.kill()
@@ -188,7 +196,7 @@ func show_offer() -> void:
 		return
 
 	var card := _dialog("Choose a Rune Core", "Campaign reward · %d paid spins" % int(state.milestone))
-	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 436, 19, 44, 44)
+	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 486, 19, 44, 44)
 	var columns := maxi(3, state.offer.size())
 	var step := 1542.0 / columns
 	var width := step - 15.0
@@ -258,7 +266,7 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var description := UI.label(core.description, 18 if compact else 21)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	screen.place(tile, description, 32, 122, width - 64, 108)
+	screen.place(tile, description, 51, 122, width - 102, 108)
 
 func _choose(id: String) -> void:
 	_update(screen.run.choose_core(id))

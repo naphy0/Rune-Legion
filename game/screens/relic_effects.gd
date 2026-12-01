@@ -35,9 +35,6 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary) -> void:
 		if battle.relics.equipped.has("low_health_damage") and unit.hp < unit.max_hp * battle.relics.equipped.low_health_damage.threshold:
 			canvas.draw_circle(point, 35 + phase * 3, Color(COLORS.low_health_damage, 0.13), true, -1, true)
 			canvas.draw_arc(point, 37 + phase * 3, 0, TAU, 25, Color(COLORS.low_health_damage, 0.65), 2, true)
-		if unit.get("relic_shield", 0.0) > 0.0:
-			canvas.draw_circle(point, 39, Color(COLORS.shield, 0.10), true, -1, true)
-			canvas.draw_arc(point, 39, 0, TAU, 28, Color(COLORS.shield, 0.68), 2, true)
 	else:
 		if unit.has("relic_burn"):
 			_particles(canvas, point + Vector2(-15, 20), COLORS.burn, time, 5, "flame")
