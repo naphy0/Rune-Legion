@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Visuals := preload("res://game/components/visual_settings.gd")
+const Premium := preload("res://game/components/preparation_theme.gd")
 const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -18,18 +19,19 @@ var pulse: Tween
 
 func _init(campaign: Control, machine: Control, field_panel: Control) -> void:
 	screen = campaign
-	screen.place(machine, UI.label("Rune Cores", 27, UI.GOLD, true), 38, 685, 220, 42)
-	progress = UI.label("", 18, UI.MUTED)
+	screen.place(machine, UI.label("Rune Cores", 25, Premium.GOLD, true), 34, 686, 166, 39)
+	progress = UI.label("", 16, UI.IVORY)
 	progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	screen.place(machine, progress, 218, 675, 289, 60)
+	progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	screen.place(machine, progress, 154, 687, 160, 38)
 	for index in int(Run.Cores.DATA.sockets):
-		var socket: Button = screen.button(machine, "", inspect.bind(index), 38 + 119 * (index % 4), 740 + 64 * floori(index / 4.0), 112)
-		socket.custom_minimum_size = Vector2(112, 58)
-		socket.add_theme_font_size_override("font_size", 14)
+		var bounds := Rect2(34 + 73 * (index % 4), 730 + 59 * floori(index / 4.0), 54, 53)
+		var socket: Button = screen.prep_button(machine, "", inspect.bind(index), bounds, "socket")
+		Premium.premium_button(socket, "core_socket", Vector2.ZERO)
+		socket.add_theme_constant_override("icon_max_width", 30)
 		sockets.append(socket)
-	banner = screen.panel(field_panel, 33, 77, 691, 120)
+	banner = screen.prep_panel(field_panel, Rect2(488, 91, 681, 120), "foundry", 41, 42)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner.add_theme_stylebox_override("panel", UI.surface(Color("#221930f4"), Color("#a2804c")))
 	banner_text = UI.label("", 20, UI.GOLD)
 	banner_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	screen.place(banner, banner_text, 18, 3, 655, 114)
@@ -38,25 +40,18 @@ func _init(campaign: Control, machine: Control, field_panel: Control) -> void:
 func refresh(ready: bool) -> void:
 	var engine: Run.Cores = screen.run.cores
 	var threshold := engine.next_milestone()
-	progress.text = "%d paid spins\nNext Rune Core · %d/%d" % [int(engine.state.paid), int(engine.state.paid), threshold] if threshold else "%d paid spins\nAll rewards resolved" % int(engine.state.paid)
+	progress.text = "%d / %d spins" % [int(engine.state.paid), threshold] if threshold else "Rewards complete"
+	progress.tooltip_text = "Paid spins toward the next Rune Core reward"
 	for index in sockets.size():
 		var id: String = engine.state.sockets[index]
 		var socket := sockets[index]
 		var locked: bool = index >= engine.state.unlocked
 		var core := engine.definition(id)
-		var tint: Color = COLORS.get(core.get("rarity"), UI.LINE if locked else Color("#8b7355"))
-		socket.text = "▣\nLocked" if locked else "◇\nEmpty" if id.is_empty() else "%s  %s\n%s" % [core.icon, core.name.trim_suffix(" Rune").replace("Class Magnet", "Magnet"), _short_status(engine, id)]
-		socket.tooltip_text = core.get("name", "Locked socket" if locked else "Empty socket")
+		socket.icon = Premium.art("lock") if locked else Art.texture("cores", id) if not id.is_empty() else null
+		socket.text = "◇" if id.is_empty() and not locked else ""
+		socket.tooltip_text = "%s · %s" % [core.name, _short_status(engine, id)] if not id.is_empty() else ("Locked socket" if locked else "Empty Rune Core socket")
 		socket.disabled = not ready or id.is_empty()
-		for style_name in ["normal", "hover", "pressed", "disabled"]:
-			var style := UI.surface(Color("#2d2141") if style_name == "hover" else Color("#181224"), tint, 9)
-			style.set_border_width_all(2 if not id.is_empty() else 1)
-			style.content_margin_left = 4
-			style.content_margin_right = 4
-			style.content_margin_top = 0
-			style.content_margin_bottom = 0
-			socket.add_theme_stylebox_override(style_name, style)
-		socket.add_theme_color_override("font_disabled_color", tint.lightened(0.30))
+		socket.self_modulate = Color("#bbb1a0") if locked else Color.WHITE
 
 func _short_status(engine: Run.Cores, id: String) -> String:
 	var state := engine.status(id)
@@ -193,6 +188,7 @@ func show_offer() -> void:
 		return
 
 	var card := _dialog("Choose a Rune Core", "Campaign reward · %d paid spins" % int(state.milestone))
+	screen.place(card, Art.image(Art.premium_reward_icon("rune_core")), 436, 19, 44, 44)
 	var columns := maxi(3, state.offer.size())
 	var step := 1542.0 / columns
 	var width := step - 15.0
@@ -249,22 +245,20 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var core := engine.definition(id)
 	var tint: Color = COLORS[core.rarity]
 	var tile: Panel = screen.panel(parent, x, y, width, 282)
-	var surface := UI.surface(Color("#20172e"), tint, 13)
-	surface.set_border_width_all(2)
-	tile.add_theme_stylebox_override("panel", surface)
+	Premium.reward_card(tile, Premium.reward_style(core.rarity), Vector2(width, 282))
 	var compact := width < 400
-	var heading := UI.label(core.name, 26 if compact else 35, UI.IVORY, true)
+	var heading := UI.label(core.name, 24 if compact else 31, UI.IVORY, true)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var left := 70 if compact else 106
 	var symbol := Art.texture("cores", id)
 	var icon: Control = Art.image(symbol) if symbol != null else UI.label(core.icon, 42 if compact else 66, tint)
-	screen.place(tile, icon, 14, 11, left - 19, 73)
-	screen.place(tile, heading, left, 16, width - left - 15, 57)
-	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 76, width - left - 18, 32)
-	var description := UI.label(core.description, 19 if compact else 24)
+	screen.place(tile, icon, 26, 46, left - 31, 60)
+	screen.place(tile, heading, left, 49, width - left - 32, 39)
+	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 87, width - left - 24, 29)
+	var description := UI.label(core.description, 18 if compact else 21)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	screen.place(tile, description, 24, 124, width - 48, 140)
+	screen.place(tile, description, 32, 122, width - 64, 108)
 
 func _choose(id: String) -> void:
 	_update(screen.run.choose_core(id))

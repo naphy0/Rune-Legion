@@ -1,6 +1,7 @@
 extends Control
 
 const Display := preload("res://game/components/unit_display.gd")
+const Premium := preload("res://game/components/preparation_theme.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -38,12 +39,25 @@ var profile: Profile
 var run: Run
 var battle: Battle
 var ui := Control.new()
+var gameplay_canvas := Control.new()
+var header_art: TextureRect
 var overlay: Control
 var hud: Label
+var lives_label: Label
+var chapter_label: Label
+var battlefield_enabled := true
+var loading_transition := false
+var absorb_halo: Panel
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
 var inspection_sprite: TextureRect
+var inspection_rarity: TextureRect
+var boss_panel: Panel
+var boss_portrait: TextureRect
+var boss_details: Label
+var boss_portrait_id := ""
+var wave_rewards: HBoxContainer
 var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
@@ -76,6 +90,7 @@ var absorb_target := ""
 var source_key := ""
 var wave_indicator: Label
 var absorb_indicator: Label
+var absorb_caption: Label
 var absorb_instruction: Label
 var absorb_glow: StyleBoxFlat
 var absorb_clock := 0.0
@@ -98,141 +113,232 @@ var paused := false
 var speed := 1
 var accumulator := 0.0
 var relic_finish_time := 0.0
+var progress_reset_pending := false
+var profile_path := Profile.DEFAULT_PATH
+var campaign_path := Run.DEFAULT_PATH
+
+func _reset_marker() -> String:
+	return profile_path + ".reset_pending"
 
 func _ready() -> void:
-	if profile == null:
-		profile = Profile.new()
 	var launch := run == null
 	if launch:
 		Visuals.restore()
-		run = Run.new(profile, "user://legion_active_run.json", false)
+		var marker := _reset_marker()
+		var interrupted_reset := FileAccess.file_exists(marker)
+		if interrupted_reset:
+			progress_reset_pending = _erase_progress() != OK
+		if profile == null or interrupted_reset:
+			profile = Profile.new("" if progress_reset_pending else profile_path)
+		run = Run.new(profile, "" if progress_reset_pending else campaign_path, false)
+	else:
+		if profile == null:
+			profile = run.profile
+		profile_path = profile.path
+		campaign_path = run.save_path
 	speed = Visuals.battle_speed
 	add_child(ui)
 	resized.connect(_fit)
 	_fit()
+	gameplay_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(ui, gameplay_canvas, 0, 0, DESIGN.x, DESIGN.y)
+	gameplay_canvas.visible = not launch and not progress_reset_pending
 	var background := ColorRect.new()
-	background.color = Color("#150e21")
-	place(ui, background, 0, 0, 1920, 1080)
-	var header := panel(ui, 24, 18, 1872, 112)
-	place(header, UI.label("Rune Legion", 44, UI.GOLD, true), 24, 12, 275, 58)
-	help_button = UI.button("Help & Tutorials")
-	help_button.custom_minimum_size.y = 31
-	help_button.add_theme_font_size_override("font_size", 17)
-	help_button.pressed.connect(_help)
-	place(header, help_button, 24, 74, 217, 31)
-	hud = UI.label("", 21)
-	place(header, hud, 858, 35, 526, 42)
+	background.color = Color("#100d18")
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(gameplay_canvas, background, 0, 0, 1920, 1080)
+	header_art = Art.image(null, true)
+	header_art.clip_contents = true
+	header_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	place(gameplay_canvas, header_art, 192, 0, 1536, 184)
+	var edge_fade := GradientTexture2D.new()
+	edge_fade.width = 256
+	edge_fade.height = 1
+	edge_fade.gradient = Gradient.new()
+	edge_fade.gradient.offsets = PackedFloat32Array([0.0, 0.065, 0.935, 1.0])
+	edge_fade.gradient.colors = PackedColorArray([background.color, Color.TRANSPARENT, Color.TRANSPARENT, background.color])
+	var banner_mask := TextureRect.new()
+	banner_mask.texture = edge_fade
+	banner_mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	banner_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(gameplay_canvas, banner_mask, 192, 0, 1536, 184)
+	place(gameplay_canvas, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 490, -4, 940, 178)
+	var header := Control.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(gameplay_canvas, header, 20, 158, 1880, 62)
+	premium_panel(header, Rect2(0, 0, 1880, 62), "hud_frame", Vector2(37, 20))
+
 	currencies = UI.stack(false, 12)
 	for id in ["gold", "essence", "crystals"]:
-		var group := UI.stack(false, 6)
-		group.add_child(Art.image(Art.texture("currency", id)))
-		group.get_child(0).custom_minimum_size = Vector2(29, 29)
-		var counter := UI.label("", 21, UI.GOLD)
+		var group := UI.stack(false, 8)
+		var icon := Art.image(Art.premium_reward_icon(id))
+		icon.custom_minimum_size = Vector2(35, 35)
+		group.add_child(icon)
+		var counter := UI.label("", 20, UI.IVORY)
 		counter.name = id
-		counter.custom_minimum_size.x = 96
+		counter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		counter.custom_minimum_size.x = 98 if id == "gold" else 129
 		group.add_child(counter)
 		currencies.add_child(group)
-	place(header, currencies, 310, 38, 533, 36)
-	permanent_research = ResearchPanel.new(self)
-	research_button = button(header, "Research", _research, 1445, 27, 165)
-	campaign_button = button(header, "Main Menu", _main_menu, 1625, 27, 218)
+	place(header, currencies, 42, 4, 515, 56)
 
-	var console := panel(ui, 24, 148, 544, 884)
-	console.scale.x = 0.85
+	lives_label = UI.label("", 30, Color("#f18b9b"), true)
+	lives_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lives_label.tooltip_text = "Remaining lives"
+	place(header, lives_label, 567, 3, 245, 56)
+	var army_icon := Art.image(Premium.art("army"))
+	place(header, army_icon, 819, 14, 37, 36)
+	hud = UI.label("", 21, UI.IVORY)
+	hud.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	place(header, hud, 861, 4, 192, 56)
+	chapter_label = UI.label("", 20, Premium.GOLD, true)
+	chapter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	chapter_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(header, chapter_label, 1053, 4, 320, 56)
+	permanent_research = ResearchPanel.new(self)
+	help_button = prep_button(header, "", _help, Rect2(1384, 6, 58, 51), "secondary", "help")
+	help_button.tooltip_text = "Help & Tutorials"
+	research_button = prep_button(header, "Research", _research, Rect2(1454, 6, 168, 51), "secondary", "research")
+	research_button.icon = Art.premium_reward_icon("research")
+	campaign_button = prep_button(header, "Main Menu", _main_menu, Rect2(1634, 6, 214, 51), "secondary", "home")
+
+	var console := premium_panel(gameplay_canvas, Rect2(14, 228, 426, 799), "panel_background", Vector2(27, 20))
 	machine = Control.new()
-	place(console, machine, 0, 0, 544, 884)
-	place(machine, UI.label("Rune Foundry", 43, UI.GOLD, true), 33, 29, 393, 65)
-	info_button = button(machine, "☠", _show_odds, 447, 34, 60)
-	info_button.add_theme_font_size_override("font_size", 30)
-	info_button.tooltip_text = "Symbol and recruitment probabilities"
-	var chassis := panel(machine, 22, 112, 500, 349)
-	var metal := UI.surface(Color("#271d2c"), Color("#97724c"), 16)
-	metal.set_border_width_all(2)
-	chassis.add_theme_stylebox_override("panel", metal)
+	place(console, machine, 39, 0, 349, 895)
+	machine.scale = Vector2.ONE * 0.91
+	place(machine, Art.image(Art.premium_texture("ui/section_header.png")), -36, -2, 455, 107)
+	var foundry_label := UI.label("Rune Foundry", 37, Premium.GOLD, true)
+	foundry_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foundry_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	place(machine, foundry_label, 26, 23, 337, 57)
 	grid = Grid.new()
-	place(chassis, grid, 16, 20, 469, 232)
+	grid.use_preparation_theme = true
+	place(machine, grid, 54, 201, 294, 155)
+	place(machine, Art.image(Art.premium_texture("ui/foundry_frame.png")), -40, 78, 465, 353)
 	for reel in 3:
-		nudge_buttons.append(button(chassis, "Nudge ↓", _nudge.bind(reel), 16 + 160 * reel, 272, 149))
-		reverse_buttons.append(button(chassis, "↑", _nudge.bind(reel, true), 94 + 160 * reel, 272, 71))
+		nudge_buttons.append(prep_button(machine, "Nudge ↓", _nudge.bind(reel), Rect2(41 + 97 * reel, 427, 88, 47)))
+		reverse_buttons.append(prep_button(machine, "↑", _nudge.bind(reel, true), Rect2(87 + 97 * reel, 427, 42, 47)))
+		nudge_buttons[reel].icon = Art.premium_reward_icon("nudge")
+		nudge_buttons[reel].add_theme_constant_override("icon_max_width", 13)
+		nudge_buttons[reel].add_theme_font_size_override("font_size", 14)
 		reverse_buttons[reel].tooltip_text = "Nudge up"
-	spin_button = button(machine, "Spin", _spin, 38, 483, 469, "gold")
-	briefing = UI.label("", 23, UI.MUTED)
-	place(machine, briefing, 38, 545, 469, 72)
-	starter_button = button(machine, "Call a starter knight", _call_starter, 38, 618, 469)
+	spin_button = prep_button(machine, "Spin", _spin, Rect2(27, 484, 333, 76), "magic")
+	spin_button.icon = Art.premium_reward_icon("gold")
+	spin_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	spin_button.add_theme_constant_override("icon_max_width", 32)
+	Premium.premium_button(spin_button, "spin_button", Vector2(50, 20))
+	spin_button.add_theme_font_override("font", UI.SERIF)
+	spin_button.add_theme_font_size_override("font_size", 29)
+	briefing = UI.label("", 19, UI.IVORY)
+	place(machine, briefing, 34, 583, 229, 55)
+	info_button = prep_button(machine, "", _show_odds, Rect2(269, 590, 48, 48), "secondary", "info")
+	info_button.tooltip_text = "Symbol and recruitment probabilities"
+	starter_button = prep_button(machine, "Call a starter knight", _call_starter, Rect2(31, 644, 286, 47))
 	starter_button.tooltip_text = "An opening recruit when you have no heroes and cannot spin."
-	cascade_label = UI.label("", 20, UI.GOLD)
-	cascade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	place(machine, cascade_label, 325, 622, 182, 38)
+	cascade_label = UI.label("", 18, Premium.GOLD)
+	cascade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(machine, cascade_label, 34, 649, 281, 38)
 
 	odds_panel = Control.new()
-	place(console, odds_panel, 0, 0, 544, 884)
-	place(odds_panel, UI.label("Foundry Odds", 43, UI.GOLD, true), 34, 26, 465, 63)
+	place(console, odds_panel, 56, 0, 349, 895)
+	odds_panel.scale = Vector2.ONE * 0.91
+	place(odds_panel, UI.label("Foundry Odds", 35, Premium.GOLD, true), 30, 50, 291, 55)
+	var odds_scroll := ScrollContainer.new()
+	odds_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	odds_text = RichTextLabel.new()
 	odds_text.bbcode_enabled = true
-	odds_text.add_theme_font_size_override("normal_font_size", 22)
-	odds_text.add_theme_font_size_override("bold_font_size", 22)
-	place(odds_panel, odds_text, 35, 110, 474, 670)
-	button(odds_panel, "Return to reels", _show_machine, 35, 790, 474)
+	odds_text.fit_content = true
+	odds_text.scroll_active = false
+	odds_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	odds_text.add_theme_font_size_override("normal_font_size", 19)
+	odds_text.add_theme_font_size_override("bold_font_size", 19)
+	odds_scroll.add_child(odds_text)
+	place(odds_panel, odds_scroll, 30, 123, 289, 645)
+	prep_button(odds_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 
 	hero_panel = Control.new()
-	place(console, hero_panel, 0, 0, 544, 884)
-	place(hero_panel, UI.label("Character", 43, UI.GOLD, true), 34, 26, 465, 63)
-	inspection_frame = panel(hero_panel, 33, 92, 474, 239)
-	inspection_sprite = TextureRect.new()
-	inspection_sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	inspection_sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	inspection_sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(inspection_frame, inspection_sprite, 8, 7, 458, 224)
-	detail = UI.label("", 23)
+	place(console, hero_panel, 56, 0, 349, 895)
+	hero_panel.scale = Vector2.ONE * 0.91
+	place(hero_panel, UI.label("Character", 35, Premium.GOLD, true), 30, 50, 290, 55)
+	inspection_frame = Panel.new()
+	inspection_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inspection_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	place(hero_panel, inspection_frame, 29, 108, 291, 235)
+	inspection_sprite = Art.image(null)
+	place(inspection_frame, inspection_sprite, 56, 27, 179, 181)
+	inspection_rarity = Art.image(null)
+	place(inspection_frame, inspection_rarity, 39, 0, 213, 235)
+	detail = UI.label("", 19)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_theme_constant_override("line_spacing", 10)
+	detail.add_theme_constant_override("line_spacing", 7)
 	detail_scroll = ScrollContainer.new()
 	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	place(hero_panel, detail_scroll, 35, 344, 474, 369)
-	promotion_button = button(hero_panel, "Choose promotion", _show_promotion, 35, 720, 474, "gold")
-	return_button = button(hero_panel, "Return to reels", _show_machine, 35, 790, 474)
+	place(hero_panel, detail_scroll, 30, 354, 289, 305)
+	promotion_button = prep_button(hero_panel, "Choose promotion", _show_promotion, Rect2(30, 671, 289, 51), "gold")
+	lock_button = prep_button(hero_panel, "Protect", _lock, Rect2(30, 730, 289, 48), "secondary", "lock")
+	return_button = prep_button(hero_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 	_show_machine()
 
-	var stage_panel := panel(ui, 504, 148, 1392, 884)
+	var stage_panel := Control.new()
+	stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(gameplay_canvas, stage_panel, 450, 228, 1456, 799)
+	var battlefield := Rect2(22, 22, 1412, 642)
 	field = Field.new()
 	field.run = run
 	field.clip_contents = true
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
 	field.absorption_dropped.connect(_drop_absorption)
-	place(stage_panel, field, 20, 20, 1269, 666)
-	field.scale = Vector2(1352.0 / 1269.0, 1.15)
-	absorb_button = button(stage_panel, "", _choose_absorption, 36, 35, 68, "battle")
-	absorb_button.icon = Art.texture("cores", "soul")
-	absorb_button.add_theme_constant_override("icon_max_width", 38)
+	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
+	field.scale = battlefield.size / Vector2(1269, 666)
+	place(stage_panel, Premium.battlefield_frame(), 0, 0, 1456, 686)
+
+	absorb_halo = Panel.new()
+	absorb_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorb_glow = UI.surface(Color.TRANSPARENT, Color("#9450df"), 8)
+	absorb_glow.shadow_size = 16
+	absorb_halo.add_theme_stylebox_override("panel", absorb_glow)
+	place(stage_panel, absorb_halo, 1327, 32, 89, 78)
+	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(1339, 42, 65, 58), "magic")
+	absorb_button.icon = Art.premium_texture("ui/absorption_icon.png")
+	absorb_button.add_theme_constant_override("icon_max_width", 41)
 	absorb_button.toggle_mode = true
-	absorb_glow = UI.surface(Color("#531e7c"), UI.GOLD, 10)
-	absorb_glow.set_border_width_all(3)
-	absorb_glow.shadow_size = 13
-	absorb_button.add_theme_stylebox_override("pressed", absorb_glow)
-	absorb_button.add_theme_stylebox_override("hover_pressed", absorb_glow)
-	absorb_indicator = UI.label("ABSORPTION ACTIVE", 22, UI.GOLD, true)
+	absorb_button.pivot_offset = absorb_button.size * 0.5
+	absorb_caption = UI.label("", 18, UI.IVORY, true)
+	absorb_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	absorb_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	absorb_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var absorb_plate := Panel.new()
+	absorb_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
+	place(stage_panel, absorb_plate, 1287, 114, 153, 30)
+	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
+	absorb_indicator = UI.label("ABSORPTION ACTIVE", 23, Premium.GOLD, true)
 	absorb_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_indicator, 154, 34, 340, 35)
+	place(stage_panel, absorb_indicator, 987, 38, 336, 31)
 	absorb_instruction = UI.label("Drag a character onto another to absorb.", 18, UI.IVORY)
 	absorb_instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_instruction, 154, 67, 390, 34)
-	wave_indicator = UI.label("", 28, UI.GOLD, true)
+	place(stage_panel, absorb_instruction, 937, 69, 395, 31)
+	wave_indicator = UI.label("", 27, Premium.GOLD, true)
 	wave_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var wave_plate := panel(stage_panel, 501, 35, 390, 51)
-	wave_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(wave_plate, wave_indicator, 5, 0, 380, 51)
+	wave_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var wave_plate := premium_panel(stage_panel, Rect2(519, 26, 418, 56), "hud_frame", Vector2(39, 20))
+	place(wave_plate, wave_indicator, 7, 1, 404, 53)
 	wave_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	relic_shop_panel = RelicShopPanel.new(self, stage_panel)
-	shop_button = button(stage_panel, "Skill Shop", _open_skill_shop, 619, 808, 168)
-	summon_panel = panel(stage_panel, 993, 106, 374, 128)
+	var lower_bar := Control.new()
+	lower_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	premium_panel(stage_panel, Rect2(0, 688, 1456, 104), "panel_background", Vector2(28, 21))
+	place(stage_panel, lower_bar, 0, 701, 1456, 78)
+	relic_shop_panel = RelicShopPanel.new(self, lower_bar)
+	shop_button = prep_button(lower_bar, "Skill Shop", _open_skill_shop, Rect2(757, 11, 175, 53), "secondary", "shop")
+	summon_panel = prep_panel(stage_panel, Rect2(1022, 109, 394, 128), "foundry", 30, 37)
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
 	place(summon_panel, summon_title, 19, 10, 240, 50)
-	var dismiss := button(summon_panel, "Close", summon_panel.hide, 267, 13, 88)
+	var dismiss := prep_button(summon_panel, "Close", _show_summons.bind([]), Rect2(285, 13, 88, 42))
 	dismiss.custom_minimum_size.y = 42
 	dismiss.size.y = 42
 	dismiss.add_theme_font_size_override("font_size", 17)
@@ -242,7 +348,7 @@ func _ready() -> void:
 	summon_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	summon_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	summon_scroll.add_child(summon_rows)
-	place(summon_panel, summon_scroll, 19, 66, 336, 54)
+	place(summon_panel, summon_scroll, 19, 66, 354, 54)
 	core_panel = CorePanel.new(self, machine, stage_panel)
 	formation_row = HFlowContainer.new()
 	formation_row.add_theme_constant_override("h_separation", 7)
@@ -251,25 +357,41 @@ func _ready() -> void:
 	reserve_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	formation_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reserve_scroll.add_child(formation_row)
-	place(stage_panel, reserve_scroll, 680, 613, 654, 82)
+	place(stage_panel, reserve_scroll, 690, 533, 430, 100)
 	overflow_label = UI.label("", 20, Color("#ffadb6"))
-	place(stage_panel, overflow_label, 680, 575, 654, 35)
+	place(stage_panel, overflow_label, 690, 493, 696, 34)
 	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	status_label = UI.label("", 20, UI.GOLD)
-	place(ui, status_label, 45, 1032, 1820, 46)
-	wave_button = button(stage_panel, "Start Battle", _start_battle, 1131, 706, 221, "gold")
-	pause_button = button(stage_panel, "Pause", _pause, 1049, 808, 144, "battle")
-	speed_button = button(stage_panel, "×1", _speed, 1208, 808, 144, "battle")
-	lock_button = button(hero_panel, "Protect", _lock, 35, 718, 200)
-	promotion_button.position.y = 653
-	detail_scroll.size.y = 298
+	status_label = UI.label("", 18, Premium.GOLD)
+	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(gameplay_canvas, status_label, 56, 1024, 1220, 43)
+	wave_button = prep_button(stage_panel, "Fight", _start_battle, Rect2(1138, 560, 275, 81), "magic")
+	Premium.premium_button(wave_button, "fight_button", Vector2(49, 22))
+	wave_button.add_theme_font_override("font", UI.SERIF)
+	wave_button.add_theme_font_size_override("font_size", 26)
+	pause_button = prep_button(lower_bar, "Pause", _pause, Rect2(1134, 11, 138, 53), "secondary", "pause")
+	speed_button = prep_button(lower_bar, "×1", _speed, Rect2(1290, 11, 138, 53), "secondary", "speed")
+	for chrome: Button in [help_button, research_button, campaign_button, shop_button, pause_button, speed_button, absorb_button]:
+		Premium.premium_button(chrome, "panel_background", Vector2(22, 16))
+	boss_panel = premium_panel(stage_panel, Rect2(31, 33, 456, 132), "panel_background", Vector2(32, 23))
+	boss_portrait = Art.image(null)
+	place(boss_panel, boss_portrait, 11, 8, 110, 112)
+	boss_details = UI.label("", 18, UI.IVORY, true)
+	boss_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	boss_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(boss_panel, boss_details, 125, 10, 314, 112)
+	boss_panel.hide()
+	wave_rewards = UI.stack(false, 12)
+	place(gameplay_canvas, wave_rewards, 1300, 1029, 573, 34)
 	get_window().focus_exited.connect(field.cancel_pointer)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
 	place(ui, guide, 0, 0, 1920, 1080)
+	battlefield_enabled = not launch and not progress_reset_pending
 	status("Spin to summon heroes." if run.highest == 0 else "Run resumed at wave %d." % run.wave)
 	refresh()
-	if launch:
+	if progress_reset_pending:
+		_show_reset_retry()
+	elif launch:
 		_main_menu()
 	elif run.active:
 		_resume_campaign()
@@ -280,7 +402,7 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		if is_instance_valid(field):
 			field.cancel_pointer()
-		if run != null and run.active and not run.unreadable_checkpoint:
+		if not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
 			run.save()
 
 func _fit() -> void:
@@ -291,6 +413,26 @@ func _fit() -> void:
 
 static func place(parent: Control, child: Control, x: float, y: float, w: float, h: float) -> void:
 	UI.place(parent, child, 0, 0, 0, 0, x, y, x + w, y + h)
+
+func prep_panel(parent: Control, bounds: Rect2, texture: String, x_margin: float, y_margin: float, tint := Color.WHITE, center := true) -> Panel:
+	var item := Panel.new()
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_stylebox_override("panel", Premium.patch(texture, x_margin, y_margin, tint, center))
+	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	return item
+
+func premium_panel(parent: Control, bounds: Rect2, texture: String, margins: Vector2, center := true, tint := Color.WHITE) -> Panel:
+	var item := Panel.new()
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_stylebox_override("panel", Premium.premium_patch(texture, margins, tint, center))
+	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	return item
+
+func prep_button(parent: Control, title: String, action: Callable, bounds: Rect2, kind := "secondary", icon := "") -> Button:
+	var item := Premium.button(title, kind, icon)
+	item.pressed.connect(action)
+	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	return item
 
 func panel(parent: Control, x: float, y: float, w: float, h: float) -> Panel:
 	var item := Panel.new()
@@ -316,21 +458,23 @@ func refresh() -> void:
 	var promotion_slot := run.next_promotion()
 	var pending_promotion := promotion_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
-	hud.text = "Lives %d    Army %d/%d    Wave %s" % [run.lives, run.army_count(), run.capacity, wave_text]
+	hud.text = "Army  %d / %d" % [run.army_count(), run.capacity]
+	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
+	lives_label.tooltip_text = "%d lives remaining" % run.lives
 	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
 		var counter: Label = currencies.find_child(entry[0], true, false)
 		counter.text = "%s %d" % [entry[1], entry[2]]
-	briefing.text = "%d spins remaining  ·  %s\n%s  /  %s" % [
-		run.spins_remaining(), "%d %s available" % [run.nudges_remaining(), "Nudge" if run.nudges_remaining() == 1 else "Nudges"],
-		run.difficulty, run.wave_kind()]
+		counter.tooltip_text = counter.text
+	var nudges := run.nudges_remaining()
+	briefing.text = "%d spins left  ·  %d %s\n%s" % [run.spins_remaining(), nudges, "nudge" if nudges == 1 else "nudges", run.difficulty]
 	if not run.modifier_id.is_empty():
 		var modifier: Dictionary = Campaign.DATA.modifiers[run.modifier_id]
-		briefing.text += "\n" + str(modifier.name)
-		briefing.tooltip_text = modifier.description
+		briefing.tooltip_text = "%s · %s" % [modifier.name, modifier.description]
 	else:
 		briefing.tooltip_text = ""
 	starter_button.visible = ready and not absorbing and run.can_call_starter()
-	wave_indicator.text = "%s  ·  %s" % [run.wave_kind(), wave_text]
+	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
+	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
 	reserve_scroll.visible = overflow > 0 and battle == null
 	overflow_label.text = "%d in reserve · Absorb an ally to free space" % overflow if overflow > 0 else ""
 	if pending_promotion and overflow == 0:
@@ -341,7 +485,8 @@ func refresh() -> void:
 	spin_button.disabled = not ready or absorbing or not run.can_spin()
 	info_button.disabled = not ready or absorbing
 	wave_button.disabled = not ready or absorbing or pending_promotion or overflow > 0
-	wave_button.text = "Fight " + run.wave_kind() if run.wave_kind() != "Wave" else "Start Battle"
+	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
+	wave_button.tooltip_text = "Start battle · %s" % run.wave_kind()
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
 	shop_button.disabled = not ready or absorbing
@@ -352,9 +497,9 @@ func refresh() -> void:
 	for reel in 3:
 		var item := nudge_buttons[reel]
 		item.disabled = not ready or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
-		item.text = "↓" if reverse else "Nudge ↓"
+		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "Nudge down"
-		item.size.x = 72 if reverse else 149
+		item.size.x = 42 if reverse else 88
 		reverse_buttons[reel].visible = reverse
 		reverse_buttons[reel].disabled = item.disabled
 	var hero := run.hero_at(selected)
@@ -362,9 +507,11 @@ func refresh() -> void:
 	lock_button.text = "Unlock" if hero.get("locked", false) else "Protect"
 	absorb_button.disabled = not ready
 	absorb_button.set_pressed_no_signal(absorption_mode)
+	absorb_halo.visible = absorption_mode
 	absorb_indicator.visible = absorption_mode
 	absorb_instruction.visible = absorption_mode
 	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
+	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
 	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
 	absorb_button.modulate = Color("#eed4ff") if absorption_mode else Color.WHITE
 	promotion_button.visible = not run.promotion_options(selected).is_empty()
@@ -374,14 +521,16 @@ func refresh() -> void:
 		machine.hide()
 		odds_panel.hide()
 		inspection_sprite.texture = Sprites.portrait(hero["class"])
-		var tint := Color(Display.RARITIES[hero.rarity][1])
-		inspection_frame.add_theme_stylebox_override("panel", UI.surface(Color("#281b3c"), tint, 14))
+		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
 		var description := _character_text(hero)
 		if detail.text != description:
 			detail.text = description
 			detail_scroll.scroll_vertical = 0
-	elif not odds_panel.visible:
-		machine.show()
+	else:
+		inspection_rarity.texture = null
+		inspection_sprite.texture = null
+		if not odds_panel.visible:
+			machine.show()
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
@@ -414,10 +563,37 @@ func refresh() -> void:
 	field.interactive = ready and not growth_dialog
 	if not field.interactive:
 		field.cancel_pointer()
-	field.refresh_preview()
+	if battlefield_enabled:
+		if gameplay_canvas.visible and header_art.texture == null:
+			header_art.texture = Art.premium_texture("ui/header_background.webp")
+		if run.active:
+			field.update_environment()
+		field.refresh_preview()
+	_refresh_boss_panel()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
+
+func _refresh_boss_panel() -> void:
+	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
+	var id: String = chapter.get("boss", "")
+	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() != "Final Boss":
+		boss_panel.hide()
+		boss_portrait.texture = null
+		boss_portrait_id = ""
+		return
+	if boss_portrait_id != id:
+		boss_portrait.texture = Art.premium_boss_portrait(id)
+		boss_portrait_id = id
+	boss_panel.visible = boss_portrait.texture != null
+	var info := run.boss_definition()
+	var hint: String = info.hint
+	if battle != null:
+		for unit in battle.units:
+			if unit.boss:
+				hint = "Health %d / %d" % [ceili(maxf(0.0, unit.hp)), ceili(unit.max_hp)]
+				break
+	boss_details.text = "%s\n%s · %s · Wave %d\n%s" % [info.name, run.chapter_name(), run.difficulty, run.wave, hint]
 
 func _tutorial_enabled() -> bool:
 	return tutorial != null and tutorial.profile == profile
@@ -608,7 +784,7 @@ func _pick_reserve(slot: int) -> void:
 func _pick(slot: int) -> void:
 	if not run.active or battle != null or rolling or not run.pending.is_empty() or is_instance_valid(overlay):
 		return
-	summon_panel.hide()
+	_show_summons([])
 	selected = slot if not run.hero_at(slot).is_empty() else -1
 	if not run.promotion_options(selected).is_empty() and absorption_mode:
 		_stop_absorption()
@@ -620,7 +796,7 @@ func _deploy_hero(key: String, point: Vector2) -> void:
 	if absorption_mode or is_instance_valid(overlay):
 		return
 	if run.deploy(key, point):
-		summon_panel.hide()
+		_show_summons([])
 		status("Deployment saved.")
 		_tutorial_event("arrange")
 		refresh()
@@ -648,7 +824,7 @@ func _choose_absorption() -> void:
 		return
 	absorption_mode = true
 	field.cancel_pointer()
-	summon_panel.hide()
+	_show_summons([])
 	status("Drag an unlocked source onto its recipient.")
 	refresh()
 
@@ -686,6 +862,8 @@ func _stop_absorption() -> void:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if progress_reset_pending or loading_transition:
+		return
 	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
 		if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 			if core_debug == null:
@@ -741,13 +919,15 @@ func _show_absorb_preview(key: String) -> void:
 		_unit_location(recipient, run.slot_for(absorb_target)), preview.gain, preview.level], 552)
 	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
 	place(card, warning, 25, 125, 740, 42)
-	place(card, UI.label(_experience_text(preview.experience), 22, UI.MUTED), 25, 173, 740, 42)
+	place(card, Art.image(Art.premium_reward_icon("character_xp")), 25, 177, 26, 30)
+	place(card, Art.image(Art.premium_reward_icon("awakening")), 56, 177, 26, 30)
+	place(card, UI.label(_experience_text(preview.experience), 20, UI.MUTED), 89, 173, 676, 42)
 	var choice := OptionButton.new()
 	UI.style_choice(choice)
 	choice.add_theme_font_size_override("font_size", 21)
 	choice.add_item("Continue without inheriting an imprint")
 	var choices := [{"id": "", "replace": -1}]
-	var imprint_icon := Art.texture("research", "evolution")
+	var imprint_icon := Art.premium_reward_icon("promotion")
 	choice.add_theme_constant_override("icon_max_width", 27)
 	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
 	var full: bool = recipient.imprints.size() >= preview.slots
@@ -843,7 +1023,7 @@ func _show_promotion() -> void:
 	for index in options.size():
 		var option: Dictionary = options[index]
 		var column := panel(card, 25 + 382 * index, 146, 363, 345)
-		place(column, Art.image(Art.texture("research", "evolution")), 13, 16, 37, 37)
+		place(column, Art.image(Art.premium_reward_icon("promotion")), 13, 16, 37, 37)
 		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
 		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
 		place(column, UI.label("Passive   +%d%% %s" % [
@@ -889,7 +1069,7 @@ func spin_reels(final_grid: Array) -> void:
 func _play_spin(final_grid: Array) -> void:
 	if absorption_mode or rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
 		return
-	summon_panel.hide()
+	_show_summons([])
 	cascade_label.text = ""
 	rolling = true
 	selected = -1
@@ -982,12 +1162,12 @@ func _show_summons(results: Array) -> void:
 		create_tween().tween_property(summon_panel, "modulate", Color.WHITE, 0.38)
 	for result: Dictionary in results:
 		var row := HBoxContainer.new()
-		var sprite := TextureRect.new()
-		sprite.texture = Sprites.portrait(result["class"])
-		sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		sprite.custom_minimum_size = Vector2(47, 54)
-		row.add_child(sprite)
+		var badge := Control.new()
+		badge.custom_minimum_size = Vector2(47, 54)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(badge)
+		place(badge, Art.image(Sprites.portrait(result["class"])), 7, 6, 33, 42)
+		place(badge, Art.image(Art.premium_rarity_frame(result.rarity)), 0, 0, 47, 54)
 		var copy := VBoxContainer.new()
 		copy.add_theme_constant_override("separation", 0)
 		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
@@ -1015,14 +1195,17 @@ func _start_battle() -> void:
 	if not run.begin_battle():
 		status("Resolve the save error before fighting.")
 		return
-	summon_panel.hide()
+	_show_summons([])
 	selected = -1
 	absorb_target = ""
 	source_key = ""
 	accumulator = 0
 	run.preparation_locked = true
+	field.update_environment()
+	field.finish_environment_transition()
 	battle = Battle.new(run)
 	field.battle = battle
+	_clear_wave_rewards()
 	status("Battle paused. Tap Resume to begin." if paused else "Automatic battle in progress.")
 	_tutorial_event("battle")
 	refresh()
@@ -1049,6 +1232,7 @@ func _refresh_battle_controls() -> void:
 	pause_button.disabled = not run.active and run.pending.is_empty()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
+	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to cycle ×1, ×2, ×3"
@@ -1061,6 +1245,8 @@ func _speed() -> void:
 	_refresh_battle_controls()
 
 func _process(delta: float) -> void:
+	if progress_reset_pending:
+		return
 	if absorption_mode:
 		absorb_clock = fposmod(absorb_clock + delta, TAU)
 		var strength := 0.74 + sin(absorb_clock * 3.0) * 0.24 if not Visuals.reduced else 0.85
@@ -1085,15 +1271,21 @@ func _process(delta: float) -> void:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
 	field.queue_redraw()
+	_refresh_boss_panel()
 	relic_shop_panel.update_relic_activity()
 	if battle.finished:
 		_settle()
 
 func _settle() -> void:
+	var gold_before := run.gold
+	var essence_before := int(run.shop.state.essence)
+	var crystals_before := profile.crystals
 	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills, battle.essence_kills, battle.attempt_id):
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
 		return
+	_show_wave_rewards(run.gold - gold_before if battle.victory else 0,
+		int(run.shop.state.essence) - essence_before, profile.crystals - crystals_before)
 	if not battle.relics.events.is_empty():
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
@@ -1106,12 +1298,28 @@ func _finish_battle() -> void:
 	battle = null
 	run.preparation_locked = false
 	field.battle = null
+	field.release_combat_art()
 	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
 	refresh()
 	cascade_label.text = ""
 	core_panel.notify(run.cores.notices)
 	if not run.active:
 		_results()
+
+func _clear_wave_rewards() -> void:
+	for child in wave_rewards.get_children():
+		wave_rewards.remove_child(child)
+		child.queue_free()
+
+func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
+	_clear_wave_rewards()
+	for entry in [["gold", "Gold", gold], ["essence", "Essence", essence], ["crystals", "Crystals", crystals]]:
+		if entry[2] <= 0:
+			continue
+		var icon := Art.image(Art.premium_reward_icon(entry[0]))
+		icon.custom_minimum_size = Vector2(25, 25)
+		wave_rewards.add_child(icon)
+		wave_rewards.add_child(UI.label("+%d %s" % [entry[2], entry[1]], 18, UI.GOLD))
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
@@ -1121,7 +1329,7 @@ func _open_skill_shop() -> void:
 		_tutorial_event("shop")
 		relic_shop_panel.refresh_bar()
 
-func _modal(title: String, subtitle: String, modal_focus := false, back := Callable()) -> Panel:
+func _modal(title: String, subtitle: String, modal_focus := false, back := Callable(), premium_style := false) -> Panel:
 	_close()
 	if modal_focus:
 		_cover_keyboard_focus()
@@ -1131,11 +1339,15 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	place(ui, shade, 0, 0, 1920, 1080)
 	_update_tutorial()
 	var card := panel(shade, 46, 40, 1828, 1000)
-	if title == "Rune Legion" or title in ["Victory", "Defeat"]:
+	if title in ["Victory", "Defeat"]:
 		_paint(card, Art.texture("environment", "sanctum", Art.SANCTUM), Rect2(2, 2, 1824, 996))
-	place(card, UI.label(title, 62 if title == "Rune Legion" else 50, UI.GOLD, true), 28, 12, 1470, 73)
+	place(card, UI.label(title, 50, UI.GOLD, true), 28, 12, 1470, 73)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
-	button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
+	if premium_style:
+		card.add_theme_stylebox_override("panel", Premium.premium_patch("panel_background", Vector2(24, 19), Color("#776580")))
+		_menu_button(card, "Back", back if back.is_valid() else _close, Rect2(1650, 25, 145, 58))
+	else:
+		button(card, "Back", back if back.is_valid() else _close, 1650, 25, 145)
 	return card
 
 func _close() -> void:
@@ -1149,30 +1361,126 @@ func _close() -> void:
 	covered_focus.clear()
 	_update_tutorial.call_deferred()
 
-func _main_menu() -> void:
+func _menu_button(parent: Control, label: String, action: Callable, bounds: Rect2, primary := false) -> Button:
+	var item := prep_button(parent, label, action, bounds, "magic")
+	Premium.premium_button(item, "spin_button" if primary else "panel_background", Vector2(44, 20) if primary else Vector2(22, 16))
+	item.add_theme_font_override("font", UI.SERIF)
+	item.add_theme_font_size_override("font_size", 25)
+	return item
+
+func _menu_overlay() -> ColorRect:
+	_close()
+	_cover_keyboard_focus()
+	var shade := ColorRect.new()
+	shade.color = Color("#100d18")
+	overlay = shade
+	place(ui, shade, 0, 0, DESIGN.x, DESIGN.y)
+	_update_tutorial()
+	return shade
+
+func _main_menu(message := "") -> void:
+	battlefield_enabled = false
+	gameplay_canvas.hide()
+	inspection_rarity.texture = null
+	inspection_sprite.texture = null
+	field.preview = null
+	field.release_environment()
+	field.release_combat_art()
+	_refresh_boss_panel()
+	_clear_wave_rewards()
+	_show_summons([])
 	var notice := profile.notice
 	if run.unreadable_checkpoint:
 		notice = "The campaign checkpoint could not be read. Existing saves have been preserved."
 	elif run.recovered_checkpoint:
 		notice = "Recovered the campaign from a backup."
-	if notice.is_empty():
-		notice = "Prepare your legion, explore five chapters and challenge their guardians."
+	if not message.is_empty():
+		notice = message
 	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
-	var card := _modal("Rune Legion", notice, true, _resume_campaign if can_resume else _main_menu)
-	var resume := button(card, "Continue", _resume_campaign, 40, 175, 345, "gold")
+	var menu := _menu_overlay()
+	var art := Art.premium_texture("menu/main_menu.webp")
+	place(menu, Art.image(art if art != null else Art.SANCTUM, true), 0, 0, DESIGN.x, DESIGN.y)
+	var rail := premium_panel(menu, Rect2(50, 50, 510, 980), "panel_background", Vector2(27, 21), true, Color("#65546e"))
+	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
+	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
 	resume.disabled = not can_resume
-	var checkpoint := "%s   ·   %s   ·   Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if not resume.disabled else "No resumable campaign"
-	place(card, UI.label(checkpoint, 22, UI.IVORY), 42, 141, 1080, 28)
-	button(card, "Campaign", _campaign, 40, 250, 345)
-	button(card, "Permanent Research", _research, 40, 325, 345)
-	button(card, "Help & Tutorials", guide.help, 40, 400, 345)
-	button(card, "Settings", _settings, 40, 475, 345)
+	var checkpoint := "%s · %s · Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if can_resume else "No resumable campaign"
+	var summary := UI.label(checkpoint, 22, UI.IVORY, true)
+	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(rail, summary, 24, 210, 462, 44)
+	_menu_button(rail, "Campaign", _campaign, Rect2(38, 355, 434, 70), not can_resume)
+	_menu_button(rail, "Permanent Research", _research, Rect2(53, 449, 404, 60))
+	_menu_button(rail, "Help & Tutorials", guide.help.bind(_main_menu), Rect2(53, 524, 404, 60))
+	_menu_button(rail, "Settings", _settings, Rect2(53, 599, 404, 60))
 	if not run.result.is_empty():
-		button(card, "Run Results", _results, 40, 550, 345)
-	if not can_resume:
-		for item in card.get_children():
-			if item is Button and item.text == "Back":
-				item.hide()
+		_menu_button(rail, "Run Results", _results, Rect2(53, 674, 404, 60))
+	if can_resume:
+		_menu_button(menu, "Back", _continue_from_menu, Rect2(1728, 56, 146, 58))
+	if not notice.is_empty():
+		var message_label := UI.label(notice, 21, UI.IVORY)
+		message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(rail, message_label, 38, 767, 434, 155)
+
+func _continue_from_menu() -> void:
+	if not run.active or run.unreadable_checkpoint or profile.unreadable:
+		return
+	_enter_with_art(run.chapter_id, run.wave, run.wave_limit(), run.difficulty, _resume_campaign)
+
+func _enter_with_art(chapter: String, wave: int, limit: int, difficulty: String, action: Callable) -> void:
+	if loading_transition:
+		return
+	var path := Art.premium_battlefield_path(chapter, Art.battlefield_slot(chapter, wave, limit))
+	if path.is_empty() or ResourceLoader.has_cached(path):
+		action.call()
+		return
+	if ResourceLoader.load_threaded_request(path, "Texture2D") != OK:
+		action.call()
+		return
+	loading_transition = true
+	var fraction: Array = []
+	var progress := ResourceLoader.load_threaded_get_status(path, fraction)
+	if progress == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		var indicator := _show_loading(chapter, difficulty, path)
+		while progress == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			if not fraction.is_empty():
+				indicator.value = float(fraction[0])
+			await get_tree().process_frame
+			progress = ResourceLoader.load_threaded_get_status(path, fraction)
+	var ready_art: Texture2D
+	if progress == ResourceLoader.THREAD_LOAD_LOADED:
+		# Hold the resource until the synchronous preparation refresh takes ownership.
+		ready_art = ResourceLoader.load_threaded_get(path) as Texture2D
+	loading_transition = false
+	action.call()
+	ready_art = null
+
+func _show_loading(chapter: String, difficulty: String, requested_path := "") -> ProgressBar:
+	var loading := _menu_overlay()
+	loading.name = "CampaignLoading"
+	var art: Texture2D
+	if chapter == Campaign.ENDLESS and requested_path == Art.premium_battlefield_path(chapter, 0):
+		art = Art.premium_battlefield(chapter, 1)
+	else:
+		art = Art.premium_campaign_art(chapter, true)
+	place(loading, Art.image(art if art != null else Art.SANCTUM, true), 0, 0, DESIGN.x, DESIGN.y)
+	place(loading, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 579, 39, 762, 189)
+	var plate := premium_panel(loading, Rect2(581, 824, 758, 152), "panel_background", Vector2(30, 20))
+	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+	var title := UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 32, UI.GOLD, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(plate, title, 24, 17, 710, 48)
+	var status_text := UI.label("Loading battlefield artwork…", 25, UI.IVORY)
+	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(plate, status_text, 24, 66, 710, 37)
+	var progress := ProgressBar.new()
+	progress.max_value = 1.0
+	progress.step = 0.0
+	progress.show_percentage = false
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress.add_theme_stylebox_override("background", UI.surface(Color("#18101e"), Color("#9d744f"), 5))
+	progress.add_theme_stylebox_override("fill", UI.surface(Color("#d88ce8"), UI.GOLD, 5))
+	place(plate, progress, 180, 112, 398, 10)
+	return progress
 
 func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -> void:
 	var image := Art.image(asset, true)
@@ -1189,22 +1497,24 @@ func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -
 	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 
 func _settings() -> void:
-	var card := _modal("Visual Settings", "Choose the presentation that works best on your display.", true, _main_menu)
+	var card := _modal("Settings", "Adjust display preferences or manage local progression.", true, _main_menu, true)
+	var display := premium_panel(card, Rect2(44, 169, 826, 365), "panel_background", Vector2(28, 22))
+	place(display, UI.label("Display", 32, UI.GOLD, true), 36, 23, 700, 50)
 	var quality := OptionButton.new()
 	UI.style_choice(quality)
 	quality.add_item("Low")
 	quality.add_item("High")
 	quality.select(Visuals.quality)
 	quality.add_theme_font_size_override("font_size", 24)
-	place(card, UI.label("Visual quality", 25), 45, 174, 220, 64)
-	place(card, quality, 290, 174, 260, 64)
+	place(display, UI.label("Visual quality", 25), 38, 93, 340, 64)
+	place(display, quality, 493, 93, 286, 64)
 	var reduced := CheckButton.new()
 	reduced.text = "Reduced effects"
 	reduced.button_pressed = Visuals.reduced
 	reduced.add_theme_font_size_override("font_size", 25)
-	place(card, reduced, 45, 254, 465, 64)
-	var feedback := UI.label("", 21, UI.MUTED)
-	place(card, feedback, 45, 324, 1100, 52)
+	place(display, reduced, 38, 177, 741, 64)
+	var feedback := UI.label("", 21, UI.IVORY)
+	place(display, feedback, 38, 263, 728, 52)
 	quality.item_selected.connect(func(value):
 		Visuals.quality = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
@@ -1212,9 +1522,88 @@ func _settings() -> void:
 		Visuals.reduced = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 
+	var progress := premium_panel(card, Rect2(910, 169, 872, 365), "panel_background", Vector2(28, 22))
+	place(progress, UI.label("Local progress", 32, UI.GOLD, true), 36, 23, 770, 50)
+	var warning := UI.label("Reset your local campaign, unlocks, records, and tutorial history. Display preferences are kept.", 23)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(progress, warning, 38, 93, 785, 108)
+	_menu_button(progress, "Reset All Progress", _reset_progress_prompt, Rect2(38, 243, 345, 58))
+
+func _reset_progress_prompt() -> void:
+	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings, true)
+	var instruction := UI.label("Type RESET, then confirm the permanent reset. Display preferences are preserved.", 24)
+	place(card, instruction, 45, 171, 1590, 52)
+	var phrase := LineEdit.new()
+	phrase.name = "ResetPhrase"
+	phrase.placeholder_text = "RESET"
+	phrase.add_theme_font_size_override("font_size", 24)
+	place(card, phrase, 45, 244, 390, 58)
+	var feedback := UI.label("", 22, Color("#ffb5aa"))
+	place(card, feedback, 45, 421, 1200, 50)
+	var confirm := button(card, "Permanently reset progress", func():
+		if phrase.text != "RESET":
+			return
+		if rolling or battle != null:
+			feedback.text = "Finish the current action before resetting."
+			return
+		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true}):
+			feedback.text = "The reset could not start. Your saves are still available."
+			return
+		progress_reset_pending = true
+		run.save_path = ""
+		profile.path = ""
+		field.cancel_pointer()
+		_finish_progress_reset()
+	, 45, 337, 390, "gold")
+	confirm.name = "ConfirmProgressReset"
+	confirm.disabled = true
+	phrase.text_changed.connect(func(value: String): confirm.disabled = value != "RESET")
+	_menu_button(card, "Cancel", _settings, Rect2(457, 337, 185, 58))
+	phrase.grab_focus()
+
+func _erase_progress() -> Error:
+	return Run.Store.finish_progress_reset(_reset_marker(), PackedStringArray([profile_path, campaign_path]))
+
+func _show_reset_retry() -> void:
+	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
+	for item in card.get_children():
+		if item is Button and item.text == "Back":
+			item.hide()
+	button(card, "Retry reset", _finish_progress_reset, 45, 175, 300, "gold")
+	button(card, "Quit", func(): get_tree().quit(), 368, 175, 170)
+
+func _finish_progress_reset() -> void:
+	if not progress_reset_pending:
+		return
+	if _erase_progress() != OK:
+		_show_reset_retry()
+		return
+	# Replace both models so no in-memory checkpoint can repopulate the erased files.
+	profile = Profile.new(profile_path)
+	run = Run.new(profile, campaign_path, false)
+	field.run = run
+	field.battle = null
+	field.celebration = {}
+	tutorial = Tutorial.new(profile, false)
+	guide.model = tutorial
+	absorption_mode = false
+	tutorial_absorption_gain = 0
+	paused = false
+	accumulator = 0.0
+	relic_finish_time = 0.0
+	_show_summons([])
+	core_panel.banner.hide()
+	cascade_label.text = ""
+	progress_reset_pending = false
+	_show_machine()
+	status("")
+	_main_menu("All local progression has been reset.")
+
 func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
 		return
+	battlefield_enabled = true
+	gameplay_canvas.show()
 	_close()
 	if not run.pending.is_empty() and not run.settle_pending():
 		status("The previous battle is waiting to be saved.")
@@ -1224,6 +1613,7 @@ func _resume_campaign() -> void:
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
 	elif run.has_core_offer():
+		refresh()
 		core_panel.show_offer()
 	elif run.next_promotion() >= 0:
 		selected = run.next_promotion()
@@ -1237,7 +1627,7 @@ func _campaign(mode_index := 0) -> void:
 	var introduction := "Choose a chapter and difficulty. Permanent research carries into each campaign."
 	if _tutorial_enabled() and not tutorial.is_done("campaign_select") and not run.active:
 		introduction = "Choose an unlocked chapter and tap Start Campaign to summon your first recruits."
-	var card := _modal("Campaign Map", introduction, false, _main_menu)
+	var card := _modal("Campaign Selection", introduction, true, _main_menu, true)
 	var modes := OptionButton.new()
 	UI.style_choice(modes)
 	for difficulty: String in Campaign.MODES:
@@ -1254,33 +1644,44 @@ func _campaign(mode_index := 0) -> void:
 	_chapter_card(card, Campaign.CHAPTERS.size(), Campaign.ENDLESS, "Normal")
 
 func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> void:
-	var card := panel(parent, 30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351)
+	var card := premium_panel(parent, Rect2(30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351),
+		"panel_background", Vector2(24, 18), true, Color("#87708c"))
+	card.name = "Chapter_" + chapter
 	var endless := chapter == Campaign.ENDLESS
-	_paint(card, Art.background("abyssal_realm" if endless else chapter), Rect2(2, 2, 571, 347), 0.48)
 	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
-	var tint := Color(definition.get("color", "#bf9df1"))
-	var name_text: String = definition.get("name", "Endless Mode")
 	var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
 	var available := Campaign.available(profile.campaign_records, chapter, mode)
-	var line := ColorRect.new()
-	line.color = tint
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(card, line, 14, 14, 4, 319)
-	place(card, UI.label(name_text, 32, tint, true), 31, 20, 510, 48)
+	var current := run.active and run.chapter_id == chapter and run.difficulty == mode
+	var art := Art.image(Art.premium_campaign_art(chapter), true)
+	art.name = "ChapterArt"
+	art.clip_contents = true
+	art.modulate = Color.WHITE if available else Color("#8d8098")
+	place(card, art, 12, 13, 193, 325)
+	if not available:
+		place(card, Art.image(Premium.art("lock")), 76, 139, 65, 65)
+	var tint := Color(definition.get("color", "#e0b4ff"))
+	var state := "✓ Completed" if int(record.get("clears", 0)) > 0 else ("Available" if available else "Locked")
+	if current:
+		state = "Current campaign · " + state
+	var chapter_title: String = definition.get("name", "Endless Mode")
+	place(card, UI.label(chapter_title, 30, UI.GOLD, true), 221, 40, 344, 43)
+	place(card, UI.label(state, 19, Color("#ffe0a2") if current else tint), 223, 84, 336, 29)
+	var heading := "Unlimited waves · Normal" if endless else "Chapter %d  ·  %d waves  ·  %s" % [index + 1, definition.waves, mode]
+	place(card, UI.label(heading, 18, UI.IVORY), 223, 113, 336, 30)
 	if endless:
-		place(card, UI.label("Unlimited waves  ·  Judgment every 10", 22), 31, 78, 510, 38)
-		place(card, UI.label("New boss milestones award Rune Crystals.", 22), 31, 122, 520, 38)
-		place(card, UI.label("Personal best  ·  Wave %d" % int(record.get("highest", 0)), 22, UI.GOLD), 31, 181, 510, 38)
+		place(card, UI.label("Judgment every 10 waves", 20, UI.IVORY), 223, 155, 340, 27)
+		place(card, UI.label("Personal best · Wave %d" % int(record.get("highest", 0)), 20, UI.GOLD), 223, 200, 340, 35)
 	else:
 		var boss: Dictionary = Campaign.DATA.bosses[definition.boss]
-		place(card, UI.label("%d waves  ·  %s" % [definition.waves, mode], 22), 31, 72, 510, 33)
-		place(card, UI.label(boss.name, 23, UI.IVORY, true), 31, 108, 510, 32)
-		place(card, UI.label(boss.hint, 19, UI.MUTED), 31, 140, 510, 30)
+		place(card, UI.label(boss.name, 22, UI.IVORY, true), 223, 146, 336, 31)
+		var hint := UI.label(boss.hint, 17, UI.MUTED)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(card, hint, 223, 179, 336, 44)
 		var first := Campaign.clear_reward(chapter, mode, true)
 		var repeat := Campaign.clear_reward(chapter, mode, false)
-		place(card, UI.label("Clear bonus  ·  %d first / %d repeat Crystals" % [first, repeat], 20, UI.GOLD), 31, 177, 510, 34)
-		place(card, UI.label("Highest wave %d   ·   Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 21), 31, 214, 510, 32)
-	var caption := "Start campaign" if not endless else "Start Endless"
+		place(card, UI.label("Crystals · %d first / %d repeat" % [first, repeat], 18, UI.GOLD), 223, 226, 336, 26)
+		place(card, UI.label("Highest wave %d · Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 18), 223, 251, 336, 31)
+	var caption := "Start Endless" if endless else "Start campaign"
 	if not available:
 		if endless:
 			caption = "Clear Abyssal Realm on Normal"
@@ -1288,17 +1689,30 @@ func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -
 			caption = "Clear %s on Normal" % Campaign.DATA.chapters[Campaign.CHAPTERS[index - 1]].name
 		else:
 			caption = "Clear this chapter on " + Campaign.MODES[Campaign.MODES.find(mode) - 1]
-	var start := button(card, caption, _request_new_run.bind(chapter, mode), 31, 275, 510, "gold")
+	var start := _menu_button(card, caption, _request_new_run.bind(chapter, mode, true), Rect2(216, 284, 343, 58), available)
+	start.add_theme_font_size_override("font_size", 20 if available else 17)
 	start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
 
-func _request_new_run(chapter: String, difficulty: String) -> void:
+func _request_new_run(chapter: String, difficulty: String, with_loading := false) -> void:
+	if loading_transition or (with_loading and not is_instance_valid(overlay)):
+		return
 	if run.active:
 		var card := _modal("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(),
-			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))))
-		button(card, "Replace and Start", _new_run.bind(chapter, difficulty), 40, 175, 345, "gold")
-		button(card, "Keep Current Campaign", _resume_campaign, 40, 250, 345)
+			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))), true)
+		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+		place(card, Art.image(Art.premium_campaign_art(chapter), true), 552, 170, 295, 440)
+		place(card, UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 30, UI.GOLD, true), 40, 161, 499, 55)
+		_menu_button(card, "Replace and Start", _start_from_map.bind(chapter, difficulty, with_loading), Rect2(40, 247, 430, 65), true)
+		_menu_button(card, "Keep Current Campaign", _resume_campaign, Rect2(40, 329, 430, 65))
 		return
-	_new_run(chapter, difficulty)
+	_start_from_map(chapter, difficulty, with_loading)
+
+func _start_from_map(chapter: String, difficulty: String, with_loading: bool) -> void:
+	if with_loading:
+		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
+		_enter_with_art(chapter, 1, int(definition.get("waves", 0)), difficulty, _new_run.bind(chapter, difficulty))
+	else:
+		_new_run(chapter, difficulty)
 
 func _new_run(chapter: Variant, difficulty: String) -> void:
 	absorption_mode = false
@@ -1312,10 +1726,13 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)
 		return
-	summon_panel.hide()
+	_show_summons([])
+	_clear_wave_rewards()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
+	battlefield_enabled = true
+	gameplay_canvas.show()
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()
@@ -1333,6 +1750,16 @@ func _results() -> void:
 	if Visuals.decorative():
 		card.modulate = Color("#d9c9ff") if run.result == "Defeat" else Color("#ffe2ad")
 		create_tween().tween_property(card, "modulate", Color.WHITE, 0.55)
+	var complete := run.result == "Victory" and Campaign.DATA.chapters.has(run.chapter_id)
+	var reward := panel(card, 1274, 165, 470, 543)
+	Premium.reward_card(reward, "boss" if complete else "standard", Vector2(470, 543))
+	place(reward, Art.image(Art.premium_reward_icon("crystals")), 171, 73, 128, 128)
+	var total := UI.label("%d Rune Crystals" % (run.earned + run.bonuses), 36, UI.GOLD, true)
+	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, total, 40, 220, 390, 61)
+	var reward_label := UI.label("Campaign completion" if complete else "Run rewards", 24, UI.IVORY)
+	reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, reward_label, 40, 297, 390, 42)
 	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
 		"Highest wave reached   %s" % peak,

@@ -15,7 +15,17 @@ signal absorption_dropped(donor: String, target: String)
 
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
+const FRIENDLY_SCALE := 1.24
+const SPRITE_EXTENT := 108.0
+const FOOT_OFFSET := 33.0
+const REGULAR_FACTOR := 0.86
 static var outlines := {}
+var environment: Texture2D
+var environment_chapter := ""
+var environment_slot := -1
+var previous_environment: Texture2D
+var environment_fade: Tween
+var environment_opacity := 1.0
 # Project the combat plane onto the foreground of the chapter artwork.
 const GROUND_ORIGIN := Vector2(0, 406)
 const GROUND_SCALE := Vector2(1, 0.375)
@@ -37,6 +47,12 @@ var drag_key := ""
 var drop_preview := {}
 
 var run: Run
+const RELIC_ART := {
+	"chain_lightning": "lightning", "explosion": "explosion", "health_regeneration": "healing",
+	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "meteor",
+}
+const MAX_PREMIUM_EFFECTS := 8
+var combat_art: Dictionary = {}
 var battle: Battle
 var selected := -1
 var source := -1
@@ -48,6 +64,51 @@ var preview_frame := 0.0
 var preview: Battle
 var celebration := {}
 var pulse := 1.0
+
+func update_environment() -> void:
+	if battle != null:
+		return
+	var chapter := run.chapter_id
+	var slot := Art.battlefield_slot(chapter, run.wave, run.wave_limit())
+	if environment != null and chapter == environment_chapter and slot == environment_slot:
+		return
+	finish_environment_transition()
+	var next := Art.premium_battlefield(chapter, slot)
+	if next == null:
+		if slot >= 0:
+			push_warning("Premium environment unavailable for %s, slot %d" % [chapter, slot])
+		next = Art.SANCTUM
+	if environment != null and environment != next and Settings.decorative():
+		previous_environment = environment
+		environment_opacity = 0.0
+		environment_fade = create_tween()
+		environment_fade.tween_method(_fade_environment, 0.0, 1.0, 0.30)
+		environment_fade.finished.connect(finish_environment_transition)
+	environment = next
+	environment_chapter = chapter
+	environment_slot = slot
+	queue_redraw()
+
+func _fade_environment(opacity: float) -> void:
+	if not Settings.decorative():
+		finish_environment_transition()
+		return
+	environment_opacity = opacity
+	queue_redraw()
+
+func finish_environment_transition() -> void:
+	if environment_fade != null:
+		environment_fade.kill()
+		environment_fade = null
+	previous_environment = null
+	environment_opacity = 1.0
+	queue_redraw()
+
+func release_environment() -> void:
+	finish_environment_transition()
+	environment = null
+	environment_chapter = ""
+	environment_slot = -1
 
 func refresh_preview() -> void:
 	preview = Battle.new(run, true) if run.active else null
@@ -78,7 +139,7 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(index: int, point: Vector2) -> void:
 	pointer = index
 	press_point = point
-	dragged_slot = _hit(point)
+	dragged_slot = _hit(point, -1, false, true)
 	if dragged_slot >= 0 and selected >= 0 and selected < run.capacity and not run.unit_key(selected).is_empty():
 		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
@@ -106,7 +167,7 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			_release_pointer(inverse * event.position)
 
-func _hit(point: Vector2, exclude := -1, cycle := false) -> int:
+func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false) -> int:
 	var best := -1
 	var distance := 40.0
 	for slot in run.capacity:
@@ -122,7 +183,28 @@ func _hit(point: Vector2, exclude := -1, cycle := false) -> int:
 				var slot := (selected + offset) % run.capacity
 				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
 					return slot
+	if best < 0 and include_sprite:
+		# Keep the existing ground hit priority. A tap higher on the art
+		# selects the frontmost character whose enlarged sprite it touches.
+		var front := -INF
+		for slot in run.capacity:
+			if slot == exclude or run.unit_key(slot).is_empty():
+				continue
+			var anchor := ground_point(run.deployment_position(slot))
+			if anchor.y < front:
+				continue
+			var art := Sprites.icon({"class": run.hero_at(slot)["class"]})
+			var extent := sprite_extent(art) * REGULAR_FACTOR * FRIENDLY_SCALE
+			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
+			var bounds := Rect2(feet - Vector2(extent.x * 0.5, extent.y), extent)
+			if bounds.has_point(point):
+				best = slot
+				front = anchor.y
 	return best
+
+static func sprite_extent(asset: Texture2D) -> Vector2:
+	var dimensions := asset.get_size()
+	return dimensions * (SPRITE_EXTENT / maxf(dimensions.x, dimensions.y))
 
 func _move_pointer(point: Vector2) -> void:
 	if drag_key.is_empty():
@@ -152,7 +234,7 @@ func _release_pointer(point: Vector2) -> void:
 		else:
 			deployed.emit(key, destination)
 	elif point.distance_to(press_point) < DRAG_DISTANCE:
-		picked.emit(_hit(point, -1, not absorbing or source < run.capacity))
+		picked.emit(_hit(point, -1, not absorbing or source < run.capacity, true))
 
 func cancel_pointer() -> void:
 	pointer = -2
@@ -167,7 +249,7 @@ func preparation_units() -> Array:
 	if preview == null:
 		return []
 	var units := preview.units.filter(func(unit): return unit.friendly and (not dragging or unit.slot != dragged_slot))
-	units.sort_custom(func(a, b): return a.position.y < b.position.y)
+	units.sort_custom(_depth_order)
 	if dragging:
 		for unit in preview.units:
 			if unit.friendly and unit.slot == dragged_slot:
@@ -177,15 +259,73 @@ func preparation_units() -> Array:
 				break
 	return units
 
+static func _depth_order(a: Dictionary, b: Dictionary) -> bool:
+	if a.position.y != b.position.y:
+		return a.position.y < b.position.y
+	if a.friendly != b.friendly:
+		return a.friendly
+	return a.slot < b.slot
+
+func _draw_environment(texture: Texture2D, opacity: float) -> void:
+	var native := texture.get_size()
+	# Use the displayed aspect ratio without changing the field's input space.
+	var display_size := size * scale
+	var shown := display_size / maxf(display_size.x / native.x, display_size.y / native.y)
+	draw_texture_rect_region(texture, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown), Color(1.0, 1.0, 1.0, opacity))
+
+func release_combat_art() -> void:
+	combat_art.clear()
+
+func _draw_premium_effects() -> Array[int]:
+	var illustrated: Array[int] = []
+	if not Settings.decorative():
+		if not combat_art.is_empty():
+			release_combat_art()
+		return illustrated
+	for index in range(battle.relics.events.size() - 1, -1, -1):
+		var event: Dictionary = battle.relics.events[index]
+		var effect: String = RELIC_ART.get(event.kind, "")
+		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.44):
+			illustrated.append(index)
+			if illustrated.size() == MAX_PREMIUM_EFFECTS:
+				return illustrated
+	var drawn := illustrated.size()
+	for index in range(battle.effects.size() - 1, -1, -1):
+		var event: Dictionary = battle.effects[index]
+		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "")
+		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.31):
+			drawn += 1
+			if drawn == MAX_PREMIUM_EFFECTS:
+				break
+	return illustrated
+
+func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) -> bool:
+	if event.age >= lifetime:
+		return false
+	if not combat_art.has(effect):
+		combat_art[effect] = Art.premium_combat_effect(effect)
+	var texture: Texture2D = combat_art[effect]
+	if texture == null:
+		return false
+	var progress: float = event.age / lifetime
+	var point := ground_point(event.to) + Vector2(0, -18)
+	var extent := texture.get_size()
+	extent *= lerpf(116.0, 146.0, progress) / maxf(extent.x, extent.y)
+	var angle := 0.0
+	if effect == "sword_slash":
+		angle = (ground_point(event.to) - ground_point(event.from)).angle()
+	draw_set_transform_matrix(Transform2D(0.0, Vector2.ONE / scale, 0.0, point) * Transform2D(angle, Vector2.ZERO))
+	draw_texture_rect(texture, Rect2(-extent * 0.5, extent), false, Color(1, 1, 1, (1.0 - progress) * 0.86))
+	draw_set_transform(Vector2.ZERO)
+	return true
+
 func _draw() -> void:
 	if run == null:
 		return
-	var chapter := "abyssal_realm" if run.chapter_id == Run.Campaign.ENDLESS else run.chapter_id
-	var background := Art.background(chapter)
-	var native := background.get_size()
-	var shown := size / maxf(size.x / native.x, size.y / native.y)
-	draw_texture_rect_region(background, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown))
-	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f255f"))
+	if previous_environment != null:
+		_draw_environment(previous_environment, 1.0)
+	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
+	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
 	if visual_battle != battle:
 		visual_battle = battle
@@ -194,6 +334,7 @@ func _draw() -> void:
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
 		draw_rect(ground, Color("#b3e7c387"), false, 2)
+	var health_bars: Array[Dictionary] = []
 	if battle != null:
 		draw_set_transform(GROUND_ORIGIN + Vector2(0, 27), 0.0, GROUND_SCALE)
 		RelicEffects.draw_ground(self, battle)
@@ -201,9 +342,11 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		var units := display.units if battle != null else preparation_units()
+		var units := display.units.duplicate() if battle != null else preparation_units()
+		if battle != null:
+			units.sort_custom(_depth_order)
 		for unit in units:
-			_draw_unit(unit)
+			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
 				var on_ground: Dictionary = unit.duplicate()
 				on_ground.position = ground_point(unit.position)
@@ -212,20 +355,29 @@ func _draw() -> void:
 		var hero := run.hero_at(selected)
 		if not hero.is_empty():
 			var point := ground_point(run.deployment_position(selected))
+			var feet := point + Vector2(0, 29)
+			draw_arc(feet, 31, 0, TAU, 32, Color("#26182a"), 6.0, true)
+			draw_arc(feet, 31, 0, TAU, 32, UI.GOLD, 2.8, true)
 			var stats := "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
-			var card := Rect2(point + Vector2(45, -72), Vector2(198, 31))
+			var font := ThemeDB.fallback_font
+			var width := ceilf(font.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 18
+			var card := Rect2(point + Vector2(64, -129), Vector2(width, 31))
 			draw_rect(card, Color("#191223ee"))
 			draw_rect(card, UI.LINE, false, 1.0)
-			draw_string(ThemeDB.fallback_font, card.position + Vector2(8, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, 182, 17, UI.IVORY)
+			draw_string(font, card.position + Vector2(9, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
 		var point := ground_point(run.deployment_position(drop_slot))
 		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
-		var badge := Rect2(point + Vector2(-56, -83), Vector2(112, 30))
+		var badge := Rect2(point + Vector2(-56, -108), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
+	var illustrated_relics: Array[int] = []
 	if battle != null:
-		RelicEffects.draw_events(self, battle, ground_point)
+		illustrated_relics = _draw_premium_effects()
+	_draw_health_bars(health_bars)
+	if battle != null:
+		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
@@ -236,6 +388,23 @@ func _draw() -> void:
 		for ray in 8:
 			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
 			draw_circle(center + direction * (30.0 + pulse * 48.0), 3.0, tint, true, -1, true)
+
+func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
+	var occupied: Array[Rect2] = []
+	for health in health_bars:
+		var anchor: Rect2 = health.rect
+		var bar := anchor
+		# Move only colliding readouts. Sprite and interaction anchors stay fixed.
+		while occupied.any(func(other: Rect2): return other.intersects(bar.grow(2))):
+			bar.position.y -= 9.0
+		occupied.append(bar)
+		if bar.position.y != anchor.position.y:
+			var x := bar.get_center().x
+			draw_line(Vector2(x, bar.end.y), Vector2(x, anchor.end.y), Color("#d3c6a9a0"), 1.5, true)
+		draw_rect(bar.grow(1.0), Color("#170c20"))
+		draw_rect(bar, Color("#30263c"))
+		bar.size.x *= health.ratio
+		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
 
 static func silhouette(asset: Texture2D) -> Dictionary:
 	if outlines.has(asset):
@@ -269,10 +438,11 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	outlines[asset] = result
 	return result
 
-func _draw_unit(unit: Dictionary) -> void:
+func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
 	var alive: bool = unit.hp > 0
-	var factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else 0.86)
+	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	var factor := base_factor * (FRIENDLY_SCALE if unit.friendly else (1.08 if unit.boss else 1.16))
 	var phase := visual_time if battle == null else battle.elapsed
 	var pivot := point
 	var fade := 1.0
@@ -308,17 +478,17 @@ func _draw_unit(unit: Dictionary) -> void:
 		return
 	if fade <= 0.0:
 		return
-	pivot = ground_point(point) + (pivot - point)
+	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - factor))
 	point = ground_point(point)
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:
 		if battle != null or unit.slot in [selected, source]:
-			draw_arc(point + Vector2(0, 32), 30, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
+			draw_arc(point + Vector2(0, 32), 34, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		var intense := rarity in ["SSR", "UR"]
 		draw_set_transform(point + Vector2(0, 28), 0.0, Vector2(1, 0.3))
-		draw_circle(Vector2.ZERO, 33 if intense else 27, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
-		draw_arc(Vector2.ZERO, 33 if intense else 27, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
+		draw_circle(Vector2.ZERO, 39 if intense else 32, Color(tint, fade * (0.23 if intense else 0.16)), true, -1, true)
+		draw_arc(Vector2.ZERO, 39 if intense else 32, 0, TAU, 32, Color(tint, fade * 0.52), 2.0, true)
 		draw_set_transform(Vector2.ZERO)
 	var asset := Sprites.icon({"class": unit.kind}) if unit.friendly else Art.texture(
 		"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
@@ -330,9 +500,8 @@ func _draw_unit(unit: Dictionary) -> void:
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
 	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor)
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
-	var dimensions := asset.get_size()
-	var extent := dimensions * (108.0 / maxf(dimensions.x, dimensions.y))
-	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, 33 - extent.y), extent)
+	var extent := sprite_extent(asset)
+	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
 	if unit.friendly:
 		var mask := silhouette(asset)
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
@@ -345,10 +514,9 @@ func _draw_unit(unit: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
-	var bar := Rect2(point + Vector2(-26,-55 * factor), Vector2(52, 5))
-	draw_rect(bar, Color("#171123"))
-	bar.size.x *= float(unit.hp) / float(unit.max_hp)
-	draw_rect(bar, Color("#91dbab") if unit.friendly else Color("#ed7793"))
+	var bar_width := 52.0 * factor / base_factor
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
+	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
 		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
@@ -385,7 +553,7 @@ func _draw_effect(effect: Dictionary) -> void:
 		draw_line(source.lerp(target, maxf(0, age / 0.20 - .20)), position, tint, 3, true)
 		draw_circle(position, 5, tint, true, -1, true)
 		return
-	if age < 0.36 and Settings.decorative():
+	if age < 0.36 and Settings.decorative() and effect.ranged:
 		draw_arc(target, 14 + age * 38, -0.8, 1.25, 20, tint, 3, true)
 	tint.a = 1 - age / 0.7
 	var value := ("+" if effect.heal else "−") + str(effect.amount)

@@ -1,5 +1,6 @@
 extends RefCounted
 
+const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
 const VERSION := 2
@@ -25,7 +26,7 @@ var wave_receipts: Dictionary = {}
 var path: String
 var notice := ""
 
-func _init(save_path := "user://legion_profile.json") -> void:
+func _init(save_path := DEFAULT_PATH) -> void:
 	path = save_path
 	if not path.is_empty():
 		_load_profile()

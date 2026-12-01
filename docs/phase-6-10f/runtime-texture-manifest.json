@@ -1,0 +1,965 @@
+{
+  "source": "Rune_Legion_Master_Manifest.json (Phase 6.10A); eight revisions documented in modified-textures.csv",
+  "assets": [
+    {
+      "path": "branding/rune_legion_logo.png",
+      "width": 658,
+      "height": 185,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "06abb0d3b886912fef9b762798dce5ade776c8f282aa5e2ed997a2763c543059",
+      "bytes": 253022
+    },
+    {
+      "path": "ui/header_background.webp",
+      "width": 831,
+      "height": 162,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "5fcaf14496470339388135f6502bd3501e5b0adf4ee62a58ab8c2f3191440b04",
+      "bytes": 76280
+    },
+    {
+      "path": "ui/foundry_frame.png",
+      "width": 544,
+      "height": 413,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "baf63f8cfbe1c4237d21de37ff0028c905cd311813e6d64dcf85c0e5d2555f7d",
+      "bytes": 436982
+    },
+    {
+      "path": "ui/reel_background.png",
+      "width": 106,
+      "height": 305,
+      "format": "PNG",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "4d21305b5f4da008d706fd45c3573a09c2de342f7ca243b1240dbb064a26a70b",
+      "bytes": 42247
+    },
+    {
+      "path": "ui/battlefield_frame.png",
+      "width": 755,
+      "height": 126,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "d49cdbf3ee9a0ef203290dc8e9b9c7534075a28a3b5ac40211cbf88ccd1da8b2",
+      "bytes": 116211
+    },
+    {
+      "path": "ui/spin_button.png",
+      "width": 342,
+      "height": 84,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "aaa496c8b189aaf9f9fb6adb1e14ded2cc233291dfee026fdd374abd090b6b5b",
+      "bytes": 53235
+    },
+    {
+      "path": "ui/fight_button.png",
+      "width": 327,
+      "height": 84,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "efc69f9145f3345579d08c096a74b0755f3c969bc93e9bf85b3d62e2d6e00e76",
+      "bytes": 46475
+    },
+    {
+      "path": "ui/panel_background.png",
+      "width": 321,
+      "height": 91,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "1c25012bfefb4bcf4febcf2afe4a8bd3c30b3c23aa30279e9aeb91b7dcfad5ed",
+      "bytes": 49239
+    },
+    {
+      "path": "ui/hud_frame.png",
+      "width": 498,
+      "height": 84,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "995a0fadd20452f41eab43a43346aa6f775c9edbc45802086aba4c85cd1fbfc8",
+      "bytes": 54985
+    },
+    {
+      "path": "ui/relic_socket.png",
+      "width": 129,
+      "height": 124,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "4a56e021aa4d26b9682383d9e3580545361e8a9826dfe4e798e709a4d69259b1",
+      "bytes": 26677
+    },
+    {
+      "path": "ui/core_socket.png",
+      "width": 134,
+      "height": 142,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "41bf18ec80b3d2d4d662b5cbb2285c4a244d96387c12a79a28ed97ed52debc67",
+      "bytes": 43215
+    },
+    {
+      "path": "ui/absorption_icon.png",
+      "width": 163,
+      "height": 150,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "687dfb5127e8c94fcc5d7555336340d58b5237ed99ccae22c2c4743d1cb8105a",
+      "bytes": 54569
+    },
+    {
+      "path": "ui/section_header.png",
+      "width": 616,
+      "height": 150,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "186a261cb2ddd22eafcf6796f087a37685e8d1770c60bdb3f6e562c5fb7172ca",
+      "bytes": 137245
+    },
+    {
+      "path": "battlefields/01_whispering_forest/01_forest_entrance.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "62ddb14be898aed77ddb2b770294f32072483a6e251fb3e7837dc5038569e335",
+      "bytes": 735598
+    },
+    {
+      "path": "battlefields/01_whispering_forest/02_waterfall_ruins.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "7f4fa8d45fc5946ec2262734ce722e108ac965444a1833fa9d17f37f7b641a49",
+      "bytes": 766836
+    },
+    {
+      "path": "battlefields/01_whispering_forest/03_sacred_grove.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "ce05b43f4545ddf00f1f1402f99ef6f53a728c68cb787acc109824f952c2744d",
+      "bytes": 738746
+    },
+    {
+      "path": "battlefields/01_whispering_forest/04_guardian_sanctuary.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "955fe6f355886f53c6f1e3ed3455e907ba20d43812e0433cb183a45e1751f7e6",
+      "bytes": 773384
+    },
+    {
+      "path": "battlefields/02_fallen_kingdom/01_abandoned_village.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "92983aeaaf17e8854df43c66a533cf509ceb30ddb6908b483018620b91054196",
+      "bytes": 753666
+    },
+    {
+      "path": "battlefields/02_fallen_kingdom/02_ruined_city.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "641c9c766d1a29bde669fe943bcac394512e26300832d8bba15d8a0448ad3495",
+      "bytes": 787176
+    },
+    {
+      "path": "battlefields/02_fallen_kingdom/03_castle_courtyard.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "43fbf88bc4f6888c6f920dc41b50a5adbefc400a1824f07e3429c09b3a82fc26",
+      "bytes": 748072
+    },
+    {
+      "path": "battlefields/02_fallen_kingdom/04_cursed_throne_room.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "e60f25e377ae4957bdac53f4abcc7572a98ef968773eb072f544e42312068f63",
+      "bytes": 703938
+    },
+    {
+      "path": "battlefields/desert_dunes.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "bb68a3d5214b62de11ee38041fb02dc9af783d44b26f0e0da0ffb6c8048dee12",
+      "bytes": 713430
+    },
+    {
+      "path": "battlefields/desert_oasis.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "03786a85576af493611727dc51408054aea0f8294165a2f160f50436b276b2cc",
+      "bytes": 704594
+    },
+    {
+      "path": "battlefields/desert_temple.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "580a024d41430ccd6a527bf71ce23ab4036769892e2989457feece40bbf7bdd3",
+      "bytes": 710624
+    },
+    {
+      "path": "battlefields/desert_boss.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "0bb09412e297297a4c670bda156fdbddcc7af3891e7d3b1417e464bded6032de",
+      "bytes": 706852
+    },
+    {
+      "path": "battlefields/frozen_forest.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "1c60516bc28934b06b7c605e5e7d214e10ce6591778d9161fc89fe2d622dde4c",
+      "bytes": 694492
+    },
+    {
+      "path": "battlefields/frozen_lake.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "0dc8c1bcd49c05fca31782425b908f7bc3b3a3e1d77a9ccb0ac9cc9c4a28472d",
+      "bytes": 663854
+    },
+    {
+      "path": "battlefields/frozen_fortress.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "8e6c17bfb9d4461a7f16201481cf890a4706ac5be0668179285d64e7224c3b54",
+      "bytes": 724636
+    },
+    {
+      "path": "battlefields/frozen_sanctuary.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "bd7abf661d3e2f70c44cf2b6781370651597a56d2a021b1ee068b937933c75ed",
+      "bytes": 646716
+    },
+    {
+      "path": "battlefields/abyss_wasteland.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "c59bd0a3a8fd76881a85b3fa9b8111171abe8699bc4d1b88ce67bc73a9c5431e",
+      "bytes": 509434
+    },
+    {
+      "path": "battlefields/abyss_bridge.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "21c572fe32ed3affaefc272f6d51bb1e16815130363101676de029b135e2b6a7",
+      "bytes": 503950
+    },
+    {
+      "path": "battlefields/abyss_citadel.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "8a3623432b16c0aacce366f0fe4ec1b99116ac0f4919621e6922b0c1c563c766",
+      "bytes": 544676
+    },
+    {
+      "path": "battlefields/abyss_boss.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "3bfd7b8f7ba8dd1197d2fedc52c72afe3ae4f44c39c7ca97105c7637d131c527",
+      "bytes": 687386
+    },
+    {
+      "path": "battlefields/endless_astral.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "3c677a497de45e96d13b485ebd147dc4b3e10380421450633baa3166f8fd243b",
+      "bytes": 560430
+    },
+    {
+      "path": "battlefields/endless_rift.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "6a945e90ff5717418626b4ac2049e3487a66222e51eb78d2bca7a734756fcb31",
+      "bytes": 460396
+    },
+    {
+      "path": "battlefields/endless_inferno.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "82823d5f4c812cd2e41eaca147f52713b84a0f59eec63ade9fe9660ccc68e778",
+      "bytes": 468672
+    },
+    {
+      "path": "battlefields/endless_celestial_ruins.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "9f15f8ce78372d52204e2704552ae459cf0a2650b2ffbb24847a9634e0e24733",
+      "bytes": 825216
+    },
+    {
+      "path": "menu/main_menu.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "cc8b2ecbcef7af38df0877d6dc315855022e833ef3e656cc3bec7c6574d1a87d",
+      "bytes": 638812
+    },
+    {
+      "path": "loading/whispering_forest.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "ffd082be950c54bc1380b3ca9d531d63c0d1df59c3aff471dffee88742680c23",
+      "bytes": 642274
+    },
+    {
+      "path": "campaign/whispering_forest.webp",
+      "width": 480,
+      "height": 720,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "4b435ac8e97870f4e6bf9e0c737e215b4ea439417aab8213b49f8bf4e99768fa",
+      "bytes": 159412
+    },
+    {
+      "path": "loading/fallen_kingdom.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "1fe6cd137ecabc0487ea31fbaa32e153e719e9181146245f8bac23b1fc5e0107",
+      "bytes": 648712
+    },
+    {
+      "path": "campaign/fallen_kingdom.webp",
+      "width": 480,
+      "height": 720,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "2659ea181b42502722b922e953c9f2c904883598e2bbfbe0473b615e0b093fe0",
+      "bytes": 157802
+    },
+    {
+      "path": "loading/crimson_desert.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "679a5a5db635169ef8ea64c582cba89e840d64ed464c0adb13fe4e97a72aeb1f",
+      "bytes": 537090
+    },
+    {
+      "path": "campaign/crimson_desert.webp",
+      "width": 480,
+      "height": 720,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "7dcae4188284417377a59c07162787b739cb6d3d1676e276e76875b3483c608d",
+      "bytes": 105326
+    },
+    {
+      "path": "loading/frozen_citadel.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "a7fb5ebbeb345666ba608ccc63083999b7f8a8cdaa24b747d8c000f512ff3e6f",
+      "bytes": 566618
+    },
+    {
+      "path": "campaign/frozen_citadel.webp",
+      "width": 480,
+      "height": 720,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "21b55603b54e5cbe66b6fb0696fec8a6bd258d14049935f2e9a80a1c7635efef",
+      "bytes": 143118
+    },
+    {
+      "path": "loading/abyssal_realm.webp",
+      "width": 1672,
+      "height": 941,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "83e156a5664d95bb9a8fe67a1c8b5a9d3a0472cae616ee384fef4ef219c482d5",
+      "bytes": 501512
+    },
+    {
+      "path": "campaign/abyssal_realm.webp",
+      "width": 480,
+      "height": 720,
+      "format": "WEBP",
+      "alpha_extrema": [
+        255,
+        255
+      ],
+      "sha256": "022e077cff07cfa70c8da74ef4ff3f06e9dda6eb9d2e630fafd81b2ffda579ac",
+      "bytes": 111520
+    },
+    {
+      "path": "boss_portraits/abyssal_emperor.png",
+      "width": 1312,
+      "height": 1199,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "35988284be046eee45ea0a414b8818fd5cbab6c4d078214afdb16cb71e3ddb76",
+      "bytes": 2920184
+    },
+    {
+      "path": "boss_portraits/frost_dragon.png",
+      "width": 1536,
+      "height": 1024,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        253
+      ],
+      "sha256": "e97f0b2fbf29cec41824c958903d75734b29827bffa1732738724e85469f13ad",
+      "bytes": 3292025
+    },
+    {
+      "path": "boss_portraits/eternal_pharaoh.png",
+      "width": 1312,
+      "height": 1199,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "cca09dfd5848911faa0409f661c3278da4ef227586cf5ef1f5679d9a94e801cf",
+      "bytes": 3281396
+    },
+    {
+      "path": "boss_portraits/ancient_forest_guardian.png",
+      "width": 1312,
+      "height": 1199,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "9718d72211330731037da3db34bc2dd9432d1b2583cdcbc1fc735971b77d5c26",
+      "bytes": 3446918
+    },
+    {
+      "path": "boss_portraits/cursed_king.png",
+      "width": 1312,
+      "height": 1199,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "0efecabee09f826f997ccc3d7dcb58d25626bd425577525306e1f19e16cec172",
+      "bytes": 3002306
+    },
+    {
+      "path": "rarity_frames/ssr.png",
+      "width": 1145,
+      "height": 1374,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "299869db9a1ea930746b12d597c9453b7a02684b41c917df9ef32bc4fa801f4b",
+      "bytes": 1300591
+    },
+    {
+      "path": "rarity_frames/rare.png",
+      "width": 1145,
+      "height": 1374,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "12d18cee4c92a8764b308f026c440333584742b54e4fbc7c5de849e4b8896144",
+      "bytes": 1189184
+    },
+    {
+      "path": "rarity_frames/sr.png",
+      "width": 1145,
+      "height": 1374,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "767009e118eb8f991e8d8a8905451e60c2ed638a2bae51a70fbc70a4cd4aee02",
+      "bytes": 1575467
+    },
+    {
+      "path": "rarity_frames/ur.png",
+      "width": 1145,
+      "height": 1374,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "dca672229bef9a2df38f544de1d08f15e09d498250e36261318dcd8dd7689963",
+      "bytes": 1746728
+    },
+    {
+      "path": "rarity_frames/common.png",
+      "width": 1145,
+      "height": 1374,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "73a8664d23dc30d93dae2558178df5fc3520e51a1cfe6d09017af6ba9080afdd",
+      "bytes": 960351
+    },
+    {
+      "path": "reward_icons/gold.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "cba3fead7bce0690ed460551e094b2e570a23b6e63ee0dc6466d03134e2a2acf",
+      "bytes": 396470
+    },
+    {
+      "path": "reward_icons/essence.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "bffb6cbbb6ea6e72431baf4ad7f606029e1e1f393f911bb846de2ab0d4d16751",
+      "bytes": 197942
+    },
+    {
+      "path": "reward_icons/crystals.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "0f91a4d1031701b47e349904f350602794dc29f86484da54e8ce5cc219d157ab",
+      "bytes": 215466
+    },
+    {
+      "path": "reward_icons/rune_core.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "fbc4ec65965051b4bfad4a8ecbca579201d62b51066cdba5e47f89fb38f8f917",
+      "bytes": 386832
+    },
+    {
+      "path": "reward_icons/combat_relic.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "8005bca66e8121861d3b21d8fbe27dc099ac00526c8371a3340acc3f12db632f",
+      "bytes": 314130
+    },
+    {
+      "path": "reward_icons/character_xp.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "632f124f57e1efd32fd51fbf094b55a72a99cf49ac54cd26e56e629116f2bc5c",
+      "bytes": 386070
+    },
+    {
+      "path": "reward_icons/evolution.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "d4e33273b4cb5b310a60cecbc1648e780db6fa0668597b783242624d1224cd90",
+      "bytes": 398346
+    },
+    {
+      "path": "reward_icons/awakening.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "03a376866027fbe5b939dcfcb5c67f57388ba5d8e3697ff24979d059eb32bb48",
+      "bytes": 375702
+    },
+    {
+      "path": "reward_icons/extra_life.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "b688d2ddb3b28ddbfe7b348df80c560905184224948036ba949ab37226bf5dc8",
+      "bytes": 325066
+    },
+    {
+      "path": "reward_icons/research.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "d88e5e6b1cfb880cb7340fcdf5ed369fd3a3119cec816efa62c9c45b78098f55",
+      "bytes": 336078
+    },
+    {
+      "path": "reward_icons/nudge.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "cbfc33a1f3f556a137ba5d4bacbf12175d1ac6d5efb58ab09d71aa122a190722",
+      "bytes": 365326
+    },
+    {
+      "path": "reward_cards/standard.png",
+      "width": 768,
+      "height": 1024,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "1e189a19540ec16ce572fc4798369bca9580cb05e536532faf21cd7254de747d",
+      "bytes": 1093426
+    },
+    {
+      "path": "reward_cards/rare.png",
+      "width": 768,
+      "height": 1024,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "4a1cc6a56f465abfa733238dcb84c66b8ee68201020a90edd32f51f4226a0010",
+      "bytes": 1055269
+    },
+    {
+      "path": "reward_cards/premium.png",
+      "width": 768,
+      "height": 1024,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "598c59abf09b9b2d373bb23255dd53850fd7bc96419b24e53e889160761831b2",
+      "bytes": 1076157
+    },
+    {
+      "path": "reward_cards/boss.png",
+      "width": 768,
+      "height": 1024,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "242cc45ff47b5a9d6daa77d5d1afb3ce2767a481db298ee5a73c2300355cdb40",
+      "bytes": 1131780
+    },
+    {
+      "path": "combat_effects/sword_slash.png",
+      "width": 384,
+      "height": 384,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "5ec301919faf7017db273f53a70fc6780c32744fc7069f394677924eee7c638d",
+      "bytes": 152319
+    },
+    {
+      "path": "combat_effects/lightning.png",
+      "width": 448,
+      "height": 448,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "ee53521257c2e7365e417509407cf2ab5673c00319b0562dd0800aaeabd4dbcb",
+      "bytes": 200157
+    },
+    {
+      "path": "combat_effects/explosion.png",
+      "width": 384,
+      "height": 384,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "7d69e8a41639eeec626d0ad03f62fbdbeb5a1be7b59f77ba6085116b3b6febf0",
+      "bytes": 153863
+    },
+    {
+      "path": "combat_effects/healing.png",
+      "width": 384,
+      "height": 384,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "f971006e8523c080733768a467f62348ec87dfa631632b870a967d4aa85d1a42",
+      "bytes": 137778
+    },
+    {
+      "path": "combat_effects/shield.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "bdc4b8daa7682d474de06dbccf06df5f7549cd5890ceffb59f1cca69c0a7549b",
+      "bytes": 429873
+    },
+    {
+      "path": "combat_effects/revival.png",
+      "width": 512,
+      "height": 512,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "3489b89fbaad633c63e3ec26b9e6a6f33329224c87477ff3e3da8123766a2249",
+      "bytes": 422137
+    },
+    {
+      "path": "combat_effects/meteor.png",
+      "width": 448,
+      "height": 448,
+      "format": "PNG",
+      "alpha_extrema": [
+        0,
+        255
+      ],
+      "sha256": "8c4305a1f07dfa42476b16ac842e2579464cbf28dc76b3e313469aa5499be013",
+      "bytes": 275746
+    }
+  ]
+}

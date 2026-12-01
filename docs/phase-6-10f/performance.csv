@@ -1,0 +1,16 @@
+Metric,Type,Before median or value,Before min,Before max,After median or value,After min,After max,Difference,Unit
+menu_first_frame,Measured,332.253,322.249,385.819,291.025,277.838,312.235,-41.228,ms
+campaign_first_frame,Measured,170.864,164.672,202.661,123.073,118.694,149.604,-47.791,ms
+new_campaign_entry,Measured,106.660,106.130,137.181,124.803,114.874,131.980,18.143,ms
+same_environment,Measured,0.005,0.004,0.005,0.005,0.005,0.008,0.000,ms
+forest_boundary,Measured,57.825,47.513,64.547,33.308,30.675,49.317,-24.517,ms
+all_environment_boundaries,Measured,36.734,30.480,64.547,30.961,28.414,49.317,-5.773,ms
+forest_final,Measured,34.102,31.372,39.574,46.751,45.763,48.098,12.649,ms
+endless_boundary,Measured,34.251,30.480,39.739,30.046,28.414,31.247,-4.205,ms
+return_menu_frame,Measured,113.107,101.300,124.110,71.310,66.082,72.861,-41.797,ms
+continue_entry,Measured,122.959,114.127,132.477,128.450,51.153,144.778,5.491,ms
+campaign_repeat_frame,Measured,92.963,75.944,164.121,65.145,56.839,123.580,-27.818,ms
+Battlefield background,Estimated decoded RGBA8,6293408,,,6293408,,,0,bytes
+Battlefield crossfade,Estimated decoded RGBA8,12586816,,,12586816,,,0,bytes
+All seven combat effect textures,Estimated decoded RGBA8,29360128,,,5472256,,,-23887872,bytes
+All 80 premium runtime source textures,Source file storage,60351042,,,54276435,,,-6074607,bytes

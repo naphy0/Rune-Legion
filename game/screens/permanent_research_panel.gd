@@ -20,6 +20,8 @@ var coach: Guide
 func _init(campaign: Control) -> void:
 	screen = campaign
 
+var node_reward_icon: TextureRect
+
 func open(confirm_reset := false) -> void:
 	coach = null
 	var profile = screen.profile
@@ -34,9 +36,10 @@ func open(confirm_reset := false) -> void:
 				feedback.text = "Research could not be reset."
 		, 241, 261, 330, "gold")
 		return
-	var card: Panel = screen._modal("Permanent Research", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true)
+	var card: Panel = screen._modal("Permanent Research", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
 	balance = UI.label("", 22, UI.GOLD)
-	screen.place(card, balance, 35, 124, 1400, 36)
+	screen.place(card, Art.image(Art.premium_reward_icon("research")), 35, 125, 32, 32)
+	screen.place(card, balance, 75, 124, 1360, 36)
 	var filters := [""]
 	filters.append_array(Research.DATA.branches.keys())
 	var filter_scroll := ScrollContainer.new()
@@ -59,7 +62,9 @@ func open(confirm_reset := false) -> void:
 	screen.place(card, map, 35, 254, 1184, 612)
 	var details: Panel = screen.panel(card, 1244, 254, 549, 612)
 	title = UI.label("", 31, UI.GOLD, true)
-	screen.place(details, title, 24, 18, 500, 55)
+	screen.place(details, title, 24, 18, 448, 55)
+	node_reward_icon = Art.image(null)
+	screen.place(details, node_reward_icon, 467, 23, 55, 50)
 	description = UI.label("", 23, UI.IVORY)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(details, description, 24, 90, 500, 195)
@@ -112,6 +117,7 @@ func _refresh() -> void:
 	for id: String in node.requires:
 		prereqs.append(Research.DATA.nodes[id].name + (" ✓" if profile.research_level(id) else ""))
 	title.text = node.name
+	node_reward_icon.texture = Art.premium_reward_icon("starting_lives") if node.effect.type == "starting_lives" else null
 	description.text = "%s · Tier %d\n%s · Level %d/%d\n\n%s\n\nPrerequisites\n%s" % [
 		Research.DATA.branches[node.branch].name, int(node.tier), map.node_state(selected), level, int(node.levels),
 		node.benefit, "\n".join(prereqs) if not prereqs.is_empty() else "None"]

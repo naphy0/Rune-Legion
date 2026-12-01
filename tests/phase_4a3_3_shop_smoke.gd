@@ -223,8 +223,8 @@ func _interface() -> void:
 		"Tap opens a floating relic tooltip")
 	panel.relic_buttons[0].pressed.emit()
 	check(not panel.relic_tooltip.visible, "Tapping the same slot dismisses the floating tooltip")
-	check(panel.relic_buttons[1].get_theme_stylebox("normal").border_color == panel.COLORS.SSR,
-		"Equipped slot has the item's rarity border")
+	check(panel.relic_buttons[1].get_theme_stylebox("normal").modulate_color == Color.WHITE.lerp(panel.COLORS.SSR, 0.30),
+		"Equipped socket tint reflects rarity")
 	screen.battle = Battle.new(run)
 	screen.refresh()
 	check(panel.relic_buttons[0].is_visible_in_tree() and not panel.relic_buttons[0].disabled,

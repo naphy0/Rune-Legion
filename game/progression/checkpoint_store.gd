@@ -67,3 +67,22 @@ static func commit(path: String, data: Dictionary, previous: Dictionary, reset :
 		write(path + ".bak", next)
 	next.erase("_checksum")
 	return next
+
+# A durable marker prevents an interrupted wipe from reopening the surviving backup.
+static func finish_progress_reset(marker: String, paths: PackedStringArray) -> Error:
+	for path in paths:
+		if path.is_empty():
+			continue
+		for suffix in ["", ".bak", ".recovery", ".tmp", ".bak.tmp", ".recovery.tmp"]:
+			var file: String = path + suffix
+			if DirAccess.dir_exists_absolute(file):
+				return ERR_CANT_CREATE
+			if FileAccess.file_exists(file):
+				var result := DirAccess.remove_absolute(file)
+				if result != OK:
+					return result
+	if FileAccess.file_exists(marker + ".tmp"):
+		var result := DirAccess.remove_absolute(marker + ".tmp")
+		if result != OK:
+			return result
+	return DirAccess.remove_absolute(marker)

@@ -136,8 +136,8 @@ func _dismiss() -> void:
 	else:
 		screen._update_tutorial()
 
-func help() -> void:
-	var panel: Panel = screen._modal("Help & Tutorials", "Read any lesson or replay context-sensitive guidance in your current campaign.", true)
+func help(back := Callable()) -> void:
+	var panel: Panel = screen._modal("Help & Tutorials", "Read any lesson or replay context-sensitive guidance in your current campaign.", true, back, true)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var list := UI.stack(true, 10)
@@ -155,8 +155,11 @@ func help() -> void:
 	screen.place(panel, feedback, 352, 917, 1300, 58)
 	screen.button(panel, "Replay Tutorial", func():
 		if model.replay():
-			screen._close()
-			screen._update_tutorial()
+			if back.is_valid():
+				back.call()
+			else:
+				screen._close()
+				screen._update_tutorial()
 		else:
 			feedback.text = "Tutorial progress could not be saved."
 	, 34, 917, 285, "gold")

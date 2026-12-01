@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Premium := preload("res://game/components/preparation_theme.gd")
 const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -21,25 +22,18 @@ var selected_id := ""
 func _init(campaign: Control, field_panel: Control) -> void:
 	screen = campaign
 	bar = field_panel
-	stock_glow = screen.panel(field_panel, 616, 805, 174, 64)
-	var glow := UI.surface(Color("#60452a"), UI.GOLD, 11)
-	glow.shadow_color = Color("#f5be65b0")
-	glow.shadow_size = 12
-	stock_glow.add_theme_stylebox_override("panel", glow)
-	stock_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stock_label = UI.label("NEW STOCK", 15, UI.GOLD)
-	stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	screen.place(field_panel, stock_label, 619, 783, 168, 22)
-	screen.place(field_panel, UI.label("Combat Relics", 19, UI.GOLD, true), 24, 779, 160, 29)
+	stock_glow = screen.prep_panel(field_panel, Rect2(690, 48, 55, 5), "gold_button", 2, 2)
+	stock_label = UI.label("NEW", 15, Premium.GOLD)
+	stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	screen.place(field_panel, stock_label, 680, 15, 67, 30)
+	screen.place(field_panel, UI.label("Combat Relics", 20, Premium.GOLD, true), 10, 12, 132, 49)
 	for slot in int(Run.Shop.DATA.max_slots):
-		var item := UI.button("")
-		item.custom_minimum_size = Vector2(0, 36)
+		var bounds := Rect2(154 + slot * 61, 12, 53, 51)
+		var item: Button = screen.prep_button(field_panel, "", _inspect.bind(slot), bounds, "socket")
+		Premium.premium_button(item, "relic_socket", Vector2.ZERO)
 		item.add_theme_font_size_override("font_size", 16)
-		item.pressed.connect(_inspect.bind(slot))
-		screen.place(field_panel, item, 24 + slot * 62, 812, 57, 49)
 		relic_buttons.append(item)
-	relic_tooltip = screen.panel(field_panel, 24, 684, 460, 114)
-	relic_tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	relic_tooltip = screen.prep_panel(field_panel, Rect2(18, -119, 460, 114), "foundry", 38, 36)
 	relic_tooltip.hide()
 	relic_tooltip.z_index = 1
 	relic_tooltip_text = UI.label("", 19, UI.IVORY)
@@ -63,20 +57,14 @@ func refresh_bar() -> void:
 		var locked: bool = slot >= int(shop.state.unlocked)
 		item.disabled = relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
-		item.icon = Art.texture("relics", relic.id) if not relic.is_empty() else null
-		item.add_theme_constant_override("icon_max_width", 17)
+		item.icon = Art.texture("relics", relic.id) if not relic.is_empty() else Premium.art("lock") if locked else null
+		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if relic.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
+		item.add_theme_constant_override("icon_max_width", 21)
 		if relic.is_empty():
-			item.text = "🔒" if locked else "◇"
+			item.text = "" if locked else "◇"
 		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
-		var tint: Color = COLORS.get(definition.get("rarity"), UI.LINE if locked else UI.MUTED)
-		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
-			var style := UI.surface(Color("#2b2041") if state == "hover" else Color("#211830"), tint, 7)
-			style.content_margin_left = 2
-			style.content_margin_right = 2
-			style.content_margin_top = 2
-			style.content_margin_bottom = 2
-			style.draw_center = state != "focus"
-			item.add_theme_stylebox_override(state, style)
+		var tint: Color = COLORS.get(definition.get("rarity"), Color("#b3a592"))
+		item.add_theme_stylebox_override("normal", Premium.premium_patch("relic_socket", Vector2.ZERO, Color.WHITE.lerp(tint, 0.30)))
 	update_relic_activity()
 
 func update_relic_activity() -> void:
@@ -157,6 +145,7 @@ func show_shop() -> void:
 	var next := shop.next_refresh()
 	var refresh_text := "Next refresh · Wave %d" % next if (run.wave_limit() == 0 or next <= run.wave_limit()) else "Final stock for this campaign"
 	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
+	screen.place(card, Art.image(Art.premium_reward_icon("combat_relic")), 525, 15, 45, 45)
 	var columns := 4 if shop.state.stock.size() > 6 else 3
 	var step := 1292.0 / columns
 	for index in shop.state.stock.size():
@@ -169,13 +158,14 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> void:
 	var capped := level >= int(Run.Shop.DATA.max_level)
 	var tint: Color = COLORS[relic.rarity]
 	var tile := _tile(card, pos, Vector2(width, 233), tint)
+	Premium.reward_card(tile, Premium.reward_style(relic.rarity), Vector2(width, 233))
 	var icon := Art.texture("relics", offer.id)
 	if icon != null:
-		screen.place(tile, Art.image(icon), 17, 12, 43, 43)
+		screen.place(tile, Art.image(icon), 25, 30, 36, 36)
 	var heading := UI.label(relic.name, 26 if width < 500 else 30, UI.IVORY, true)
 	heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	screen.place(tile, heading, 68 if icon != null else 20, 10, width - 87 if icon != null else width - 40, 47)
-	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 20, 58, width - 40, 37)
+	screen.place(tile, heading, 68 if icon != null else 25, 27, width - 95 if icon != null else width - 51, 40)
+	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 25, 65, width - 51, 32)
 	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, copy, 20, 100, width - 40, 61)
@@ -244,7 +234,7 @@ func _dialog(title: String, subtitle: String, back: Callable) -> Panel:
 	shade.color = Color.TRANSPARENT
 	screen.overlay = shade
 	screen.place(screen.ui, shade, 0, 0, 1920, 1080)
-	var card: Panel = screen.panel(shade, 524, 168, 1352, 766)
+	var card: Panel = screen.panel(shade, 472, 158, 1352, 766)
 	card.name = "BattlefieldShop"
 	screen.place(card, UI.label(title, 43, UI.GOLD, true), 30, 18, 1040, 62)
 	screen.place(card, UI.label(subtitle, 22, UI.MUTED), 30, 83, 1250, 40)

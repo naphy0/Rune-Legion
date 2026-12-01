@@ -1,5 +1,6 @@
 extends "res://game/progression/run.gd"
 
+const DEFAULT_PATH := "user://legion_active_run.json"
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
@@ -42,7 +43,7 @@ var resumed_checkpoint := false
 var pending: Dictionary = {}
 var symbol_weights := PackedFloat32Array()
 
-func _init(player: Profile, checkpoint := "user://legion_active_run.json", auto_start := true) -> void:
+func _init(player: Profile, checkpoint := DEFAULT_PATH, auto_start := true) -> void:
 	super(player)
 	for symbol: String in CATALOG.classes:
 		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
