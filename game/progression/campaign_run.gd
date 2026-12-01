@@ -1217,7 +1217,13 @@ func load_run() -> bool:
 		profile.campaign_active = active
 		if pending.is_empty():
 			compact_reserves()
-		if data.version < SAVE_VERSION:
+		var missing := shop.missing_stock_tail(run_id) if active and pending.is_empty() else []
+		if not missing.is_empty():
+			var saved_count: int = shop.state.stock.size()
+			shop.state.stock.append_array(missing)
+			if not save():
+				shop.state.stock.resize(saved_count)
+		elif data.version < SAVE_VERSION:
 			save()
 		return true
 	return false

@@ -292,10 +292,15 @@ func _ready() -> void:
 	place(hero_panel, UI.label("Class & unit skills", 20, UI.GOLD, true), 30, 500, 289, 28)
 	for index in 2 + Growth.DATA.imprint_slots.size():
 		var skill := prep_button(hero_panel, "", _inspect_skill.bind(index), Rect2(30 + 59 * index, 530, 53, 62), "secondary")
-		skill.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		skill.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		skill.add_theme_constant_override("icon_max_width", 27)
-		skill.add_theme_font_size_override("font_size", 17)
+		var icon := Art.image(null)
+		icon.name = "SkillIcon"
+		place(skill, icon, 13, 5, 27, 27)
+		var caption := UI.label("", 17, UI.IVORY)
+		caption.name = "SkillCaption"
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		place(skill, caption, 2, 37, 49, 21)
 		inspection_skills.append(skill)
 	inspection_skill_detail = UI.label("", 17, UI.IVORY)
 	inspection_skill_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -827,24 +832,24 @@ func _refresh_inspection_skills(hero: Dictionary) -> void:
 	if key != inspection_key:
 		inspection_key = key
 		inspection_skill_index = -1
-	var class_skill := inspection_skills[0]
-	class_skill.icon = Art.texture("symbols", String(hero["class"]).to_lower())
-	class_skill.text = "Class"
-	class_skill.tooltip_text = "%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]]
+	_set_inspection_skill(0, Art.texture("symbols", String(hero["class"]).to_lower()), "Class",
+		"%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]])
 	for index in range(1, inspection_skills.size()):
-		var skill := inspection_skills[index]
 		var slot := index - 2
 		var id: String = hero.native_imprint if index == 1 else (hero.imprints[slot] if slot < hero.imprints.size() else "")
 		if id.is_empty():
-			skill.icon = null
-			skill.text = "—"
-			skill.tooltip_text = "Empty skill slot" if slot < Growth.unlocked_slots(hero.level) else "Unlocks at level %d" % Growth.DATA.imprint_slots[slot]
+			var description := "Empty skill slot" if slot < Growth.unlocked_slots(hero.level) else "Unlocks at level %d" % Growth.DATA.imprint_slots[slot]
+			_set_inspection_skill(index, null, "—", description)
 		else:
 			var rank: int = hero.unit_skills[id]
-			skill.icon = Art.texture("relics", UNIT_SKILL_ICONS[id])
-			skill.text = Growth.rank_name(rank)
-			skill.tooltip_text = Growth.skill_text(id, rank)
+			_set_inspection_skill(index, Art.texture("relics", UNIT_SKILL_ICONS[id]), Growth.rank_name(rank), Growth.skill_text(id, rank))
 	inspection_skill_detail.text = "" if inspection_skill_index < 0 else inspection_skills[inspection_skill_index].tooltip_text
+
+func _set_inspection_skill(index: int, texture: Texture2D, text: String, description: String) -> void:
+	var skill := inspection_skills[index]
+	skill.get_node("SkillIcon").texture = texture
+	skill.get_node("SkillCaption").text = text
+	skill.tooltip_text = description
 
 func _inspect_skill(index: int) -> void:
 	inspection_skill_index = index if inspection_skill_index != index else -1

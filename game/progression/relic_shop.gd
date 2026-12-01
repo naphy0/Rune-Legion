@@ -43,10 +43,32 @@ func refresh(wave: int, run_id: String) -> void:
 	var period := 1 + ((wave - 1) / int(DATA.refresh_interval)) * int(DATA.refresh_interval)
 	if period <= int(state.refresh_wave):
 		return
+	state.stock = _roll_stock(period, run_id)
+	state.refresh_wave = period
+	state.unread_stock = not state.stock.is_empty()
+
+func missing_stock_tail(run_id: String) -> Array:
+	if state.stock.is_empty() or state.stock.size() >= offer_count or int(state.refresh_wave) < 1:
+		return []
+	var sold := {}
+	for offer: Dictionary in state.stock:
+		if offer.sold:
+			sold[offer.id] = true
+	var original := _roll_stock(int(state.refresh_wave), run_id, sold)
+	if original.size() <= state.stock.size():
+		return []
+	# Keep the saved ordering and purchases. Restore a suffix only when the saved offers match the replay.
+	for index in state.stock.size():
+		if state.stock[index].id != original[index].id:
+			return []
+	return original.slice(state.stock.size())
+
+func _roll_stock(period: int, run_id: String, sold := {}) -> Array:
 	var random := RandomNumberGenerator.new()
 	random.seed = hash("%s:relics:%d" % [run_id, period])
-	var candidates: Array = DATA.relics.keys().filter(func(id): return level(id) < int(DATA.max_level) and float(rarity_weights[definition(id).rarity]) > 0)
-	state.stock = []
+	var candidates: Array = DATA.relics.keys().filter(func(id):
+		return (level(id) < int(DATA.max_level) or sold.has(id)) and float(rarity_weights[definition(id).rarity]) > 0)
+	var stock := []
 	for draw in mini(offer_count, candidates.size()):
 		var counts := {}
 		for id: String in candidates:
@@ -56,9 +78,8 @@ func refresh(wave: int, run_id: String) -> void:
 		for id: String in candidates:
 			var rarity: String = definition(id).rarity
 			weights.append(float(rarity_weights[rarity]) / int(counts[rarity]))
-		state.stock.append({"id": candidates.pop_at(random.rand_weighted(weights)), "sold": false})
-	state.refresh_wave = period
-	state.unread_stock = not state.stock.is_empty()
+		stock.append({"id": candidates.pop_at(random.rand_weighted(weights)), "sold": false})
+	return stock
 
 func can_buy(index: int) -> bool:
 	if index < 0 or index >= state.stock.size():
