@@ -411,7 +411,7 @@ func _ready() -> void:
 	elif run.active:
 		_resume_campaign()
 	elif not run.result.is_empty():
-		_return_after_campaign()
+		_results()
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
@@ -1344,13 +1344,17 @@ func _can_quit() -> bool:
 func _prompt_quit() -> void:
 	if not _can_quit() or is_instance_valid(overlay):
 		return
-	var card := _modal("Quit Campaign?", "Your current campaign will be permanently abandoned. You keep your earned Rune Crystals and permanent progression.", true)
-	card.get_node("ModalBack").hide()
+	var card := _centered_dialog(Vector2(600, 300))
 	quit_dialog = true
-	button(card, "Cancel", _close, 30, 176, 180).grab_focus()
-	var feedback := UI.label("", 23, Color("#ffadb6"))
-	place(card, feedback, 30, 248, 1100, 48)
-	button(card, "Confirm Quit", _confirm_quit.bind(feedback), 230, 176, 250, "gold")
+	place(card, UI.label("Quit Campaign?", 38, UI.GOLD, true), 32, 21, 536, 52)
+	var warning := UI.label("This permanently abandons the current campaign. You keep your earned Rune Crystals and permanent progression.", 22, UI.IVORY)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, warning, 32, 84, 536, 82)
+	var feedback := UI.label("", 18, Color("#ffadb6"))
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, feedback, 32, 168, 536, 44)
+	button(card, "Cancel", _close, 32, 218, 248).grab_focus()
+	button(card, "Confirm Quit", _confirm_quit.bind(feedback), 320, 218, 248, "gold")
 
 func _confirm_quit(feedback: Label) -> void:
 	if not quit_dialog or not _can_quit():
@@ -1367,10 +1371,6 @@ func _confirm_quit(feedback: Label) -> void:
 	relic_finish_time = 0.0
 	_main_menu("Campaign abandoned. Earned Rune Crystals were kept.")
 
-func _return_after_campaign() -> void:
-	paused = false
-	_main_menu("Campaign cleared. Rewards saved." if run.result == "Victory" else "Campaign ended. Records saved.")
-
 func _pause() -> void:
 	if battle != null and battle.finished:
 		if relic_finish_time <= 0.0:
@@ -1380,7 +1380,7 @@ func _pause() -> void:
 			status("Recovered the completed battle.")
 			refresh()
 			if not run.active:
-				_return_after_campaign()
+				_results()
 		else:
 			status(profile.notice)
 	elif run.active:
@@ -1470,7 +1470,7 @@ func _finish_battle() -> void:
 	if run.active:
 		core_panel.notify(run.cores.notices)
 	else:
-		_return_after_campaign()
+		_results()
 
 func _clear_wave_rewards() -> void:
 	for child in wave_rewards.get_children():
@@ -1496,18 +1496,27 @@ func _open_skill_shop() -> void:
 		relic_shop_panel.show_shop()
 		relic_shop_panel.refresh_bar()
 
-func _modal(title: String, subtitle: String, modal_focus := false, back := Callable(), premium_style := false) -> Panel:
+func _dialog_shade(color: Color, modal_focus: bool) -> ColorRect:
 	_close()
 	if modal_focus:
 		_cover_keyboard_focus()
 	var shade := ColorRect.new()
-	shade.color = Color("#090712ed")
+	shade.color = color
 	overlay = shade
-	place(ui, shade, 0, 0, 1920, 1080)
+	place(ui, shade, 0, 0, DESIGN.x, DESIGN.y)
 	_update_tutorial()
+	return shade
+
+func _centered_dialog(bounds: Vector2) -> Panel:
+	var shade := _dialog_shade(Color("#090712b8"), true)
+	var origin := (DESIGN - bounds) * 0.5
+	var card := panel(shade, origin.x, origin.y, bounds.x, bounds.y)
+	card.add_theme_stylebox_override("panel", Premium.premium_patch("panel_background", Vector2(24, 19), Color("#776580")))
+	return card
+
+func _modal(title: String, subtitle: String, modal_focus := false, back := Callable(), premium_style := false) -> Panel:
+	var shade := _dialog_shade(Color("#090712ed"), modal_focus)
 	var card := panel(shade, 46, 40, 1828, 1000)
-	if title in ["Victory", "Defeat"]:
-		_paint(card, Art.texture("environment", "sanctum", Art.SANCTUM), Rect2(2, 2, 1824, 996))
 	place(card, UI.label(title, 50, UI.GOLD, true), 28, 12, 1470, 73)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 30, 90, 1700, 40)
 	if premium_style:
@@ -1783,7 +1792,7 @@ func _resume_campaign() -> void:
 		status("The previous battle is waiting to be saved.")
 	if not run.active:
 		refresh()
-		_return_after_campaign()
+		_results()
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
 	elif run.has_core_offer():
@@ -1928,34 +1937,45 @@ func _research(_focus := "rare") -> void:
 	permanent_research.open()
 
 func _results() -> void:
-	var card := _modal(run.result, "%s  ·  %s" % [run.chapter_name(), run.difficulty], true, _main_menu)
-	if Visuals.decorative():
-		card.modulate = Color("#d9c9ff") if run.result == "Defeat" else Color("#ffe2ad")
-		create_tween().tween_property(card, "modulate", Color.WHITE, 0.55)
-	var complete := run.result == "Victory" and Campaign.DATA.chapters.has(run.chapter_id)
-	var reward := panel(card, 1274, 165, 470, 543)
-	Premium.reward_card(reward, "boss" if complete else "standard", Vector2(470, 543))
-	place(reward, Art.image(Art.premium_reward_icon("crystals")), 171, 73, 128, 128)
-	var total := UI.label("%d Rune Crystals" % (run.earned + run.bonuses), 36, UI.GOLD, true)
-	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	place(reward, total, 40, 220, 390, 61)
-	var reward_label := UI.label("Campaign completion" if complete else "Run rewards", 24, UI.IVORY)
-	reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	place(reward, reward_label, 40, 297, 390, 42)
+	if run.result not in ["Victory", "Defeat"] or not run.pending.is_empty():
+		return
+	paused = false
+	var won := run.result == "Victory"
+	var heading_tint := UI.GOLD if won else Color("#ff798b")
+	var card := _centered_dialog(Vector2(810, 520))
+	var title := UI.label(run.result, 54, heading_tint, true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(card, title, 30, 24, 750, 68)
+	var campaign := UI.label("%s  ·  %s" % [run.chapter_name(), run.difficulty], 23, UI.IVORY)
+	campaign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(card, campaign, 30, 92, 750, 36)
+
+	var statistics := panel(card, 40, 153, 425, 263)
+	statistics.add_theme_stylebox_override("panel", UI.surface(Color("#171023f2"), UI.LINE))
 	var peak := str(run.highest) if run.wave_limit() == 0 else "%d / %d" % [run.highest, run.wave_limit()]
 	var lines := [
-		"Highest wave reached   %s" % peak,
-		"Enemies defeated   %d" % run.defeated,
-		"Bosses defeated   %d" % run.bosses,
-		"Rune Crystals earned   %d" % run.earned,
-		"First-time bonuses   %d" % run.bonuses,
-		"Total permanent currency earned   %d" % (run.earned + run.bonuses)
+		["Highest wave reached", peak],
+		["Enemies defeated", str(run.defeated)],
+		["Bosses defeated", str(run.bosses)],
+		["Rune Crystals earned", str(run.earned)],
+		["First-time bonuses", str(run.bonuses)],
 	]
-	var statistics := panel(card, 28, 151, 1208, 464)
-	statistics.add_theme_stylebox_override("panel", UI.surface(Color("#171023d9"), UI.LINE))
 	for index in lines.size():
-		place(card, UI.label(lines[index], 34, UI.GOLD if index == 5 else UI.IVORY), 48, 165 + index * 72, 1200, 64)
-	button(card, "Research", _research, 48, 680, 250)
-	if not run.chapter_id.is_empty():
-		button(card, "Retry", _request_new_run.bind(run.chapter_id, run.difficulty), 317, 680, 250, "gold")
-	button(card, "Campaign selection", _campaign, 586 if not run.chapter_id.is_empty() else 317, 680, 300)
+		var y := 19 + index * 46
+		place(statistics, UI.label(lines[index][0], 22, UI.IVORY), 20, y, 283, 36)
+		var value := UI.label(lines[index][1], 22, UI.GOLD)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		place(statistics, value, 307, y, 96, 36)
+
+	var reward := panel(card, 487, 153, 283, 263)
+	var complete := won and Campaign.DATA.chapters.has(run.chapter_id)
+	Premium.reward_card(reward, "boss" if complete else "standard", Vector2(283, 263))
+	place(reward, Art.image(Art.premium_reward_icon("crystals")), 99, 47, 85, 85)
+	var total := UI.label(str(run.earned + run.bonuses), 34, UI.GOLD, true)
+	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, total, 27, 136, 229, 45)
+	var caption := UI.label("Total Rune Crystals", 21, UI.IVORY)
+	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(reward, caption, 27, 181, 229, 34)
+
+	button(card, "Okay", _main_menu, 297, 438, 216, "gold").grab_focus()
