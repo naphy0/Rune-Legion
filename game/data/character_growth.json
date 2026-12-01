@@ -24,12 +24,16 @@
   "chain_radius": 220,
   "native_imprints": {
     "Knight": "forge_edge",
+    "Archer": "keen_volley",
     "Mage": "echo_thread",
-    "Assassin": "echo_thread",
-    "Healer": "echo_thread",
+    "Assassin": "shadow_pierce",
+    "Healer": "mending_light",
     "Tank": "stone_rebuff"
   },
   "imprints": {
+    "keen_volley": {"name": "Keen Volley", "effect": "opening_strike", "value": 0.15},
+    "shadow_pierce": {"name": "Shadow Pierce", "effect": "pierce", "value": 0.18},
+    "mending_light": {"name": "Mending Light", "effect": "mending", "value": 0.20},
     "forge_edge": {
       "name": "Forge Edge",
       "effect": "strike",

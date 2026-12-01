@@ -1,6 +1,8 @@
 extends RefCounted
 
 const DATA := preload("res://game/data/character_growth.json").data
+const MAX_SKILL_RANK := 5
+const RANK_NAMES := ["I", "II", "III", "IV", "V"]
 const STAT_NAMES := {"attack": "Attack", "hp": "Health", "defense": "Defense", "speed": "Speed"}
 
 static func xp_at(level: int) -> int:
@@ -38,6 +40,9 @@ static func unlocked_slots(level_value: int) -> int:
 static func effect_text(effect: Dictionary) -> String:
 	var value := float(effect.value)
 	match effect.effect:
+		"opening_strike": return "+%d%% damage against enemies above 75%% health" % roundi(value * 100)
+		"mending": return "+%d%% healing on casts, or recover that share of damage dealt" % roundi(value * 100)
+		"pierce": return "Ignores %d%% of enemy armor" % roundi(value * 100)
 		"strike": return "+%d%% damage on hits" % roundi(value * 100)
 		"chain": return "Echoes %d%% of hit damage to one nearby enemy within %d range" % [roundi(value * 100), DATA.chain_radius]
 		"push": return "Hits knock enemies back up to %d distance" % value
@@ -46,3 +51,14 @@ static func effect_text(effect: Dictionary) -> String:
 		"heal": return "+%d%% healing per cast" % roundi(value * 100)
 		"guard": return "%d%% less direct damage taken" % roundi(value * 100)
 	return ""
+
+static func rank_name(rank: int) -> String:
+	return RANK_NAMES[clampi(rank, 1, MAX_SKILL_RANK) - 1]
+
+static func skill_definition(id: String, rank: int) -> Dictionary:
+	var skill: Dictionary = DATA.imprints[id].duplicate()
+	skill.value *= 1.0 + (rank - 1) * 0.25
+	return skill
+
+static func skill_text(id: String, rank: int) -> String:
+	return "%s %s  ·  %s" % [DATA.imprints[id].name, rank_name(rank), effect_text(skill_definition(id, rank))]

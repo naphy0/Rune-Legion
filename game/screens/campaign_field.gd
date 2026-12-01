@@ -17,6 +17,7 @@ signal absorption_dropped(donor: String, target: String)
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
 const FRIENDLY_SCALE := 1.24
+const COMBATANT_VISUAL_SCALE := 2.0
 const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
@@ -55,6 +56,7 @@ const RELIC_ART := {
 const MAX_PREMIUM_EFFECTS := 8
 var combat_art: Dictionary = {}
 var finish_animation_time := 0.0
+var render_units: Array[Dictionary] = []
 var battle: Battle
 var selected := -1
 var source := -1
@@ -300,24 +302,22 @@ func _draw_premium_effects() -> Array[int]:
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
 		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
-		if event.get("visual_action", "") == "cast" and not event.heal:
-			effect = "fireball"
-		if effect == "hit_spark":
-			if event.age < 0.20:
-				continue
-			var impact := event.duplicate()
-			impact.age -= 0.20
-			event = impact
-		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.31):
+		match event.get("visual_action", ""):
+			"cast":
+				effect = "fireball"
+			"chain":
+				effect = "lightning"
+		if _paint_combat_effect(effect, event, 0.31, 0.20 if effect == "hit_spark" else 0.0):
 			drawn += 1
 			if drawn == MAX_PREMIUM_EFFECTS:
 				break
 	return illustrated
 
-func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) -> bool:
-	if event.age >= lifetime:
+func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0) -> bool:
+	var age: float = event.age - delay
+	if age < 0.0 or age >= lifetime:
 		return false
-	var progress: float = event.age / lifetime
+	var progress := age / lifetime
 	var origin := ground_point(event.from)
 	var target := ground_point(event.to)
 	var point := target + Vector2(0, -18)
@@ -325,8 +325,8 @@ func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float) ->
 	if effect in ["sword_slash", "fireball"]:
 		angle = (target - origin).angle()
 	if effect == "fireball":
-		point = origin.lerp(target, minf(1.0, event.age / 0.20)) + Vector2(0, -18)
-	var frame := Motion.sample("effects", effect.replace("_", "-"), event.age, lifetime)
+		point = origin.lerp(target, minf(1.0, age / 0.20)) + Vector2(0, -18)
+	var frame := Motion.sample("effects", effect.replace("_", "-"), age, lifetime)
 	var texture: Texture2D
 	var bounds: Rect2
 	if not frame.is_empty():
@@ -370,15 +370,19 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		var units := display.units.duplicate() if battle != null else preparation_units()
+		render_units.clear()
 		if battle != null:
-			units.sort_custom(_depth_order)
-		for unit in units:
+			var time := battle.elapsed + finish_animation_time
+			for unit: Dictionary in battle.units:
+				if unit.hp > 0 or time - unit.get("visual_death_at", -INF) < Motion.DEATH_TIME:
+					render_units.append(unit)
+			render_units.sort_custom(_depth_order)
+		else:
+			render_units.assign(preparation_units())
+		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
-				var on_ground: Dictionary = unit.duplicate()
-				on_ground.position = ground_point(unit.position)
-				RelicEffects.draw_states(self, battle, on_ground)
+				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
 	if battle == null and not dragging and selected >= 0 and selected < run.capacity:
 		var hero := run.hero_at(selected)
 		if not hero.is_empty():
@@ -406,6 +410,7 @@ func _draw() -> void:
 	_draw_health_bars(health_bars)
 	if battle != null:
 		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
+		_draw_skill_feedback()
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
@@ -447,20 +452,25 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	var padded := source.get_size() + padding * 2
 	var border := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
 	var glow := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
-	for y in source.get_height():
-		for x in source.get_width():
-			var alpha := source.get_pixel(x, y).a
-			if alpha < 0.35:
-				continue
-			var center := Vector2i(x, y) + padding
-			for offset_y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-				for offset_x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-					var distance := offset_x * offset_x + offset_y * offset_y
-					if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
-						var pixel := center + Vector2i(offset_x, offset_y)
-						glow.set_pixelv(pixel, Color.WHITE)
-						if distance <= 9:
-							border.set_pixelv(pixel, Color.WHITE)
+	source.convert(Image.FORMAT_RGBA8)
+	var pixels := source.get_data()
+	for index in range(0, pixels.size(), 4):
+		pixels[index] = 255
+		pixels[index + 1] = 255
+		pixels[index + 2] = 255
+		pixels[index + 3] = 255 if pixels[index + 3] >= 90 else 0
+	var mask := Image.create_from_data(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8, pixels)
+	var region := Rect2i(Vector2i.ZERO, mask.get_size())
+	# Stamp the whole alpha mask with native image blits instead of expanding
+	# every opaque pixel through a nested GDScript loop.
+	for y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+		for x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
+			var distance := x * x + y * y
+			if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
+				var offset := padding + Vector2i(x, y)
+				glow.blit_rect_mask(mask, mask, region, offset)
+				if distance <= 9:
+					border.blit_rect_mask(mask, mask, region, offset)
 	var result := {"border": ImageTexture.create_from_image(border),
 		"glow": ImageTexture.create_from_image(glow), "source_size": Vector2(source.get_size())}
 	outlines[asset] = result
@@ -544,7 +554,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		return
 	if fade <= 0.0:
 		return
-	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - factor))
+	var visual_factor := factor * COMBATANT_VISUAL_SCALE
+	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
 	point = ground_point(point)
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
@@ -567,8 +578,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
-	draw_set_transform(pivot, tilt, Vector2(facing, 1) * factor * stretch)
-	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
+	draw_circle(point + Vector2(0, FOOT_OFFSET * base_factor), 26, Color("#100d1c99"), true, -1, true)
+	draw_set_transform(pivot, tilt, Vector2(facing, 1) * visual_factor * stretch)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
 	if not frame.is_empty():
@@ -599,7 +610,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if not alive:
 		return
 	var bar_width := 52.0 * factor / base_factor
-	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * factor - 7)), Vector2(bar_width, 5))
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * visual_factor - 7)), Vector2(bar_width, 5))
 	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
@@ -624,6 +635,23 @@ func _draw_warning(warning: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 	if active:
 		draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
+
+func _draw_skill_feedback() -> void:
+	var font := ThemeDB.fallback_font
+	var rows := {}
+	for event: Dictionary in battle.skill_events:
+		var age: float = battle.elapsed + finish_animation_time - event.time
+		if age >= Battle.SKILL_FEEDBACK_TIME:
+			continue
+		var row: int = rows.get(event.slot, 0)
+		rows[event.slot] = row + 1
+		var caption: String = event.name
+		var width := font.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var feet := ground_point(event.position)
+		var position := Vector2(feet.x - width * 0.5, maxf(22.0, feet.y - 142.0 - age * 22.0 - row * 21.0))
+		var alpha := clampf((Battle.SKILL_FEEDBACK_TIME - age) * 4.0, 0.0, 1.0)
+		draw_string_outline(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 6, Color(0.06, 0.03, 0.08, alpha))
+		draw_string(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(UI.GOLD, alpha))
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")

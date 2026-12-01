@@ -33,23 +33,6 @@ static func state(unit: Dictionary, time: float) -> String:
 		return "walk"
 	return "idle"
 
-# A clip is a sequence of positive frame durations in seconds. Sampling uses
-# the simulation clock so pausing or changing speed needs no playback state.
-static func frame_index(durations: PackedFloat32Array, age: float, loop: bool) -> int:
-	if durations.is_empty():
-		return -1
-	var total := 0.0
-	for duration in durations:
-		total += duration
-	if total <= 0.0:
-		return 0
-	var time := fposmod(age, total) if loop else clampf(age, 0.0, total)
-	for index in durations.size():
-		time -= durations[index]
-		if time < 0.0:
-			return index
-	return durations.size() - 1
-
 const SHEETS := "res://assets/visuals/animation/"
 const ALLIES := {
 	"Knight": "swordsman", "Archer": "forest-archer", "Mage": "cozy-witch",
@@ -126,7 +109,10 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 		time = clampf(time / window, 0.0, 1.0) * data.duration
 		if reverse:
 			time = data.duration - time
-	var index := frame_index(data.durations, time, data.loop and window <= 0.0)
+	if data.loop and window <= 0.0:
+		time = fposmod(time, data.duration)
+	var edges: PackedFloat32Array = data.edges
+	var index := mini(edges.bsearch(time, false), edges.size() - 1)
 	if index < 0:
 		return {}
 	if not data.cache.has(index):
@@ -162,7 +148,7 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 	if image.is_compressed():
 		image.decompress()
 	var frames: Array[Dictionary] = []
-	var durations := PackedFloat32Array()
+	var edges := PackedFloat32Array()
 	var duration := 0.0
 	var names: Array = metadata.data.frames.keys()
 	names.sort()
@@ -173,9 +159,9 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 			row.pivot.y * row.sourceSize.h - row.spriteSourceSize.y)
 		frames.append({"region": region, "anchor": anchor})
 		var step := float(row.duration) / 1000.0
-		durations.append(step)
 		duration += step
-	return {"frames": frames, "durations": durations, "duration": duration,
+		edges.append(duration)
+	return {"frames": frames, "edges": edges, "duration": duration,
 		"loop": metadata.data.meta.loop, "image": image, "cache": {}}
 
 static func healer_texture(frame: Dictionary) -> Texture2D:
@@ -190,3 +176,9 @@ static func healer_texture(frame: Dictionary) -> Texture2D:
 					image.set_pixel(x, y, color)
 		frame.healer_texture = ImageTexture.create_from_image(image)
 	return frame.healer_texture
+
+static func portrait(kind: String, fallback: Texture2D) -> Texture2D:
+	var frame := sample(ALLIES.get(kind, ""), "idle", 0.0)
+	if not frame.has("texture"):
+		return fallback
+	return healer_texture(frame) if kind == "Healer" else frame.texture

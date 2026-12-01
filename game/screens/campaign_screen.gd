@@ -240,9 +240,10 @@ func _ready() -> void:
 	info_button = prep_button(machine, "", _show_odds, Rect2(269, 590, 48, 48), "secondary", "info")
 	info_button.tooltip_text = "Symbol and recruitment probabilities"
 	starter_button = prep_button(machine, "Call a starter knight", _call_starter, Rect2(31, 644, 286, 47))
-	starter_button.tooltip_text = "An opening recruit when you have no heroes and cannot spin."
+	starter_button.tooltip_text = "A free recruit when your army is empty and you cannot spin."
 	cascade_label = UI.label("", 18, Premium.GOLD)
 	cascade_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cascade_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(machine, cascade_label, 34, 649, 281, 38)
 
 	odds_panel = Control.new()
@@ -488,6 +489,7 @@ func refresh() -> void:
 	else:
 		briefing.tooltip_text = ""
 	starter_button.visible = ready and not absorbing and run.can_call_starter()
+	cascade_label.visible = not starter_button.visible
 	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
 	reserve_scroll.visible = overflow > 0 and battle == null
@@ -534,7 +536,7 @@ func refresh() -> void:
 	if hero_panel.visible:
 		machine.hide()
 		odds_panel.hide()
-		inspection_sprite.texture = Sprites.character_portrait(hero)
+		inspection_sprite.texture = Battle.CombatAnimation.portrait(hero["class"], Sprites.character_portrait(hero))
 		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
 		var description := _character_text(hero)
 		if detail.text != description:
@@ -698,6 +700,8 @@ func _update_tutorial() -> void:
 			for socket in core_panel.sockets:
 				if not socket.disabled and socket.is_visible_in_tree():
 					allowed.append(socket)
+	if starter_button.is_visible_in_tree():
+		allowed.append(starter_button)
 	guide.show_lesson(lesson, anchors.get(lesson.get("target", "")), allowed)
 
 func _can_teach_capacity() -> bool:
@@ -782,7 +786,7 @@ func _update_odds() -> void:
 	odds_text.text = "\n".join(lines)
 
 func _call_starter() -> void:
-	if not rolling and battle == null and run.call_starter():
+	if not rolling and battle == null and not is_instance_valid(overlay) and run.call_starter():
 		status("A starter Knight joined your formation.")
 		_show_summons([{"class": "Knight", "rarity": "N", "basis_points": 10000}])
 		refresh()
@@ -807,17 +811,16 @@ func _character_text(hero: Dictionary) -> String:
 		var option: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][hero.promotions[tier]]
 		lines.append("%s  ·  %s" % [option.name, Growth.effect_text(option)])
 	if not hero.native_imprint.is_empty():
-		var imprint: Dictionary = Growth.DATA.imprints[hero.native_imprint]
-		lines.append("%s  ·  %s" % [imprint.name, Growth.effect_text(imprint)])
+		lines.append("Unique skill   " + Growth.skill_text(hero.native_imprint, hero.unit_skills[hero.native_imprint]))
 	var unlocked := Growth.unlocked_slots(hero.level)
 	for index in Growth.DATA.imprint_slots.size():
 		if index < hero.imprints.size():
-			var imprint: Dictionary = Growth.DATA.imprints[hero.imprints[index]]
-			lines.append("%s  ·  %s" % [imprint.name, Growth.effect_text(imprint)])
+			var id: String = hero.imprints[index]
+			lines.append(Growth.skill_text(id, hero.unit_skills[id]))
 		elif index < unlocked:
-			lines.append("Imprint slot %d   ·   Open" % (index + 1))
+			lines.append("Skill slot %d   ·   Open" % (index + 1))
 		else:
-			lines.append("Imprint slot %d   ·   Unlocks at level %d" % [index + 1, Growth.DATA.imprint_slots[index]])
+			lines.append("Skill slot %d   ·   Unlocks at level %d" % [index + 1, Growth.DATA.imprint_slots[index]])
 	return "
 ".join(lines)
 
@@ -996,41 +999,33 @@ func _show_absorb_preview(key: String) -> void:
 	var choice := OptionButton.new()
 	UI.style_choice(choice)
 	choice.add_theme_font_size_override("font_size", 21)
-	choice.add_item("Continue without inheriting an imprint")
+	choice.add_item("Keep existing skills")
 	var choices := [{"id": "", "replace": -1}]
 	var imprint_icon := Art.premium_reward_icon("promotion")
 	choice.add_theme_constant_override("icon_max_width", 27)
 	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
-	var full: bool = recipient.imprints.size() >= preview.slots
-	for id: String in preview.imprints:
-		if preview.slots == 0:
-			break
-		var imprint: Dictionary = Growth.DATA.imprints[id]
-		if full:
-			for index in recipient.imprints.size():
-				var replaced: Dictionary = Growth.DATA.imprints[recipient.imprints[index]]
-				choice.add_item("%s replaces %s" % [imprint.name, replaced.name])
-				if imprint_icon != null:
-					choice.set_item_icon(choice.item_count - 1, imprint_icon)
-				choices.append({"id": id, "replace": index})
+	for option: Dictionary in preview.skill_options:
+		var title := "%s %s" % [Growth.DATA.imprints[option.id].name, Growth.rank_name(option.rank)]
+		if option.upgrade:
+			choice.add_item("Upgrade " + title)
+		elif option.replace >= 0:
+			choice.add_item("%s replaces %s" % [title, Growth.DATA.imprints[recipient.imprints[option.replace]].name])
 		else:
-			choice.add_item("Inherit " + imprint.name)
-			if imprint_icon != null:
-				choice.set_item_icon(choice.item_count - 1, imprint_icon)
-			choices.append({"id": id, "replace": -1})
-	var heading := "Choose an imprint to inherit" if choices.size() > 1 else "No eligible imprint to inherit"
-	if full and choices.size() > 1:
-		heading = "Imprint slots full · Choose a replacement"
+			choice.add_item("Inherit " + title)
+		if imprint_icon != null:
+			choice.set_item_icon(choice.item_count - 1, imprint_icon)
+		choices.append(option)
+	var heading := "Choose a skill to inherit or upgrade" if choices.size() > 1 else "No eligible skill to inherit or upgrade"
 	place(card, UI.label(heading, 23, UI.GOLD), 25, 310, 730, 42)
 	place(card, choice, 25, 357, 745, 60)
 	var description := UI.label("", 22, UI.MUTED)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	place(card, description, 25, 429, 745, 70)
 	choice.item_selected.connect(func(index: int):
-		description.text = Growth.effect_text(Growth.DATA.imprints[choices[index].id]) if index > 0 else "")
+		description.text = Growth.skill_text(choices[index].id, choices[index].rank) if index > 0 else "")
 	if choices.size() > 1 and _tutorial_enabled() and not tutorial.is_done("imprint"):
 		tutorial.observe({"imprint": true})
-		place(card, UI.label("Imprints change combat. Inheriting one is optional.", 19, UI.GOLD), 25, 502, 745, 33)
+		place(card, UI.label("You can absorb the XP and keep your existing skills.", 19, UI.GOLD), 25, 502, 745, 33)
 	var target := absorb_target
 	var cancel := button(card, "Cancel", _cancel_preview, 25, 550, 216)
 	cancel.grab_focus()
@@ -1461,6 +1456,9 @@ func _settle() -> void:
 		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
 		if unit.hp <= 0 and death_age < Battle.CombatAnimation.DEATH_TIME and not Battle.CombatAnimation.actor_for(unit).is_empty():
 			relic_finish_time = maxf(relic_finish_time, Battle.CombatAnimation.DEATH_TIME - death_age)
+	if not battle.skill_events.is_empty():
+		var skill_age: float = battle.elapsed - battle.skill_events.back().time
+		relic_finish_time = maxf(relic_finish_time, 0.45 - skill_age)
 	if relic_finish_time > 0.0:
 		pause_button.disabled = true
 		quit_button.disabled = true
