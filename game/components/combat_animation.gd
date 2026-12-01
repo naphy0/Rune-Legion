@@ -5,6 +5,8 @@ const ACTION_TIME := 0.29
 const HIT_TIME := 0.22
 const REVIVAL_TIME := 0.36
 const DEATH_TIME := 0.45
+const PROJECTILE_TIME := 0.16
+const BOW_RELEASE := 0.5 # Frame five of the eight-frame Archer sheet.
 
 static func direction(unit: Dictionary) -> Vector2:
 	return unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
@@ -15,19 +17,32 @@ static func aim(unit: Dictionary, toward: Vector2) -> void:
 	elif not toward.is_zero_approx():
 		unit.visual_direction = Vector2(direction(unit).x, toward.y)
 
+static func visible_health(unit: Dictionary, time: float) -> float:
+	if time < unit.get("visual_hit_at", -INF):
+		return unit.get("visual_hp_before", unit.hp)
+	return unit.hp
+
+static func archer_windup(unit: Dictionary, time: float) -> bool:
+	return unit.kind == "Archer" and is_equal_approx(unit.get("visual_windup_at", -INF), time)
+
 static func state(unit: Dictionary, time: float) -> String:
-	if unit.hp <= 0.0:
+	if visible_health(unit, time) <= 0.0:
 		return "death"
 	if time - unit.get("visual_revive_at", -INF) < REVIVAL_TIME:
 		return "revive"
 	var hit_at: float = unit.get("visual_hit_at", -INF)
 	var action_at: float = unit.get("visual_action_at", -INF)
 	var cast_at: float = unit.get("visual_cast_at", -INF)
-	if hit_at > maxf(action_at, cast_at) and time - hit_at < HIT_TIME:
+	if hit_at > maxf(action_at, cast_at) and hit_at <= time and time - hit_at < HIT_TIME:
 		return "hit"
 	if unit.has("ability_warning") or (cast_at >= action_at and time - cast_at < action_duration(unit)):
 		return "cast"
-	if time - action_at < action_duration(unit):
+	if archer_windup(unit, time):
+		return "ranged"
+	var duration := action_duration(unit)
+	if unit.kind == "Archer" and unit.get("visual_action", "") == "ranged":
+		duration *= 1.0 - BOW_RELEASE
+	if time - action_at < duration:
 		return unit.visual_action
 	if time - unit.get("visual_move_at", -INF) < MOVE_GRACE:
 		return "walk"
@@ -87,6 +102,12 @@ static func frame_for(actor: String, unit: Dictionary, pose: String, time: float
 				start = float(warning.due) - 0.9 if not warning.is_empty() else maxf(start, unit.get("visual_cast_at", -INF))
 			age -= start
 			window = action_duration(unit)
+			if actor == "forest-archer" and pose == "ranged":
+				age = window * BOW_RELEASE
+				if archer_windup(unit, time):
+					age -= unit.visual_release_in
+				else:
+					age += time - start + 0.001
 		"hit":
 			clip = CLIPS[actor].get(pose, "idle")
 			age -= unit.visual_hit_at
@@ -128,7 +149,8 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 			var anchor: Vector2 = row.anchor - Vector2(crop.position)
 			var image_scale := 108.0 / float(STANDING_HEIGHT.get(actor, maxf(crop.size.x, crop.size.y)))
 			var extent := Vector2(crop.size) * image_scale
-			image.resize(maxi(1, roundi(extent.x)), maxi(1, roundi(extent.y)), Image.INTERPOLATE_LANCZOS)
+			var density := 1.35 if STANDING_HEIGHT.has(actor) else 1.0
+			image.resize(maxi(1, roundi(extent.x * density)), maxi(1, roundi(extent.y * density)), Image.INTERPOLATE_LANCZOS)
 			data.cache[index] = {
 				"texture": ImageTexture.create_from_image(image),
 				"bounds": Rect2(-anchor * image_scale, extent),
@@ -152,11 +174,14 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 	var duration := 0.0
 	var names: Array = metadata.data.frames.keys()
 	names.sort()
+	var pivot_pixels: Array = metadata.data.meta.get("pivot_px", [])
 	for name: String in names:
 		var row: Dictionary = metadata.data.frames[name]
 		var region := Rect2i(row.frame.x, row.frame.y, row.frame.w, row.frame.h)
-		var anchor := Vector2(row.pivot.x * row.sourceSize.w - row.spriteSourceSize.x,
-			row.pivot.y * row.sourceSize.h - row.spriteSourceSize.y)
+		var pivot := Vector2(row.pivot.x * row.sourceSize.w, row.pivot.y * row.sourceSize.h)
+		if pivot_pixels.size() == 2 and not row.trimmed:
+			pivot = Vector2(pivot_pixels[0], pivot_pixels[1])
+		var anchor := pivot - Vector2(row.spriteSourceSize.x, row.spriteSourceSize.y)
 		frames.append({"region": region, "anchor": anchor})
 		var step := float(row.duration) / 1000.0
 		duration += step

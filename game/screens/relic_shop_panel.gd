@@ -158,9 +158,9 @@ func show_shop() -> void:
 	var shop := run.shop
 	var next := shop.next_refresh()
 	var refresh_text := "Next refresh · Wave %d" % next if (run.wave_limit() == 0 or next <= run.wave_limit()) else "Final stock for this campaign"
-	var card := _dialog("Character Skill Shop", "%d Essence    ·    %s" % [int(shop.state.essence), refresh_text], screen._close)
+	var card := _dialog("Character Skill Shop", "%d Essence    ·    %d offers    ·    %s" % [int(shop.state.essence), shop.state.stock.size(), refresh_text], screen._close)
 	screen.place(card, Art.image(Art.premium_reward_icon("combat_relic")), 525, 15, 45, 45)
-	var columns := 4 if shop.state.stock.size() > 6 else 3
+	var columns := 4 if shop.offer_count > 6 else 3
 	var step := 1292.0 / columns
 	var allowed: Array[Control] = []
 	var lesson := "buy_relic" if not screen.tutorial.is_done("buy_relic") and screen._has_tutorial_offer(false) else "upgrade"
@@ -188,11 +188,13 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, heading, 68 if icon != null else 25, 11, width - 87 if icon != null else width - 51, 60)
 	screen.place(tile, UI.label("%s  ·  %d Essence" % [relic.rarity, shop.price(offer.id)], 21, tint), 25, 65, width - 51, 32)
-	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 20, UI.MUTED)
+	var copy := UI.label(Relics.describe(relic, maxi(1, level), screen.run.research_snapshot.get("bonuses", {})), 18 if width < 350 else 20, UI.MUTED)
 	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(tile, copy, 20, 99, width - 40, 78)
+	screen.place(tile, copy, 20, 98, width - 40, 81)
 	var action := "SOLD" if offer.sold else "Max Level" if capped else "Upgrade to %d" % (level + 1) if level > 0 else "Buy"
-	var buy: Button = screen.button(tile, action, _choose_offer.bind(index), 20, 182, 168, "gold")
+	var buy: Button = screen.button(tile, action, _choose_offer.bind(index), 20, 201, width - 40, "gold")
+	buy.custom_minimum_size.y = 42
+	buy.size.y = 42
 	buy.name = "RelicOffer%d" % index
 	buy.disabled = not shop.can_buy(index)
 	var detail := "Max Level · %d" % level if capped else "Level %d" % level if level > 0 else "New · Level 1"
@@ -200,7 +202,7 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 		detail += " · Need %d more" % (shop.price(offer.id) - int(shop.state.essence))
 	var detail_label := UI.label(detail, 17 if width < 500 else 18, UI.MUTED)
 	detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(tile, detail_label, 197, 182, width - 211, 62)
+	screen.place(tile, detail_label, 20, 175, width - 40, 25)
 	return buy
 
 func _choose_offer(index: int) -> void:

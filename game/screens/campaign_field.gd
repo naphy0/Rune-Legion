@@ -17,7 +17,7 @@ signal absorption_dropped(donor: String, target: String)
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
 const FRIENDLY_SCALE := 1.24
-const COMBATANT_VISUAL_SCALE := 2.0
+const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
@@ -302,30 +302,48 @@ func _draw_premium_effects() -> Array[int]:
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
 		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
-		match event.get("visual_action", ""):
-			"cast":
-				effect = "fireball"
-			"chain":
-				effect = "lightning"
-		if _paint_combat_effect(effect, event, 0.31, 0.20 if effect == "hit_spark" else 0.0):
+		if event.get("visual_action", "") == "chain":
+			effect = "lightning"
+		var delay: float = event.get("impact_delay", 0.0)
+		if event.age >= delay and event.age < delay + 0.31 and _paint_combat_effect(effect, event, 0.31, delay, _impact_point(event)):
 			drawn += 1
 			if drawn == MAX_PREMIUM_EFFECTS:
 				break
 	return illustrated
 
-func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0) -> bool:
+func _body_scale(unit: Dictionary) -> float:
+	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	var factor := FRIENDLY_SCALE if unit.get("friendly", false) else (1.08 if unit.get("boss", false) else 1.16)
+	return base * factor * COMBATANT_VISUAL_SCALE
+
+func _body_point(world: Vector2, unit: Dictionary, socket: Vector2) -> Vector2:
+	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
+	return ground_point(world) + Vector2(0, FOOT_OFFSET * base) + socket * _body_scale(unit)
+
+func _impact_point(event: Dictionary) -> Vector2:
+	var target: Dictionary = event.get("target", {})
+	return _body_point(target.get("position", event.to), target, Vector2(0, -54))
+
+func _projectile_origin(event: Dictionary) -> Vector2:
+	var bow_release: bool = event.get("visual_action", "") == "ranged"
+	var socket := Vector2(48.5, -69.5) if bow_release else Vector2(31, -64)
+	if event.to.x < event.from.x:
+		socket.x = -socket.x
+	return _body_point(event.from, event.get("source", {}), socket)
+
+func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0, point_override := Vector2.INF) -> bool:
 	var age: float = event.age - delay
 	if age < 0.0 or age >= lifetime:
 		return false
 	var progress := age / lifetime
 	var origin := ground_point(event.from)
 	var target := ground_point(event.to)
-	var point := target + Vector2(0, -18)
+	var point := target + Vector2(0, -18) if point_override == Vector2.INF else point_override
 	var angle := 0.0
 	if effect in ["sword_slash", "fireball"]:
 		angle = (target - origin).angle()
 	if effect == "fireball":
-		point = origin.lerp(target, minf(1.0, age / 0.20)) + Vector2(0, -18)
+		angle = (_impact_point(event) - _projectile_origin(event)).angle()
 	var frame := Motion.sample("effects", effect.replace("_", "-"), age, lifetime)
 	var texture: Texture2D
 	var bounds: Rect2
@@ -478,10 +496,11 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 
 func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
-	var alive: bool = unit.hp > 0
 	var base_factor := 1.65 if unit.boss else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
 	var factor := base_factor * (FRIENDLY_SCALE if unit.friendly else (1.08 if unit.boss else 1.16))
 	var phase := visual_time if battle == null else battle.elapsed + finish_animation_time
+	var visible_hp := Motion.visible_health(unit, phase)
+	var alive := visible_hp > 0.0
 	var pivot := point
 	var fade := 1.0
 	var tilt := 0.0
@@ -538,7 +557,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 				var channel := 0.5 + 0.5 * sin(phase * 14.0)
 				pivot.y -= channel * 6.0
 				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
-			var reaction := clampf(1.0 - (phase - unit.get("visual_hit_at", -INF)) / Battle.CombatAnimation.HIT_TIME, 0.0, 1.0)
+			var hit_age: float = phase - unit.get("visual_hit_at", -INF)
+			var reaction := clampf(1.0 - hit_age / Motion.HIT_TIME, 0.0, 1.0) if hit_age >= 0.0 else 0.0
 			if reaction > 0.0:
 				flash = flash.lerp(Color("#ffacae"), reaction)
 				pivot -= aim * reaction * 5.0
@@ -611,7 +631,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		return
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * visual_factor - 7)), Vector2(bar_width, 5))
-	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
+	health_bars.append({"rect": bar, "ratio": visible_hp / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
 	if (battle != null and (unit.boss or unit.get("elite", false))) or (battle == null and unit.slot == selected and not dragging):
@@ -641,7 +661,7 @@ func _draw_skill_feedback() -> void:
 	var rows := {}
 	for event: Dictionary in battle.skill_events:
 		var age: float = battle.elapsed + finish_animation_time - event.time
-		if age >= Battle.SKILL_FEEDBACK_TIME:
+		if age < 0.0 or age >= Battle.SKILL_FEEDBACK_TIME:
 			continue
 		var row: int = rows.get(event.slot, 0)
 		rows[event.slot] = row + 1
@@ -650,21 +670,62 @@ func _draw_skill_feedback() -> void:
 		var feet := ground_point(event.position)
 		var position := Vector2(feet.x - width * 0.5, maxf(22.0, feet.y - 142.0 - age * 22.0 - row * 21.0))
 		var alpha := clampf((Battle.SKILL_FEEDBACK_TIME - age) * 4.0, 0.0, 1.0)
+		var color := Color(SKILL_TINTS.get(event.get("effect", ""), UI.GOLD), alpha)
+		if age < 0.26:
+			_draw_skill_accent(event.get("effect", ""), feet + Vector2(0, -24), age / 0.26, color)
 		draw_string_outline(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 6, Color(0.06, 0.03, 0.08, alpha))
-		draw_string(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color(UI.GOLD, alpha))
+		draw_string(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+
+const SKILL_TINTS := {
+	"strike": Color("#ffb365"), "opening_strike": Color("#ffe38c"),
+	"chain": Color("#a9cbff"), "pierce": Color("#ed9afa"),
+	"mending": Color("#9af5ba"), "push": Color("#a8eaff"),
+}
+
+func _draw_skill_accent(effect: String, center: Vector2, progress: float, tint: Color) -> void:
+	var radius := lerpf(13.0, 35.0, progress)
+	tint.a *= 1.0 - progress
+	match effect:
+		"strike":
+			draw_line(center + Vector2(-radius, radius * 0.6), center + Vector2(radius, -radius * 0.6), tint, 5, true)
+		"opening_strike":
+			draw_arc(center, radius, 0.0, TAU, 20, tint, 3, true)
+		"pierce":
+			draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), tint, 4, true)
+			draw_line(center + Vector2(4, -5), center + Vector2(radius, 0), tint, 3, true)
+		"chain":
+			draw_arc(center, radius, -1.0, 1.0, 14, tint, 3, true)
+			draw_arc(center, radius, PI - 1.0, PI + 1.0, 14, tint, 3, true)
+		"mending":
+			draw_line(center - Vector2(radius * 0.5, 0), center + Vector2(radius * 0.5, 0), tint, 4, true)
+			draw_line(center - Vector2(0, radius * 0.5), center + Vector2(0, radius * 0.5), tint, 4, true)
+		"push":
+			draw_arc(center, radius, 0.0, TAU, 18, tint, 3, true)
+			draw_arc(center, radius + 6, 0.0, TAU, 18, tint, 2, true)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
 	var age: float = effect.age
-	var target := ground_point(effect.to)
-	if effect.ranged and age < 0.20:
-		var source := ground_point(effect.from)
-		var position := source.lerp(target, age / 0.20)
-		draw_line(source.lerp(target, maxf(0, age / 0.20 - .20)), position, tint, 3, true)
-		draw_circle(position, 5, tint, true, -1, true)
+	var delay: float = effect.get("impact_delay", 0.0)
+	if age >= delay + 0.54:
 		return
-	if age < 0.36 and Settings.decorative() and effect.ranged:
-		draw_arc(target, 14 + age * 38, -0.8, 1.25, 20, tint, 3, true)
-	tint.a = 1 - age / 0.7
+	var target := _impact_point(effect)
+	if delay > 0.0 and age < delay:
+		var source := _projectile_origin(effect)
+		var travel := age / delay
+		var tip := source.lerp(target, travel)
+		if effect.get("visual_action") == "cast" and Settings.decorative() and _paint_combat_effect("fireball", effect, delay, 0.0, tip):
+			return
+		var forward := source.direction_to(target)
+		draw_line(tip - forward * 24.0, tip, tint, 2.5, true)
+		var shoulder := tip - forward * 8.0
+		var wing := forward.orthogonal() * 3.5
+		draw_line(shoulder + wing, tip, tint, 2.0, true)
+		draw_line(shoulder - wing, tip, tint, 2.0, true)
+		return
+	age -= delay
+	if age < 0.20 and delay > 0.0:
+		draw_arc(target, 5 + age * 66, 0.0, TAU, 20, Color(tint, 1.0 - age * 5.0), 2, true)
+	tint.a = clampf(1.0 - age / 0.54, 0.0, 1.0)
 	var value := ("+" if effect.heal else "−") + str(effect.amount)
-	draw_string(ThemeDB.fallback_font, target + Vector2(12, -44 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)
+	draw_string(ThemeDB.fallback_font, target + Vector2(12, -18 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)

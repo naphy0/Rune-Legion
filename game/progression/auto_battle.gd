@@ -236,8 +236,9 @@ func advance(dt: float) -> void:
 		effects[index].age += dt
 		if effects[index].age >= 0.7:
 			effects.remove_at(index)
-	while not skill_events.is_empty() and elapsed - float(skill_events[0].time) >= SKILL_FEEDBACK_TIME:
-		skill_events.pop_front()
+	for index in range(skill_events.size() - 1, -1, -1):
+		if elapsed - float(skill_events[index].time) >= SKILL_FEEDBACK_TIME:
+			skill_events.remove_at(index)
 	if not relics.equipped.is_empty():
 		relics.update(self, dt)
 	if elapsed - dt < LIMIT:
@@ -253,7 +254,7 @@ func advance(dt: float) -> void:
 					attack_speed *= 1.55
 				_enemy_ability(unit)
 			unit.cooldown -= dt * speed * attack_speed
-			_act(unit, dt * speed)
+			_act(unit, dt * speed, speed * attack_speed)
 	units.append_array(reinforcements)
 	reinforcements.clear()
 	var allies := units.any(func(unit): return unit.friendly and unit.hp > 0)
@@ -261,7 +262,7 @@ func advance(dt: float) -> void:
 	finished = (not allies or not foes or elapsed >= LIMIT) and relics.revivals.is_empty()
 	victory = finished and allies and not foes
 
-func _act(unit: Dictionary, dt: float) -> void:
+func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var target := {}
 	var healing := false
 	if unit.kind == "Healer":
@@ -291,6 +292,11 @@ func _act(unit: Dictionary, dt: float) -> void:
 			unit.visual_move_at = elapsed
 		return
 	if unit.cooldown > 0:
+		if unit.kind == "Archer" and not healing and cooldown_rate > 0:
+			var remaining: float = unit.cooldown / cooldown_rate
+			if remaining <= CombatAnimation.action_duration(unit) * CombatAnimation.BOW_RELEASE:
+				unit.visual_windup_at = elapsed
+				unit.visual_release_in = remaining
 		return
 	unit.cooldown = unit.period
 	if unit.friendly and relics.equipped.has("attack_speed"):
@@ -299,6 +305,8 @@ func _act(unit: Dictionary, dt: float) -> void:
 	var ranged: bool = unit.range > 100
 	unit.visual_action = "heal" if healing else ("cast" if unit.kind in ["Mage", "Healer"] else ("ranged" if ranged else "melee"))
 	unit.visual_action_at = elapsed
+	var shot: bool = unit.visual_action in ["ranged", "cast"] and ranged
+	var impact_delay := CombatAnimation.PROJECTILE_TIME if shot else 0.0
 	if healing:
 		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
 		target.hp += amount
@@ -320,14 +328,14 @@ func _act(unit: Dictionary, dt: float) -> void:
 		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
 		amount *= 1.0 - clampf(target.modifiers.get("guard", 0.0), 0.0, 0.95)
 		amount *= 1.0 + relics.attack_bonus(unit, target, ranged, self)
-		var actual := _damage(target, amount)
+		var actual := _damage(target, amount, impact_delay)
 		relics.on_attack(self, unit, target, amount, actual, ranged)
 		if actual > 0.0:
-			_skill_feedback(unit, "strike")
+			_skill_feedback(unit, "strike", impact_delay, target.position)
 			if opening > 0.0:
-				_skill_feedback(unit, "opening_strike")
+				_skill_feedback(unit, "opening_strike", impact_delay, target.position)
 			if pierce > 0.0 and target.defense > 0.0:
-				_skill_feedback(unit, "pierce")
+				_skill_feedback(unit, "pierce", impact_delay, target.position)
 			var healed := minf(unit.max_hp - unit.hp, actual * unit.modifiers.get("mending", 0.0))
 			if healed > 0.0:
 				unit.hp += healed
@@ -342,9 +350,10 @@ func _act(unit: Dictionary, dt: float) -> void:
 			if target.position != end:
 				_skill_feedback(unit, "push")
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
-		"ranged": ranged, "visual_action": unit.visual_action, "age": 0.0})
+		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,
+		"source": unit, "target": target, "age": 0.0})
 
-func _damage(target: Dictionary, amount: float) -> float:
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
 	if elapsed < target.get("enemy_shield_until", 0.0):
@@ -352,11 +361,13 @@ func _damage(target: Dictionary, amount: float) -> float:
 		amount -= absorbed
 		target.enemy_shield -= absorbed
 	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
-	target.hp -= actual
 	if actual > 0.0:
-		target.visual_hit_at = elapsed
+		if elapsed >= target.get("visual_hit_at", -INF):
+			target.visual_hp_before = target.hp
+		target.visual_hit_at = elapsed + impact_delay
+	target.hp -= actual
 	if target.hp <= 0:
-		target.visual_death_at = elapsed
+		target.visual_death_at = elapsed + impact_delay
 		if target.friendly:
 			relics.on_death(self, target)
 		elif not target.get("rewarded", false):
@@ -365,14 +376,15 @@ func _damage(target: Dictionary, amount: float) -> float:
 			essence_kills += int(target.essence_reward)
 	return actual
 
-func _skill_feedback(unit: Dictionary, effect: String) -> void:
+func _skill_feedback(unit: Dictionary, effect: String, delay := 0.0, impact := Vector2.INF) -> void:
 	if not unit.modifiers.has(effect):
 		return
 	var skills: Dictionary = unit.get("unit_skills", {})
 	for id: String in skills:
 		var definition: Dictionary = Run.Growth.DATA.imprints[id]
 		if definition.effect == effect:
-			skill_events.append({"name": definition.name, "position": unit.position, "slot": unit.slot, "time": elapsed})
+			skill_events.append({"name": definition.name, "position": unit.position if impact == Vector2.INF else impact,
+				"slot": unit.slot, "time": elapsed + delay, "effect": effect})
 
 func _chain(primary: Dictionary, origin: Vector2, amount: float) -> bool:
 	var closest := {}

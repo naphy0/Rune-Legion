@@ -64,7 +64,10 @@ var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
 var detail: Label
-var detail_scroll: ScrollContainer
+var inspection_skills: Array[Button] = []
+var inspection_skill_detail: Label
+var inspection_skill_index := -1
+var inspection_key := ""
 var machine: Control
 var odds_panel: Control
 var hero_panel: Control
@@ -106,6 +109,11 @@ var absorption_mode := false
 var promotion_button: Button
 var growth_dialog := false
 var covered_focus: Array[Control] = []
+const UNIT_SKILL_ICONS := {
+	"forge_edge": "flame_orb", "keen_volley": "archers_feather",
+	"echo_thread": "lightning_stone", "shadow_pierce": "execution_blade",
+	"mending_light": "healing_spring", "stone_rebuff": "guardian_shield",
+}
 const BASE_SKILLS := {
 	"Knight": "Fast melee strikes",
 	"Archer": "Long-range bow attacks",
@@ -270,20 +278,28 @@ func _ready() -> void:
 	inspection_frame = Panel.new()
 	inspection_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inspection_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	place(hero_panel, inspection_frame, 29, 108, 291, 235)
+	place(hero_panel, inspection_frame, 29, 105, 291, 178)
 	inspection_sprite = Art.image(null)
-	place(inspection_frame, inspection_sprite, 56, 27, 179, 181)
+	inspection_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	place(inspection_frame, inspection_sprite, 66, 15, 159, 146)
 	inspection_rarity = Art.image(null)
-	place(inspection_frame, inspection_rarity, 39, 0, 213, 235)
-	detail = UI.label("", 19)
+	place(inspection_frame, inspection_rarity, 56, 0, 179, 178)
+	detail = UI.label("", 20)
 	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_theme_constant_override("line_spacing", 7)
-	detail_scroll = ScrollContainer.new()
-	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	detail_scroll.add_child(detail)
-	place(hero_panel, detail_scroll, 30, 354, 289, 305)
+	detail.add_theme_constant_override("line_spacing", 2)
+	place(hero_panel, detail, 30, 295, 289, 187)
+	place(hero_panel, UI.label("Class & unit skills", 20, UI.GOLD, true), 30, 500, 289, 28)
+	for index in 2 + Growth.DATA.imprint_slots.size():
+		var skill := prep_button(hero_panel, "", _inspect_skill.bind(index), Rect2(30 + 59 * index, 530, 53, 62), "secondary")
+		skill.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		skill.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		skill.add_theme_constant_override("icon_max_width", 27)
+		skill.add_theme_font_size_override("font_size", 17)
+		inspection_skills.append(skill)
+	inspection_skill_detail = UI.label("", 17, UI.IVORY)
+	inspection_skill_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(hero_panel, inspection_skill_detail, 30, 598, 289, 67)
 	promotion_button = prep_button(hero_panel, "Choose promotion", _show_promotion, Rect2(30, 671, 289, 51), "gold")
 	lock_button = prep_button(hero_panel, "Protect", _lock, Rect2(30, 730, 289, 48), "secondary", "lock")
 	return_button = prep_button(hero_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
@@ -296,6 +312,7 @@ func _ready() -> void:
 	field = Field.new()
 	field.run = run
 	field.clip_contents = true
+	field.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
 	field.absorption_dropped.connect(_drop_absorption)
@@ -323,17 +340,17 @@ func _ready() -> void:
 	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
 	place(stage_panel, absorb_plate, 1287, 114, 153, 30)
 	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
-	absorb_banner = panel(stage_panel, 398, 276, 660, 134)
+	absorb_banner = panel(stage_panel, 434, 96, 588, 72)
 	absorb_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	absorb_banner.add_theme_stylebox_override("panel", UI.surface(Color("#120e1aee"), UI.GOLD, 10))
-	absorb_indicator = _notification_label("ABSORPTION ACTIVE", 44, UI.GOLD)
+	absorb_indicator = _notification_label("ABSORPTION ACTIVE", 27, UI.GOLD)
 	var bold := FontVariation.new()
 	bold.base_font = UI.SERIF
 	bold.variation_embolden = 0.65
 	absorb_indicator.add_theme_font_override("font", bold)
-	absorb_instruction = _notification_label("Drag a character onto another, then confirm the XP transfer.", 22, UI.IVORY)
-	place(absorb_banner, absorb_indicator, 16, 12, 628, 58)
-	place(absorb_banner, absorb_instruction, 16, 76, 628, 40)
+	absorb_instruction = _notification_label("Drag a source onto a recipient, then confirm the transfer.", 19, UI.IVORY)
+	place(absorb_banner, absorb_indicator, 12, 5, 564, 33)
+	place(absorb_banner, absorb_instruction, 12, 38, 564, 27)
 	wave_indicator = _notification_label("", 27, Premium.GOLD)
 	wave_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -526,6 +543,7 @@ func refresh() -> void:
 	absorb_button.set_pressed_no_signal(absorption_mode)
 	absorb_halo.visible = absorption_mode
 	absorb_banner.visible = absorption_mode
+	core_panel.banner.position.y = 176 if absorption_mode else 112
 	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
 	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
 	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
@@ -538,10 +556,8 @@ func refresh() -> void:
 		odds_panel.hide()
 		inspection_sprite.texture = Battle.CombatAnimation.portrait(hero["class"], Sprites.character_portrait(hero))
 		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
-		var description := _character_text(hero)
-		if detail.text != description:
-			detail.text = description
-			detail_scroll.scroll_vertical = 0
+		detail.text = _character_text(hero)
+		_refresh_inspection_skills(hero)
 	else:
 		inspection_rarity.texture = null
 		inspection_sprite.texture = null
@@ -793,36 +809,46 @@ func _call_starter() -> void:
 
 func _character_text(hero: Dictionary) -> String:
 	var current := Growth.xp_at(hero.level)
-	var level_cost := Growth.xp_at(int(hero.level) + 1) - current
-	var experience := "%d / %d XP toward next level · %d total" % [maxi(0, hero.xp - current), level_cost, hero.xp]
-	if hero.xp < current:
-		experience = "%d / %d total XP toward level %d" % [hero.xp, current + level_cost, int(hero.level) + 1]
+	var next := Growth.xp_at(int(hero.level) + 1)
+	var xp := "XP  %d / %d" % [hero.xp - current, next - current] if hero.xp >= current else "Total XP  %d / %d" % [hero.xp, next]
 	if not run.promotion_options(selected).is_empty():
-		experience = "%d total XP · Promotion ready" % hero.xp
-	var lines := PackedStringArray([
-		Display.unit_name(hero), "%s  ·  Level %d" % [Display.rarity_label(hero.rarity), hero.level],
-		"Base class   %s" % hero["class"],
-		experience, "Stars %d  ·  %s" % [hero.stars, "Protected" if hero.locked else "Unlocked"], "",
-		"Attack   %d        Defense   %d" % [hero.attack, hero.defense],
-		"Health   %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
-		"Attack speed   %d  ·  %.2f attacks/s" % [hero.speed, 1.0 / Battle.attack_period(hero)], "",
-		"Active skill   %s" % hero.ability, BASE_SKILLS[hero["class"]], ""])
-	for tier in hero.promotions.size():
-		var option: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][hero.promotions[tier]]
-		lines.append("%s  ·  %s" % [option.name, Growth.effect_text(option)])
-	if not hero.native_imprint.is_empty():
-		lines.append("Unique skill   " + Growth.skill_text(hero.native_imprint, hero.unit_skills[hero.native_imprint]))
-	var unlocked := Growth.unlocked_slots(hero.level)
-	for index in Growth.DATA.imprint_slots.size():
-		if index < hero.imprints.size():
-			var id: String = hero.imprints[index]
-			lines.append(Growth.skill_text(id, hero.unit_skills[id]))
-		elif index < unlocked:
-			lines.append("Skill slot %d   ·   Open" % (index + 1))
+		xp = "%d XP · Promotion ready" % hero.xp
+	return "\n".join([
+		Display.unit_name(hero),
+		"%s · Level %d" % [Display.RARITIES[hero.rarity][0], hero.level],
+		"%s · Stars %d" % [xp, hero.stars],
+		"Health  %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
+		"Attack  %d     Defense  %d" % [hero.attack, hero.defense],
+		"Attack speed  %.2f attacks/s" % (1.0 / Battle.attack_period(hero)),
+	])
+
+func _refresh_inspection_skills(hero: Dictionary) -> void:
+	var key := run.unit_key(selected)
+	if key != inspection_key:
+		inspection_key = key
+		inspection_skill_index = -1
+	var class_skill := inspection_skills[0]
+	class_skill.icon = Art.texture("symbols", String(hero["class"]).to_lower())
+	class_skill.text = "Class"
+	class_skill.tooltip_text = "%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]]
+	for index in range(1, inspection_skills.size()):
+		var skill := inspection_skills[index]
+		var slot := index - 2
+		var id: String = hero.native_imprint if index == 1 else (hero.imprints[slot] if slot < hero.imprints.size() else "")
+		if id.is_empty():
+			skill.icon = null
+			skill.text = "—"
+			skill.tooltip_text = "Empty skill slot" if slot < Growth.unlocked_slots(hero.level) else "Unlocks at level %d" % Growth.DATA.imprint_slots[slot]
 		else:
-			lines.append("Skill slot %d   ·   Unlocks at level %d" % [index + 1, Growth.DATA.imprint_slots[index]])
-	return "
-".join(lines)
+			var rank: int = hero.unit_skills[id]
+			skill.icon = Art.texture("relics", UNIT_SKILL_ICONS[id])
+			skill.text = Growth.rank_name(rank)
+			skill.tooltip_text = Growth.skill_text(id, rank)
+	inspection_skill_detail.text = "" if inspection_skill_index < 0 else inspection_skills[inspection_skill_index].tooltip_text
+
+func _inspect_skill(index: int) -> void:
+	inspection_skill_index = index if inspection_skill_index != index else -1
+	inspection_skill_detail.text = "" if inspection_skill_index < 0 else inspection_skills[index].tooltip_text
 
 func _pick_battlefield(slot: int) -> void:
 	if absorption_mode and not source_key.is_empty() and run.slot_for(source_key) >= run.capacity:
