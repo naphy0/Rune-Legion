@@ -86,6 +86,10 @@ func _input(event: InputEvent) -> void:
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
 		if Rect2(card.position + skip_button.position, skip_button.size).has_point(point):
 			return
+		if not is_instance_valid(screen.overlay) and not screen.quit_button.disabled:
+			var quit_targets: Array[Control] = [screen.quit_button]
+			if _rects(quit_targets).any(func(rect: Rect2): return rect.has_point(point)):
+				return
 		# The Fight button and reserve strip are layered above the field.
 		if screen.field in targets:
 			var layered: Array[Control] = [screen.wave_button, screen.absorb_button, screen.reserve_scroll]

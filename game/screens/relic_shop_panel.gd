@@ -18,6 +18,7 @@ var relic_tooltip_text: Label
 var tooltip_timer: Timer
 var bar: Control
 var selected_id := ""
+var seen_stock := ""
 
 func _init(campaign: Control, field_panel: Control) -> void:
 	screen = campaign
@@ -51,18 +52,17 @@ func _init(campaign: Control, field_panel: Control) -> void:
 	tooltip_timer.timeout.connect(hide_tooltip)
 	field_panel.add_child(tooltip_timer)
 
+func _stock_key() -> String:
+	return "%s:%d" % [screen.run.run_id, screen.run.shop.state.refresh_wave]
+
+func mark_stock_seen() -> void:
+	seen_stock = _stock_key()
+
 func refresh_bar() -> void:
 	var shop: Run.Shop = screen.run.shop
-	var affordable := false
-	var upgrade := false
-	for index in shop.state.stock.size():
-		if shop.can_buy(index):
-			affordable = true
-			upgrade = upgrade or shop.level(shop.state.stock[index].id) > 0
-	var available: bool = not screen.shop_button.disabled and (shop.state.unread_stock or affordable)
-	stock_glow.visible = available
-	stock_label.visible = available
-	stock_label.text = "NEW" if shop.state.unread_stock else ("UPGRADE" if upgrade else "BUY")
+	var unread: bool = not screen.shop_button.disabled and shop.state.unread_stock and seen_stock != _stock_key()
+	stock_glow.visible = unread
+	stock_label.visible = unread
 	if shop.slot_of(selected_id) == -1:
 		hide_tooltip()
 	for slot in relic_buttons.size():

@@ -232,8 +232,8 @@ func _interface() -> void:
 	screen.battle = null
 	screen.refresh()
 	screen.shop_button.pressed.emit()
-	check(not run.shop.state.unread_stock and panel.stock_label.visible and panel.stock_glow.visible and panel.stock_label.text != "NEW",
-		"Opening clears NEW while retaining affordable-action feedback")
+	check(not run.shop.state.unread_stock and not panel.stock_label.visible and not panel.stock_glow.visible,
+		"Opening clears the stock glow even when purchases are affordable")
 	var offer := screen.overlay.find_child("RelicOffer0", true, false) as Button
 	check(offer != null, "Skill Shop shows offer action")
 	var previous := run.shop.state.duplicate(true)

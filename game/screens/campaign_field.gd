@@ -536,6 +536,16 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	draw_circle(Vector2(0, 33), 26, Color("#100d1c99"), true, -1, true)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
+	if alive and battle != null:
+		var shield_tint := Color.TRANSPARENT
+		if unit.get("relic_shield", 0.0) > 0.0:
+			shield_tint = RelicEffects.COLORS.shield
+		elif battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
+			shield_tint = Color("#e8ca83")
+		if shield_tint.a > 0.0:
+			var radius := sprite_bounds.size.length() * 0.5 + 6.0
+			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
+			draw_arc(sprite_bounds.get_center(), radius, 0, TAU, 48, Color(shield_tint, 0.82), 2.5, true)
 	if unit.friendly:
 		var mask := silhouette(asset)
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
@@ -551,8 +561,6 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
 	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
-	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
-		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
 	if (battle != null and (unit.boss or unit.get("elite", false))) or (battle == null and unit.slot == selected and not dragging):

@@ -188,7 +188,7 @@ func _run() -> void:
 	screen._close()
 	run.shop.state.essence = 999
 	screen.refresh()
-	check(screen.relic_shop_panel.stock_label.text == "BUY" and screen.relic_shop_panel.stock_glow.visible, "Affordable stock highlights the shop")
+	check(not screen.relic_shop_panel.stock_glow.visible, "Essence changes leave the seen stock glow cleared")
 	await click(screen.shop_button, touch)
 	await capture("skill-shop")
 	await click(screen.overlay.find_child("RelicOffer0", true, false), touch)
@@ -197,7 +197,7 @@ func _run() -> void:
 
 	run.shop.state.stock = [{"id": "flame_orb", "sold": false}]
 	isolate(screen, "upgrade")
-	check(screen.relic_shop_panel.stock_label.text == "UPGRADE", "Eligible duplicate shows UPGRADE")
+	check(not screen.relic_shop_panel.stock_glow.visible, "Affordable upgrades leave the seen stock glow cleared")
 	await click(screen.shop_button, touch)
 	await click(screen.overlay.find_child("RelicOffer0", true, false), touch)
 	check(screen.tutorial.is_done("upgrade") and run.shop.level("flame_orb") == 2, "Upgrade applies and completes its lesson")

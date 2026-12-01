@@ -25,6 +25,7 @@ const RelicShopPanel := preload("res://game/screens/relic_shop_panel.gd")
 var relic_shop_panel: RelicShopPanel
 var shop_button: Button
 var wave_announcement: Panel
+var stage_panel: Control
 const Tutorial := preload("res://game/progression/tutorial.gd")
 const TutorialGuide := preload("res://game/screens/tutorial_guide.gd")
 var tutorial: Tutorial
@@ -80,6 +81,8 @@ var formation_row: HFlowContainer
 var spin_button: Button
 var wave_button: Button
 var pause_button: Button
+var quit_button: Button
+var quit_dialog := false
 var speed_button: Button
 var lock_button: Button
 var absorb_button: Button
@@ -91,9 +94,10 @@ var selected := -1
 var absorb_target := ""
 var source_key := ""
 var wave_indicator: Label
+var absorb_banner: Panel
 var absorb_indicator: Label
-var absorb_caption: Label
 var absorb_instruction: Label
+var absorb_caption: Label
 var absorb_glow: StyleBoxFlat
 var absorb_clock := 0.0
 var tutorial_absorption_gain := 0
@@ -284,7 +288,7 @@ func _ready() -> void:
 	return_button = prep_button(hero_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 	_show_machine()
 
-	var stage_panel := Control.new()
+	stage_panel = Control.new()
 	stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(gameplay_canvas, stage_panel, 450, 228, 1456, 799)
 	var battlefield := Rect2(22, 22, 1412, 642)
@@ -318,16 +322,23 @@ func _ready() -> void:
 	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
 	place(stage_panel, absorb_plate, 1287, 114, 153, 30)
 	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
-	absorb_indicator = UI.label("ABSORPTION ACTIVE", 23, Premium.GOLD, true)
-	absorb_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_indicator, 987, 38, 336, 31)
-	absorb_instruction = UI.label("Drag a character onto another to absorb.", 18, UI.IVORY)
-	absorb_instruction.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(stage_panel, absorb_instruction, 937, 69, 395, 31)
-	wave_indicator = UI.label("", 27, Premium.GOLD, true)
+	absorb_banner = panel(stage_panel, 398, 276, 660, 134)
+	absorb_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorb_banner.add_theme_stylebox_override("panel", UI.surface(Color("#120e1aee"), UI.GOLD, 10))
+	absorb_indicator = _notification_label("ABSORPTION ACTIVE", 44, UI.GOLD)
+	var bold := FontVariation.new()
+	bold.base_font = UI.SERIF
+	bold.variation_embolden = 0.65
+	absorb_indicator.add_theme_font_override("font", bold)
+	absorb_instruction = _notification_label("Drag a character onto another, then confirm the XP transfer.", 22, UI.IVORY)
+	place(absorb_banner, absorb_indicator, 16, 12, 628, 58)
+	place(absorb_banner, absorb_instruction, 16, 76, 628, 40)
+	wave_indicator = _notification_label("", 27, Premium.GOLD)
 	wave_indicator.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wave_indicator.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var wave_plate := premium_panel(stage_panel, Rect2(519, 26, 418, 56), "hud_frame", Vector2(39, 20))
+	var wave_plate := panel(stage_panel, 519, 32, 418, 56)
+	wave_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wave_plate.add_theme_stylebox_override("panel", UI.surface(Color("#120e1aee"), UI.GOLD, 8))
 	place(wave_plate, wave_indicator, 7, 1, 404, 53)
 	wave_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lower_bar := Control.new()
@@ -370,9 +381,10 @@ func _ready() -> void:
 	Premium.premium_button(wave_button, "fight_button", Vector2(49, 22))
 	wave_button.add_theme_font_override("font", UI.SERIF)
 	wave_button.add_theme_font_size_override("font_size", 26)
-	pause_button = prep_button(lower_bar, "Pause", _pause, Rect2(1134, 11, 138, 53), "secondary", "pause")
+	pause_button = prep_button(lower_bar, "Pause", _pause, Rect2(1044, 11, 138, 53), "secondary", "pause")
+	quit_button = prep_button(lower_bar, "Quit", _prompt_quit, Rect2(1194, 11, 84, 53), "secondary")
 	speed_button = prep_button(lower_bar, "×1", _speed, Rect2(1290, 11, 138, 53), "secondary", "speed")
-	for chrome: Button in [help_button, research_button, campaign_button, shop_button, pause_button, speed_button, absorb_button]:
+	for chrome: Button in [help_button, research_button, campaign_button, shop_button, pause_button, quit_button, speed_button, absorb_button]:
 		Premium.premium_button(chrome, "panel_background", Vector2(22, 16))
 	boss_panel = premium_panel(stage_panel, Rect2(31, 33, 456, 132), "panel_background", Vector2(32, 23))
 	boss_portrait = Art.image(null)
@@ -399,7 +411,7 @@ func _ready() -> void:
 	elif run.active:
 		_resume_campaign()
 	elif not run.result.is_empty():
-		_results()
+		_return_after_campaign()
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
@@ -511,8 +523,7 @@ func refresh() -> void:
 	absorb_button.disabled = not ready
 	absorb_button.set_pressed_no_signal(absorption_mode)
 	absorb_halo.visible = absorption_mode
-	absorb_indicator.visible = absorption_mode
-	absorb_instruction.visible = absorption_mode
+	absorb_banner.visible = absorption_mode
 	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
 	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
 	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
@@ -924,7 +935,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if growth_dialog or not absorb_target.is_empty() or absorption_mode:
+		if quit_dialog:
+			_close()
+			get_viewport().set_input_as_handled()
+		elif growth_dialog or not absorb_target.is_empty() or absorption_mode:
 			_stop_absorption()
 			get_viewport().set_input_as_handled()
 		elif field.pointer != -2:
@@ -1278,36 +1292,84 @@ func _start_battle() -> void:
 	_tutorial_event("battle")
 	refresh()
 
-func _announce_wave() -> void:
+func _notification_label(text: String, font_size: int, tint: Color) -> Label:
+	var label := UI.label(text, font_size, tint, true)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_outline_color", Color("#08060d"))
+	label.add_theme_constant_override("outline_size", 5)
+	return label
+
+func _clear_wave_announcement() -> void:
 	if is_instance_valid(wave_announcement):
+		wave_announcement.hide()
 		wave_announcement.queue_free()
+		wave_announcement = null
+
+func _announce_wave() -> void:
+	_clear_wave_announcement()
+	core_panel.hide_banner()
 	var kind := run.wave_kind()
 	if kind not in ["Elite", "Boss", "Final Boss"] and not (kind == "Judgment" and not run.chapter_id.is_empty()):
 		return
 	var elite := kind == "Elite"
 	var tint := Color("#ffd072") if elite else Color("#ff798b")
-	var banner := panel(ui, 640, 157, 640, 104)
+	var banner := panel(stage_panel, 500, 112, 640, 104)
 	wave_announcement = banner
 	banner.z_index = 4
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var style := UI.surface(Color("#1e1423f5"), tint, 9)
 	if Visuals.decorative():
 		style.shadow_color = Color(tint, 0.6)
-		style.shadow_size = 18
+		style.shadow_size = 8
 	banner.add_theme_stylebox_override("panel", style)
 	var artwork := Art.premium_reward_icon("promotion") if elite else (Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss) if kind == "Final Boss" else Art.texture("enemies", "judgment"))
 	place(banner, Art.image(artwork), 18, 25, 55, 55)
-	var title := UI.label("ELITE WAVE  ·  %d" % run.wave if elite else "BOSS WAVE  ·  %d" % run.wave, 32, tint, true)
+	var title := _notification_label("ELITE WAVE  ·  %d" % run.wave if elite else "BOSS WAVE  ·  %d" % run.wave, 32, tint)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(banner, title, 80, 8 if not elite else 25, 480, 53)
 	if not elite and (kind != "Judgment" or not run.chapter_id.is_empty()):
-		var boss := UI.label(run.boss_definition().name, 24, UI.IVORY)
+		var boss := _notification_label(run.boss_definition().name, 24, UI.IVORY)
 		boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		place(banner, boss, 80, 59, 480, 34)
 	var tween := banner.create_tween()
 	tween.tween_interval(1.65)
 	tween.tween_property(banner, "modulate:a", 0.0, 0.35)
 	tween.tween_callback(banner.queue_free)
+
+func _can_quit() -> bool:
+	return run.active and not rolling and run.pending.is_empty() and (battle == null or not battle.finished)
+
+func _prompt_quit() -> void:
+	if not _can_quit() or is_instance_valid(overlay):
+		return
+	var card := _modal("Quit Campaign?", "Your current campaign will be permanently abandoned. You keep your earned Rune Crystals and permanent progression.", true)
+	card.get_node("ModalBack").hide()
+	quit_dialog = true
+	button(card, "Cancel", _close, 30, 176, 180).grab_focus()
+	var feedback := UI.label("", 23, Color("#ffadb6"))
+	place(card, feedback, 30, 248, 1100, 48)
+	button(card, "Confirm Quit", _confirm_quit.bind(feedback), 230, 176, 250, "gold")
+
+func _confirm_quit(feedback: Label) -> void:
+	if not quit_dialog or not _can_quit():
+		return
+	if not run.abandon_campaign():
+		feedback.text = "The checkpoint could not be cleared. You can retry or cancel."
+		return
+	battle = null
+	field.battle = null
+	absorption_mode = false
+	absorb_target = ""
+	source_key = ""
+	paused = false
+	relic_finish_time = 0.0
+	_main_menu("Campaign abandoned. Earned Rune Crystals were kept.")
+
+func _return_after_campaign() -> void:
+	paused = false
+	_main_menu("Campaign cleared. Rewards saved." if run.result == "Victory" else "Campaign ended. Records saved.")
 
 func _pause() -> void:
 	if battle != null and battle.finished:
@@ -1318,7 +1380,7 @@ func _pause() -> void:
 			status("Recovered the completed battle.")
 			refresh()
 			if not run.active:
-				_results()
+				_return_after_campaign()
 		else:
 			status(profile.notice)
 	elif run.active:
@@ -1329,6 +1391,7 @@ func _pause() -> void:
 
 func _refresh_battle_controls() -> void:
 	pause_button.disabled = not run.active and run.pending.is_empty()
+	quit_button.disabled = not _can_quit()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
 	pause_button.icon = Premium.art("play" if paused else "pause")
@@ -1344,7 +1407,7 @@ func _speed() -> void:
 	_refresh_battle_controls()
 
 func _process(delta: float) -> void:
-	if progress_reset_pending:
+	if progress_reset_pending or quit_dialog:
 		return
 	if absorption_mode:
 		absorb_clock = fposmod(absorb_clock + delta, TAU)
@@ -1382,6 +1445,7 @@ func _settle() -> void:
 	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills, battle.essence_kills, battle.attempt_id):
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
+		quit_button.disabled = true
 		return
 	_show_wave_rewards(run.gold - gold_before if battle.victory else 0,
 		int(run.shop.state.essence) - essence_before, profile.crystals - crystals_before)
@@ -1389,6 +1453,7 @@ func _settle() -> void:
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
 		pause_button.disabled = true
+		quit_button.disabled = true
 		return
 	_finish_battle()
 
@@ -1401,9 +1466,11 @@ func _finish_battle() -> void:
 	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
 	refresh()
 	cascade_label.text = ""
-	core_panel.notify(run.cores.notices)
-	if not run.active:
-		_results()
+	_clear_wave_announcement()
+	if run.active:
+		core_panel.notify(run.cores.notices)
+	else:
+		_return_after_campaign()
 
 func _clear_wave_rewards() -> void:
 	for child in wave_rewards.get_children():
@@ -1422,6 +1489,7 @@ func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
+		relic_shop_panel.mark_stock_seen()
 		if not run.acknowledge_shop_stock():
 			status("New stock could not be marked as seen.")
 		_tutorial_event("shop")
@@ -1450,6 +1518,7 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
+	quit_dialog = false
 	if guide != null:
 		guide.show_lesson({}, null)
 	if is_instance_valid(overlay):
@@ -1480,6 +1549,8 @@ func _menu_overlay() -> ColorRect:
 	return shade
 
 func _main_menu(message := "") -> void:
+	_clear_wave_announcement()
+	core_panel.hide_banner()
 	battlefield_enabled = false
 	gameplay_canvas.hide()
 	inspection_rarity.texture = null
@@ -1712,7 +1783,7 @@ func _resume_campaign() -> void:
 		status("The previous battle is waiting to be saved.")
 	if not run.active:
 		refresh()
-		_results()
+		_return_after_campaign()
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
 	elif run.has_core_offer():

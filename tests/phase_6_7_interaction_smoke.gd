@@ -241,7 +241,7 @@ func _run() -> void:
 	await press(prep_source, false, false)
 	await click(screen.absorb_button)
 	check(screen.absorption_mode and screen.absorb_button.button_pressed and screen.absorb_button.scale.x >= 1.3
-		and screen.absorb_indicator.visible and screen.absorb_instruction.visible, "Active absorption icon is larger and has a visible caption")
+		and screen.absorb_indicator.visible and screen.absorb_instruction.is_visible_in_tree(), "Active absorption icon is larger and has a visible caption")
 	check(screen.guide.absorption_pair.x >= 0 and screen.guide.absorption_pair.y >= 0 and screen.guide.current.id == Tutorial.ABSORPTION_LESSON, "Mode activation shows a valid drag demonstration")
 	var donor_point := run.deployment_position(1)
 	var protected_point := run.deployment_position(2)
@@ -280,7 +280,7 @@ func _run() -> void:
 		and not survivors.any(func(unit): return unit.slot == 1), "Target remains at its saved position with the source and drag preview removed")
 	check(not screen.has_method("_begin_automatic") and not screen.has_method("_advance_automatic"), "Bulk absorption UI paths are removed")
 	await click(screen.absorb_button)
-	check(not screen.absorption_mode and not screen.absorb_instruction.visible, "Toggle restores normal interaction")
+	check(not screen.absorption_mode and not screen.absorb_instruction.is_visible_in_tree(), "Toggle restores normal interaction")
 	await click(screen.return_button)
 	await click(screen.shop_button)
 	check(is_instance_valid(screen.overlay) and screen.machine.is_visible_in_tree() and screen.overlay.get_node("BattlefieldShop").position.x > 420, "Shop opens in the battlefield while the reels stay visible")
