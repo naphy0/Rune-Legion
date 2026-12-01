@@ -249,7 +249,7 @@ func preparation_units() -> Array:
 	if preview == null:
 		return []
 	var units := preview.units.filter(func(unit): return unit.friendly and (not dragging or unit.slot != dragged_slot))
-	units.sort_custom(func(a, b): return a.position.y < b.position.y)
+	units.sort_custom(_depth_order)
 	if dragging:
 		for unit in preview.units:
 			if unit.friendly and unit.slot == dragged_slot:
@@ -258,6 +258,13 @@ func preparation_units() -> Array:
 				units.append(moving)
 				break
 	return units
+
+static func _depth_order(a: Dictionary, b: Dictionary) -> bool:
+	if a.position.y != b.position.y:
+		return a.position.y < b.position.y
+	if a.friendly != b.friendly:
+		return a.friendly
+	return a.slot < b.slot
 
 func _draw_environment(texture: Texture2D, opacity: float) -> void:
 	var native := texture.get_size()
@@ -335,7 +342,9 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
-		var units := display.units if battle != null else preparation_units()
+		var units := display.units.duplicate() if battle != null else preparation_units()
+		if battle != null:
+			units.sort_custom(_depth_order)
 		for unit in units:
 			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
@@ -346,11 +355,16 @@ func _draw() -> void:
 		var hero := run.hero_at(selected)
 		if not hero.is_empty():
 			var point := ground_point(run.deployment_position(selected))
+			var feet := point + Vector2(0, 29)
+			draw_arc(feet, 31, 0, TAU, 32, Color("#26182a"), 6.0, true)
+			draw_arc(feet, 31, 0, TAU, 32, UI.GOLD, 2.8, true)
 			var stats := "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
-			var card := Rect2(point + Vector2(58, -86), Vector2(198, 31))
+			var font := ThemeDB.fallback_font
+			var width := ceilf(font.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 18
+			var card := Rect2(point + Vector2(64, -129), Vector2(width, 31))
 			draw_rect(card, Color("#191223ee"))
 			draw_rect(card, UI.LINE, false, 1.0)
-			draw_string(ThemeDB.fallback_font, card.position + Vector2(8, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, 182, 17, UI.IVORY)
+			draw_string(font, card.position + Vector2(9, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
 		var point := ground_point(run.deployment_position(drop_slot))
 		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
@@ -361,11 +375,7 @@ func _draw() -> void:
 	var illustrated_relics: Array[int] = []
 	if battle != null:
 		illustrated_relics = _draw_premium_effects()
-	for health in health_bars:
-		var bar: Rect2 = health.rect
-		draw_rect(bar, Color("#171123"))
-		bar.size.x *= health.ratio
-		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
+	_draw_health_bars(health_bars)
 	if battle != null:
 		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
 	if display != null:
@@ -378,6 +388,23 @@ func _draw() -> void:
 		for ray in 8:
 			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
 			draw_circle(center + direction * (30.0 + pulse * 48.0), 3.0, tint, true, -1, true)
+
+func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
+	var occupied: Array[Rect2] = []
+	for health in health_bars:
+		var anchor: Rect2 = health.rect
+		var bar := anchor
+		# Move only colliding readouts. Sprite and interaction anchors stay fixed.
+		while occupied.any(func(other: Rect2): return other.intersects(bar.grow(2))):
+			bar.position.y -= 9.0
+		occupied.append(bar)
+		if bar.position.y != anchor.position.y:
+			var x := bar.get_center().x
+			draw_line(Vector2(x, bar.end.y), Vector2(x, anchor.end.y), Color("#d3c6a9a0"), 1.5, true)
+		draw_rect(bar.grow(1.0), Color("#170c20"))
+		draw_rect(bar, Color("#30263c"))
+		bar.size.x *= health.ratio
+		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
 
 static func silhouette(asset: Texture2D) -> Dictionary:
 	if outlines.has(asset):
@@ -488,7 +515,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if not alive:
 		return
 	var bar_width := 52.0 * factor / base_factor
-	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * factor - 7)), Vector2(bar_width, 5))
+	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, point.y + FOOT_OFFSET * base_factor - extent.y * factor - 7)), Vector2(bar_width, 5))
 	health_bars.append({"rect": bar, "ratio": float(unit.hp) / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0:
 		draw_arc(point, 48, 0, TAU, 32, Color("#e8ca83"), 3.0, true)

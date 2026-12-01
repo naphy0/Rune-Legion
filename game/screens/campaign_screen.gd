@@ -39,6 +39,8 @@ var profile: Profile
 var run: Run
 var battle: Battle
 var ui := Control.new()
+var gameplay_canvas := Control.new()
+var header_art: TextureRect
 var overlay: Control
 var hud: Label
 var lives_label: Label
@@ -138,29 +140,32 @@ func _ready() -> void:
 	add_child(ui)
 	resized.connect(_fit)
 	_fit()
+	gameplay_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(ui, gameplay_canvas, 0, 0, DESIGN.x, DESIGN.y)
+	gameplay_canvas.visible = not launch and not progress_reset_pending
 	var background := ColorRect.new()
 	background.color = Color("#100d18")
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(ui, background, 0, 0, 1920, 1080)
-	var banner := Art.image(Art.premium_texture("ui/header_background.webp"), true)
-	banner.clip_contents = true
-	banner.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	place(ui, banner, 108, 0, 1704, 184)
+	place(gameplay_canvas, background, 0, 0, 1920, 1080)
+	header_art = Art.image(null, true)
+	header_art.clip_contents = true
+	header_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	place(gameplay_canvas, header_art, 192, 0, 1536, 184)
 	var edge_fade := GradientTexture2D.new()
 	edge_fade.width = 256
 	edge_fade.height = 1
 	edge_fade.gradient = Gradient.new()
-	edge_fade.gradient.offsets = PackedFloat32Array([0.0, 0.09, 0.91, 1.0])
+	edge_fade.gradient.offsets = PackedFloat32Array([0.0, 0.065, 0.935, 1.0])
 	edge_fade.gradient.colors = PackedColorArray([background.color, Color.TRANSPARENT, Color.TRANSPARENT, background.color])
 	var banner_mask := TextureRect.new()
 	banner_mask.texture = edge_fade
 	banner_mask.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	banner_mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(ui, banner_mask, 108, 0, 1704, 184)
-	place(ui, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 490, -4, 940, 178)
+	place(gameplay_canvas, banner_mask, 192, 0, 1536, 184)
+	place(gameplay_canvas, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 490, -4, 940, 178)
 	var header := Control.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(ui, header, 20, 158, 1880, 62)
+	place(gameplay_canvas, header, 20, 158, 1880, 62)
 	premium_panel(header, Rect2(0, 0, 1880, 62), "hud_frame", Vector2(37, 20))
 
 	currencies = UI.stack(false, 12)
@@ -188,7 +193,8 @@ func _ready() -> void:
 	place(header, hud, 861, 4, 192, 56)
 	chapter_label = UI.label("", 20, Premium.GOLD, true)
 	chapter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	place(header, chapter_label, 1041, 4, 330, 56)
+	chapter_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(header, chapter_label, 1053, 4, 320, 56)
 	permanent_research = ResearchPanel.new(self)
 	help_button = prep_button(header, "", _help, Rect2(1384, 6, 58, 51), "secondary", "help")
 	help_button.tooltip_text = "Help & Tutorials"
@@ -196,7 +202,7 @@ func _ready() -> void:
 	research_button.icon = Art.premium_reward_icon("research")
 	campaign_button = prep_button(header, "Main Menu", _main_menu, Rect2(1634, 6, 214, 51), "secondary", "home")
 
-	var console := premium_panel(ui, Rect2(14, 228, 426, 799), "panel_background", Vector2(27, 20))
+	var console := premium_panel(gameplay_canvas, Rect2(14, 228, 426, 799), "panel_background", Vector2(27, 20))
 	machine = Control.new()
 	place(console, machine, 39, 0, 349, 895)
 	machine.scale = Vector2.ONE * 0.91
@@ -278,7 +284,7 @@ func _ready() -> void:
 
 	var stage_panel := Control.new()
 	stage_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	place(ui, stage_panel, 450, 228, 1456, 799)
+	place(gameplay_canvas, stage_panel, 450, 228, 1456, 799)
 	var battlefield := Rect2(22, 22, 1412, 642)
 	field = Field.new()
 	field.run = run
@@ -301,11 +307,15 @@ func _ready() -> void:
 	absorb_button.add_theme_constant_override("icon_max_width", 41)
 	absorb_button.toggle_mode = true
 	absorb_button.pivot_offset = absorb_button.size * 0.5
-	absorb_caption = UI.label("", 17, UI.IVORY, true)
+	absorb_caption = UI.label("", 18, UI.IVORY, true)
 	absorb_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	absorb_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	absorb_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	premium_panel(stage_panel, Rect2(1300, 113, 143, 31), "hud_frame", Vector2(15, 12))
-	place(stage_panel, absorb_caption, 1301, 117, 141, 23)
+	var absorb_plate := Panel.new()
+	absorb_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
+	place(stage_panel, absorb_plate, 1287, 114, 153, 30)
+	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
 	absorb_indicator = UI.label("ABSORPTION ACTIVE", 23, Premium.GOLD, true)
 	absorb_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	place(stage_panel, absorb_indicator, 987, 38, 336, 31)
@@ -353,7 +363,7 @@ func _ready() -> void:
 	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	status_label = UI.label("", 18, Premium.GOLD)
 	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	place(ui, status_label, 56, 1024, 1220, 43)
+	place(gameplay_canvas, status_label, 56, 1024, 1220, 43)
 	wave_button = prep_button(stage_panel, "Fight", _start_battle, Rect2(1138, 560, 275, 81), "magic")
 	Premium.premium_button(wave_button, "fight_button", Vector2(49, 22))
 	wave_button.add_theme_font_override("font", UI.SERIF)
@@ -371,7 +381,7 @@ func _ready() -> void:
 	place(boss_panel, boss_details, 125, 10, 314, 112)
 	boss_panel.hide()
 	wave_rewards = UI.stack(false, 12)
-	place(ui, wave_rewards, 1300, 1029, 573, 34)
+	place(gameplay_canvas, wave_rewards, 1300, 1029, 573, 34)
 	get_window().focus_exited.connect(field.cancel_pointer)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
@@ -553,9 +563,12 @@ func refresh() -> void:
 	field.interactive = ready and not growth_dialog
 	if not field.interactive:
 		field.cancel_pointer()
-	if battlefield_enabled and run.active:
-		field.update_environment()
-	field.refresh_preview()
+	if battlefield_enabled:
+		if gameplay_canvas.visible and header_art.texture == null:
+			header_art.texture = Art.premium_texture("ui/header_background.webp")
+		if run.active:
+			field.update_environment()
+		field.refresh_preview()
 	_refresh_boss_panel()
 	if not rolling:
 		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
@@ -1367,6 +1380,10 @@ func _menu_overlay() -> ColorRect:
 
 func _main_menu(message := "") -> void:
 	battlefield_enabled = false
+	gameplay_canvas.hide()
+	inspection_rarity.texture = null
+	inspection_sprite.texture = null
+	field.preview = null
 	field.release_environment()
 	field.release_combat_art()
 	_refresh_boss_panel()
@@ -1586,6 +1603,7 @@ func _resume_campaign() -> void:
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
 		return
 	battlefield_enabled = true
+	gameplay_canvas.show()
 	_close()
 	if not run.pending.is_empty() and not run.settle_pending():
 		status("The previous battle is waiting to be saved.")
@@ -1595,7 +1613,7 @@ func _resume_campaign() -> void:
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
 	elif run.has_core_offer():
-		field.update_environment()
+		refresh()
 		core_panel.show_offer()
 	elif run.next_promotion() >= 0:
 		selected = run.next_promotion()
@@ -1714,6 +1732,7 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	absorb_target = ""
 	source_key = ""
 	battlefield_enabled = true
+	gameplay_canvas.show()
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()
