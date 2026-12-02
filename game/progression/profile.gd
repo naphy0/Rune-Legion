@@ -3,13 +3,26 @@ extends RefCounted
 const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
-const VERSION := 5
+const VERSION := 6
 const Campaign := preload("res://game/progression/campaign_rules.gd")
 const Store := preload("res://game/progression/checkpoint_store.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
 const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
+
+# Nodes with identical effects in the temporary 130-node build.
+const RANKED_BUILD_COMPATIBLE_NODES := [
+	"rare_fortune", "nudges_1", "sr_discovery", "spin_discount_1", "sr_fortune",
+	"ssr_discovery", "nudges_2", "ssr_fortune", "ur_discovery", "ur_fortune",
+	"summoning_master", "spin_discount_2", "army_attack_1", "capacity_1", "capacity_2",
+	"capacity_3", "capacity_4", "capacity_5", "army_speed_1", "absorb_xp_1",
+	"imprint_power_1", "promoted_hp_1", "promoted_attack_1", "absorb_xp_2", "imprint_power_2",
+	"relic_slot_1", "starting_lives_1", "gold_reward_2", "relic_slot_2", "starting_gold_3",
+	"core_rarity_1", "unlock_core_wild", "core_socket_1", "core_milestone_1", "unlock_core_memory",
+	"core_choices_1", "core_rarity_2", "core_socket_2", "unlock_core_ascension", "core_milestone_2",
+	"unlock_core_echo_crystal", "core_socket_3", "core_rarity_3", "core_socket_4", "core_choices_2",
+]
 
 var core_unlocks: Array = []
 var tutorial := {}
@@ -182,20 +195,37 @@ func unlock_core(id: String) -> bool:
 func research_level(id: String) -> int:
 	return research_ledger.get(id, []).size()
 
+func research_requirements(id: String) -> PackedStringArray:
+	var missing := PackedStringArray()
+	var node: Dictionary = Research.DATA.nodes[id]
+	for parent: String in node.requires:
+		if research_level(parent) == 0 and Research.discovered(parent, research_ledger):
+			missing.append("Purchase %s." % Research.DATA.nodes[parent].name)
+	var undiscovered: Array = node.requires.filter(func(parent): return not Research.discovered(parent, research_ledger))
+	if not undiscovered.is_empty():
+		missing.append("Discover and purchase %d connected prerequisite%s." % [
+			undiscovered.size(), "" if undiscovered.size() == 1 else "s"])
+	if node.has("clear") and not Campaign.cleared(campaign_records, node.clear.chapter, node.clear.difficulty):
+		missing.append("Clear %s on %s." % [Campaign.DATA.chapters[node.clear.chapter].name, node.clear.difficulty])
+	if node.has("branch_requirement"):
+		var requirement: Dictionary = node.branch_requirement
+		var count := Research.branch_count(requirement.branch, research_ledger)
+		if count < int(requirement.count):
+			missing.append("%s research · %d/%d purchased." % [Research.DATA.branches[requirement.branch].name, count, int(requirement.count)])
+	return missing
+
 func research_blocker(id: String) -> String:
-	if not Research.DATA.nodes.has(id):
-		return "Unknown research"
+	if not Research.DATA.nodes.has(id) or not Research.discovered(id, research_ledger):
+		return "Undiscovered research."
+	if research_level(id) > 0:
+		return "Already purchased."
+	var requirements := research_requirements(id)
+	if not requirements.is_empty():
+		return "\n".join(requirements)
 	if campaign_active:
 		return "Purchases unlock when the active campaign ends."
-	var node: Dictionary = Research.DATA.nodes[id]
-	if research_level(id) >= int(node.levels):
-		return "All ranks already purchased."
-	for parent: String in node.requires:
-		if research_level(parent) == 0:
-			return "Requires %s." % Research.DATA.nodes[parent].name
-	var price := Research.cost(id, research_level(id))
-	if crystals < price:
-		return "Need %d more Rune Crystals for this rank." % (price - crystals)
+	if crystals < Research.cost(id):
+		return "Need %d more Rune Crystals." % (Research.cost(id) - crystals)
 	return ""
 
 func buy_research(id: String) -> bool:
@@ -257,7 +287,7 @@ func _read(file_path: String) -> Dictionary:
 	return _validate(Store.read(file_path))
 
 func _validate(data: Dictionary) -> Dictionary:
-	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, VERSION]:
+	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, VERSION]:
 		return {}
 	var modes := Campaign.LEGACY_MODES if data.version < 3 else Campaign.MODES
 	var records: Variant = data.get("campaign_records", {})
@@ -296,7 +326,7 @@ func _validate(data: Dictionary) -> Dictionary:
 		var payments: Variant = ledger[id]
 		if not payments is Array or payments.is_empty():
 			return {}
-		if data.version >= VERSION and (not Research.DATA.nodes.has(id) or payments.size() > int(Research.DATA.nodes[id].levels)):
+		if data.version in [4, VERSION] and (not Research.DATA.nodes.has(id) or payments.size() != 1):
 			return {}
 		for payment in payments:
 			if not _integer(payment) or payment <= 0:
@@ -368,17 +398,26 @@ func _load_profile() -> void:
 			_migrate_legacy_stage_records()
 		if data.version < 3:
 			_migrate_campaign_difficulties()
-		if data.version < VERSION:
+		if data.version == 5:
 			var refund := 0
 			for id: String in research_ledger.keys():
-				# Version 4 used a different graph. Keep identical purchases and refund the rest.
-				if not Research.DATA.nodes.has(id) or (data.version == 4 and not Research.RECOVERY_COMPATIBLE_NODES.has(id)):
-					for paid: int in research_ledger[id]:
-						refund += paid
+				var payments: Array = research_ledger[id]
+				var kept := 1 if id in RANKED_BUILD_COMPATIBLE_NODES else 0
+				for index in range(kept, payments.size()):
+					refund += int(payments[index])
+				if kept == 0:
 					research_ledger.erase(id)
+				else:
+					research_ledger[id] = [payments[0]]
 			crystals += refund
 			if refund > 0:
 				notice = (notice + " Research restored. %d Rune Crystals refunded." % refund).strip_edges()
+		elif data.version < 4 and not research_ledger.is_empty():
+			var migration := Research.migrate(research_ledger)
+			research_ledger = migration.ledger
+			crystals += int(migration.refund)
+			var message := "Research updated. %d purchases carried over and %d Rune Crystals refunded." % [research_ledger.size(), migration.refund]
+			notice = (notice + " " + message).strip_edges()
 		return
 	if Store.exists(path):
 		unreadable = true

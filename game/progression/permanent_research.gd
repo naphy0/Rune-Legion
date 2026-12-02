@@ -2,21 +2,55 @@ extends RefCounted
 
 const DATA := preload("res://game/data/permanent_research.json").data
 
-const RECOVERY_COMPATIBLE_NODES := [
-	"rare_fortune", "nudges_1", "sr_discovery", "spin_discount_1", "sr_fortune",
-	"ssr_discovery", "nudges_2", "ssr_fortune", "ur_discovery", "ur_fortune",
-	"summoning_master", "spin_discount_2", "army_attack_1", "capacity_1", "capacity_2",
-	"capacity_3", "capacity_4", "capacity_5", "army_speed_1", "absorb_xp_1",
-	"imprint_power_1", "promoted_hp_1", "promoted_attack_1", "absorb_xp_2", "imprint_power_2",
-	"relic_slot_1", "starting_lives_1", "gold_reward_2", "relic_slot_2", "starting_gold_3",
-	"core_rarity_1", "unlock_core_wild", "core_socket_1", "core_milestone_1", "unlock_core_memory",
-	"core_choices_1", "core_rarity_2", "core_socket_2", "unlock_core_ascension", "core_milestone_2",
-	"unlock_core_echo_crystal", "core_socket_3", "core_rarity_3", "core_socket_4", "core_choices_2",
-]
+const LEGACY_EFFECTS := preload("res://game/data/legacy_research_effects.json").data
+const ROOT := "awakening"
 
-static func cost(id: String, level: int) -> int:
-	var node: Dictionary = DATA.nodes[id]
-	return ceili(float(DATA.tier_costs[int(node.tier) - 1]) * pow(float(DATA.level_multiplier), level))
+static func cost(id: String, _level := 0) -> int:
+	return int(DATA.nodes[id].cost)
+
+static func discovered(id: String, ledger: Dictionary) -> bool:
+	if id == ROOT or ledger.has(id) or DATA.nodes[id].requires.any(func(parent): return ledger.has(parent)):
+		return true
+	return ledger.keys().any(func(child): return id in DATA.nodes.get(child, {}).get("requires", []))
+
+static func branch_count(branch: String, ledger: Dictionary) -> int:
+	var count := 0
+	for id: String in ledger:
+		if DATA.nodes.get(id, {}).get("branch") == branch:
+			count += 1
+	return count
+
+static func _effect_key(effect: Dictionary) -> String:
+	var kind: String = effect.type
+	return "%s:%s" % [kind, effect.get("key", effect.amount if kind == "core_milestone" else "")]
+
+static func migrate(legacy_ledger: Dictionary) -> Dictionary:
+	var funds := 0
+	var effects := {}
+	for id: String in legacy_ledger:
+		if not LEGACY_EFFECTS.has(id):
+			continue
+		var effect: Dictionary = LEGACY_EFFECTS[id]
+		var key := _effect_key(effect)
+		effects[key] = float(effects.get(key, 0.0)) + float(effect.amount) * legacy_ledger[id].size()
+		for payment in legacy_ledger[id]:
+			funds += int(payment)
+	var ledger := {}
+	for id: String in DATA.nodes:
+		if id == ROOT:
+			continue
+		var effect: Dictionary = DATA.nodes[id].effect
+		var key := _effect_key(effect)
+		var amount := float(effect.amount)
+		var root_cost := cost(ROOT) if ledger.is_empty() else 0
+		if funds < cost(id) + root_cost or float(effects.get(key, 0.0)) + 0.00001 < amount:
+			continue
+		if ledger.is_empty():
+			ledger[ROOT] = [root_cost]
+		ledger[id] = [cost(id)]
+		funds -= cost(id) + root_cost
+		effects[key] -= amount
+	return {"ledger": ledger, "refund": funds}
 
 static func bonuses(ledger: Dictionary) -> Dictionary:
 	var result := {}
