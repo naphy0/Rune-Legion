@@ -812,10 +812,10 @@ func _build_imprint_panel() -> void:
 	place(imprint_panel, UI.label("Absorption Preview", 25, UI.GOLD, true), 14, 9, 272, 36)
 	imprint_source = UI.label("", 16, UI.IVORY)
 	imprint_source.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_source, 14, 49, 272, 102)
+	place(imprint_panel, imprint_source, 14, 49, 272, 124)
 	imprint_effect = UI.label("", 16, UI.IVORY)
 	imprint_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_effect, 14, 155, 272, 112)
+	place(imprint_panel, imprint_effect, 14, 177, 272, 101)
 	imprint_convert = prep_button(imprint_panel, "", _convert_to_absorb, Rect2(14, 285, 272, 40), "gold")
 	imprint_convert.add_theme_font_size_override("font_size", 18)
 	imprint_cancel = prep_button(imprint_panel, "Cancel", _cancel_preview, Rect2(14, 333, 272, 36))
@@ -866,6 +866,11 @@ func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bo
 	var transfer := "Transfer unavailable" if options.is_empty() else "Transfer: +%d LV → LV %d" % [review.gain, review.level]
 	imprint_source.text = "%s is consumed.\n%s\nConvert: +%d LV → LV %d" % [
 		Display.unit_name(donor), transfer, review.conversion_gain, review.conversion_level]
+	if review.research_flat > 0:
+		imprint_source.text += "\nResearch: +%d LV per absorption" % review.research_flat
+	if review.conversion_rate > 0:
+		imprint_source.text += "\nConversion research: +%d LV\nBank after conversion: %.2f LV" % [
+			review.conversion_bonus, float(review.conversion_carry) / 100.0]
 	var rank: int = options[0].rank if not options.is_empty() else 1
 	imprint_effect.text = "Native offer · %s%s" % [run.imprint_text(offered, rank),
 		"\nNo eligible slot. Convert or cancel." if options.is_empty() else ""]

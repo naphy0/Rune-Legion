@@ -33,6 +33,7 @@ var defeated := 0
 var bosses := 0
 var earned := 0
 var crystal_fraction := 0.0
+var conversion_carry := 0 # Hundredths of an Absorb LV.
 var bonuses := 0
 var result := ""
 var capacity := 0
@@ -112,6 +113,7 @@ func _reset_campaign() -> void:
 	bosses = 0
 	earned = 0
 	crystal_fraction = 0.0
+	conversion_carry = 0
 	bonuses = 0
 	result = ""
 	pending = {}
@@ -131,6 +133,12 @@ func _snapshot_research(include_new: bool) -> Dictionary:
 
 func _configure_research(snapshot_data: Dictionary) -> void:
 	research_snapshot = snapshot_data
+	var effects: Dictionary = snapshot_data.bonuses
+	for legacy: String in Profile.Research.LEGACY_ABSORPTION_EFFECTS:
+		if effects.has(legacy):
+			var current: String = Profile.Research.LEGACY_ABSORPTION_EFFECTS[legacy]
+			effects[current] = float(effects.get(current, 0)) + float(effects[legacy])
+			effects.erase(legacy)
 	campaign_profile = Profile.new("")
 	campaign_profile.stage = int(snapshot_data.stage)
 	campaign_profile.levels = snapshot_data.levels.duplicate()
@@ -843,7 +851,14 @@ func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var recipient := army[target]
 	var donor := army[source]
 	var offered := native_imprint(donor)
-	var conversion := int(Growth.DATA.conversion_levels[CATALOG.heroes[donor.id].rarity])
+	var conversion := gain + int(Growth.DATA.conversion_levels[CATALOG.heroes[donor.id].rarity])
+	var flat_bonus := int(bonus("absorb_levels")) + stat_profile().level("awakening")
+	var conversion_rate := roundi(bonus("conversion_levels_rate") * 100.0)
+	var accrued := conversion_carry + conversion * conversion_rate
+	@warning_ignore("integer_division")
+	var conversion_bonus := accrued / 100
+	gain += flat_bonus
+	conversion += flat_bonus + conversion_bonus
 	var slots := Growth.unlocked_slots(CATALOG.heroes[recipient.id].rarity)
 	var matching: int = recipient.imprints.find(offered)
 	var rank: int = recipient.imprint_ranks.get(offered, 1) if matching >= 0 else 0
@@ -856,8 +871,10 @@ func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 		for index in recipient.imprints.size():
 			options.append({"id": offered, "replace": index, "rank": 1, "upgrade": false})
 	# Replacing a different slot at max rank would introduce a duplicate; conversion stays available.
-	return {"gain": gain, "conversion_gain": gain + conversion, "level": recipient.absorb_lv + gain,
-		"conversion_level": recipient.absorb_lv + gain + conversion, "offered": offered,
+	return {"gain": gain, "conversion_gain": conversion, "level": recipient.absorb_lv + gain,
+		"conversion_level": recipient.absorb_lv + conversion, "offered": offered,
+		"research_flat": flat_bonus, "conversion_rate": conversion_rate, "conversion_bonus": conversion_bonus,
+		"conversion_carry": accrued % 100,
 		"slots": slots, "skill_options": options}
 
 func unit_skill_ranks(entry: Dictionary) -> Dictionary:
@@ -886,8 +903,11 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 		return false
 	var previous := army.duplicate(true)
 	var core_previous := cores.state.duplicate(true)
+	var previous_carry := conversion_carry
 	var donor_class: String = CATALOG.heroes[army[source].id]["class"]
 	recipient.absorb_lv += preview.conversion_gain if imprint.is_empty() else preview.gain
+	if imprint.is_empty():
+		conversion_carry = preview.conversion_carry
 	if not choice.is_empty():
 		var ranks: Dictionary = recipient.get("imprint_ranks", {})
 		if not choice.upgrade:
@@ -909,6 +929,7 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	if save():
 		return true
 	army.assign(previous)
+	conversion_carry = previous_carry
 	last_harvest = []
 	rng.state = random_state
 	cores.state = core_previous
@@ -1215,7 +1236,7 @@ func snapshot() -> Dictionary:
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
 		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
-		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "bonuses": bonuses, "result": result, "pending": pending
+		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "bonuses": bonuses, "result": result, "pending": pending
 	}
 
 func abandon_campaign() -> bool:
@@ -1426,7 +1447,9 @@ func _validate_run(data: Dictionary) -> bool:
 		if data.battle_id != "" and outcome.get("attempt_id", "") != data.battle_id:
 			return false
 	data.pending = outcome
-	data.merge({"crystal_fraction": 0.0})
+	data.merge({"crystal_fraction": 0.0, "conversion_carry": 0})
+	if not Profile._integer(data.conversion_carry) or data.conversion_carry < 0 or data.conversion_carry >= 100:
+		return false
 	if not (data.crystal_fraction is float or data.crystal_fraction is int) or data.crystal_fraction < 0.0 or data.crystal_fraction >= 1.0:
 		return false
 	if not data.has("research_snapshot") and data.version < 7:

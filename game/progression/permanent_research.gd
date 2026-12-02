@@ -20,8 +20,15 @@ static func branch_count(branch: String, ledger: Dictionary) -> int:
 			count += 1
 	return count
 
+const LEGACY_ABSORPTION_EFFECTS := {
+	"absorb_flat": "absorb_levels",
+	"absorb_xp": "conversion_levels_rate",
+	"awakening_xp": "conversion_levels_rate",
+	"training_xp": "conversion_levels_rate",
+}
+
 static func _effect_key(effect: Dictionary) -> String:
-	var kind: String = effect.type
+	var kind: String = LEGACY_ABSORPTION_EFFECTS.get(effect.type, effect.type)
 	return "%s:%s" % [kind, effect.get("key", effect.amount if kind == "core_milestone" else "")]
 
 static func migrate(legacy_ledger: Dictionary) -> Dictionary:

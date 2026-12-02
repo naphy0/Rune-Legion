@@ -110,8 +110,8 @@ func _refresh() -> void:
 	node_reward_icon.texture = Art.premium_reward_icon("starting_lives") if node.effect.type == "starting_lives" else null
 	var branch_name: String = "Constellation center" if node.branch.is_empty() else Research.DATA.branches[node.branch].name
 	description.text = "%s · Tier %d\n%s\n\n%s" % [branch_name, int(node.tier), map.node_state(selected), node.benefit]
-	if node.effect.type in ["absorb_flat", "absorb_xp", "awakening_xp", "training_xp"]:
-		description.text += "\n\nLegacy XP effect is inactive with Absorb LV."
+	if node.effect.type == "conversion_levels_rate":
+		description.text += "\n\nFractions carry over between conversions."
 	var reason: String = profile.research_blocker(selected)
 	buy.disabled = not reason.is_empty()
 	buy.text = "Purchased" if owned else "Purchase · %d ◆" % Research.cost(selected)
