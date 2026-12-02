@@ -31,7 +31,7 @@ static func icon(hero: Dictionary) -> Texture2D:
 
 static func character_portrait(hero: Dictionary) -> Texture2D:
 	var variant := evolution_texture(hero)
-	return variant if variant != null else portrait(hero["class"])
+	return variant if variant != null else icon(hero)
 
 static func evolution_id(kind: String, subclass: String, stage: int) -> String:
 	return "%s/%s_%d" % [kind.to_lower(), subclass.to_snake_case(), stage + 1]

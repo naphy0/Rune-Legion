@@ -1,0 +1,212 @@
+{
+  "Mage": {
+    "normal": {
+      "texture": "mage/normal.png",
+      "kind": "projectile",
+      "size": [
+        734,
+        708
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "existing projectile motion"
+    },
+    "impact": {
+      "texture": "mage/impact.png",
+      "kind": "impact",
+      "size": [
+        524,
+        739
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "mage/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        605
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  },
+  "Knight": {
+    "normal": {
+      "texture": "knight/normal.png",
+      "kind": "melee",
+      "size": [
+        692,
+        748
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "impact": {
+      "texture": "knight/impact.png",
+      "kind": "impact",
+      "size": [
+        521,
+        739
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "knight/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        578
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  },
+  "Archer": {
+    "normal": {
+      "texture": "archer/normal.png",
+      "kind": "projectile",
+      "size": [
+        766,
+        748
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "existing projectile motion"
+    },
+    "impact": {
+      "texture": "archer/impact.png",
+      "kind": "impact",
+      "size": [
+        513,
+        748
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "archer/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        619
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  },
+  "Assassin": {
+    "normal": {
+      "texture": "assassin/normal.png",
+      "kind": "melee",
+      "size": [
+        735,
+        739
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "impact": {
+      "texture": "assassin/impact.png",
+      "kind": "impact",
+      "size": [
+        564,
+        748
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "assassin/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        631
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  },
+  "Healer": {
+    "normal": {
+      "texture": "healer/normal.png",
+      "kind": "projectile",
+      "size": [
+        707,
+        748
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "existing projectile motion"
+    },
+    "impact": {
+      "texture": "healer/impact.png",
+      "kind": "impact",
+      "size": [
+        543,
+        739
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "healer/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        601
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  },
+  "Tank": {
+    "normal": {
+      "texture": "tank/normal.png",
+      "kind": "melee",
+      "size": [
+        721,
+        748
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "impact": {
+      "texture": "tank/impact.png",
+      "kind": "impact",
+      "size": [
+        576,
+        720
+      ],
+      "duration_seconds": 0.22,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    },
+    "special": {
+      "texture": "tank/special.png",
+      "kind": "ability",
+      "size": [
+        792,
+        629
+      ],
+      "duration_seconds": null,
+      "anchor": "center",
+      "animation": "scale and opacity tween; use existing event timing"
+    }
+  }
+}

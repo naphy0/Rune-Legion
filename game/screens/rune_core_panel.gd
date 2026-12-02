@@ -206,6 +206,11 @@ func show_offer() -> void:
 		_core_card(card, id, x, 155, width)
 		screen.button(card, "Equip this core", _choose.bind(id), x + 14, 457, width - 28, "gold").name = "Offer" + id
 	screen.button(card, "Decline…", _request_decline, 30, 620, 193).name = "DeclineOffer"
+	var cost := run.core_reroll_cost()
+	var reroll: Button = screen.button(card, "Reroll · %d Essence" % cost, _reroll, 1220, 620, 320, "gold")
+	reroll.name = "RerollOffer"
+	reroll.disabled = run.shop.state.essence < cost
+	reroll.tooltip_text = "%d Essence available" % int(run.shop.state.essence)
 
 func _replacement() -> void:
 	var run: Run = screen.run
@@ -267,6 +272,9 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	screen.place(tile, description, 51, 122, width - 102, 108)
+
+func _reroll() -> void:
+	_update(screen.run.reroll_core_offer())
 
 func _choose(id: String) -> void:
 	_update(screen.run.choose_core(id))

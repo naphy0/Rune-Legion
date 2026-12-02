@@ -3,7 +3,6 @@ extends Control
 const Research := preload("res://game/progression/permanent_research.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const NODE_RADIUS := 28.0
-const BRANCH_STEP := Vector2(1090, 770)
 
 signal picked(id: String)
 
@@ -29,25 +28,27 @@ func filter_branch(value: String) -> void:
 	branch = value
 	center_view()
 
-func center_view() -> void:
+func update_positions() -> void:
 	positions.clear()
 	var bounds := Rect2()
 	for id: String in Research.DATA.nodes:
 		var node: Dictionary = Research.DATA.nodes[id]
-		if not branch.is_empty() and branch != node.branch:
+		if id != Research.ROOT and not branch.is_empty() and branch != node.branch:
 			continue
-		var index := Research.DATA.branches.keys().find(node.branch)
+		if profile == null or not Research.discovered(id, profile.research_ledger):
+			continue
 		var local := Vector2(float(node.position[0]), float(node.position[1]))
-		if branch.is_empty():
-			local += Vector2(index % 3, floori(index / 3.0)) * BRANCH_STEP
 		positions[id] = local
 		bounds = Rect2(local, Vector2.ZERO) if positions.size() == 1 else bounds.expand(local)
-	bounds = bounds.grow(67.0)
-	map_bounds = bounds
+	map_bounds = bounds.grow(67.0)
+	queue_redraw()
+
+func center_view() -> void:
+	update_positions()
 	if positions.is_empty() or size.x < 2 or size.y < 2:
 		return
-	zoom = clampf(minf(size.x / bounds.size.x, size.y / bounds.size.y), 0.18, 1.1)
-	offset = size * 0.5 - bounds.get_center() * zoom
+	zoom = clampf(minf(size.x / map_bounds.size.x, size.y / map_bounds.size.y), 0.18, 1.1)
+	offset = size * 0.5 - map_bounds.get_center() * zoom
 	queue_redraw()
 
 func zoom_by(factor: float, point: Vector2 = Vector2.INF) -> void:
@@ -99,13 +100,12 @@ func _select_at(point: Vector2) -> void:
 		queue_redraw()
 
 func node_state(id: String) -> String:
-	var node: Dictionary = Research.DATA.nodes[id]
-	var level: int = profile.research_level(id)
-	if level >= int(node.levels):
-		return "Max level"
-	if level > 0:
+	if profile.research_level(id) > 0:
 		return "Purchased"
-	return "Available" if node.requires.all(func(parent): return profile.research_level(parent) > 0) else "Locked"
+	return "Available" if profile.research_requirements(id).is_empty() else "Locked"
+
+func _node_color(node: Dictionary) -> Color:
+	return UI.GOLD if node.branch.is_empty() else Color(Research.DATA.branches[node.branch].color)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#100d20"))
@@ -118,7 +118,7 @@ func _draw() -> void:
 	for id: String in positions:
 		var node: Dictionary = Research.DATA.nodes[id]
 		var point: Vector2 = positions[id] * zoom + offset
-		var tint := Color(Research.DATA.branches[node.branch].color)
+		var tint := _node_color(node)
 		for parent: String in node.requires:
 			if not positions.has(parent):
 				continue
@@ -130,19 +130,17 @@ func _draw() -> void:
 		if not visible_area.has_point(point):
 			continue
 		var node: Dictionary = Research.DATA.nodes[id]
-		var tint := Color(Research.DATA.branches[node.branch].color)
+		var tint := _node_color(node)
 		var status := node_state(id)
 		var radius := maxf(8, NODE_RADIUS * zoom)
 		var fill := Color("#291f40") if status == "Locked" else tint.darkened(0.69)
-		if status == "Max level":
+		if status == "Purchased":
 			fill = tint.darkened(0.29)
-		elif status == "Purchased":
-			fill = tint.darkened(0.47)
 		draw_circle(point, radius, fill, true, -1, true)
 		draw_arc(point, radius, 0, TAU, 20, Color(tint, 0.36 if status == "Locked" else 0.95), 2, true)
 		if selected == id:
 			draw_arc(point, radius + 5, 0, TAU, 24, UI.GOLD, 2, true)
-		var label := "·" if status == "Locked" else "+" if status == "Available" else "✓" if status == "Max level" else str(profile.research_level(id))
+		var label := "·" if status == "Locked" else "+" if status == "Available" else "✓"
 		draw_string(ThemeDB.fallback_font, point + Vector2(-radius, 6), label, HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 17, UI.IVORY)
 		if zoom >= 0.62:
 			draw_string(ThemeDB.fallback_font, point + Vector2(-96, radius + 17), node.name,

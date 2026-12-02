@@ -1,28 +1,87 @@
 extends RefCounted
 
-const DATA := preload("res://game/data/combat_relics.json").data
+const DATA := preload("res://game/data/tactical_skills.json").data
+const LEGACY := preload("res://game/data/combat_relics.json").data
 const Profile := preload("res://game/progression/profile.gd")
 
 var state: Dictionary
-var offer_count := int(DATA.offer_count)
+var price_discount := 0
 var rarity_weights: Dictionary = DATA.rarity_weights
-var discount := 0.0
 
 func _init() -> void:
 	reset(false)
 
-func reset(active: bool) -> void:
+func reset(_active: bool) -> void:
 	var slots := []
 	slots.resize(int(DATA.max_slots))
 	slots.fill({})
-	state = {"essence": int(DATA.starting_essence) if active else 0, "slots": slots,
-		"unlocked": int(DATA.starting_slots), "stock": [], "refresh_wave": 0, "unread_stock": false, "attempt_receipts": {}}
+	state = {"essence": 0, "slots": slots,
+		"unlocked": int(DATA.starting_slots), "stock": [], "refresh_wave": 0, "unread_stock": false, "attempt_receipts": {}, "rerolls": 0}
 
 func definition(id: String) -> Dictionary:
-	return DATA.relics.get(id, {})
+	return DATA.relics.get(id, LEGACY.relics.get(id, {}))
 
 func price(id: String) -> int:
-	return maxi(1, roundi(float(DATA.prices[definition(id).rarity]) * (1.0 - discount)))
+	return maxi(1, int(definition(id).price) - price_discount) if DATA.relics.has(id) else 0
+
+func max_rank(id: String) -> int:
+	return int(DATA.rank_limits[definition(id).rarity]) if DATA.relics.has(id) else int(LEGACY.max_level)
+
+func reroll_cost() -> int:
+	return 2 + int(state.rerolls)
+
+static func skill_value(id: String, rank: int) -> float:
+	return float(DATA.relics[id].values[rank - 1])
+
+func describe(id: String, rank: int) -> String:
+	var item := definition(id)
+	if not DATA.relics.has(id):
+		return item.description
+	var value := skill_value(id, rank)
+	return item.description % roundi(value if id in ["decoy_dummy", "reinforced_barricade"] else value * 100.0)
+
+func icon_id(id: String) -> String:
+	return definition(id).icon if DATA.relics.has(id) else id
+
+func refund(slot: int) -> int:
+	@warning_ignore("integer_division")
+	return int(state.slots[slot].invested) / 2
+
+func recycle(slot: int) -> bool:
+	if slot < 0 or slot >= int(state.unlocked) or state.slots[slot].is_empty():
+		return false
+	state.essence += refund(slot)
+	state.slots[slot] = {}
+	return true
+
+func reroll(run_id: String) -> bool:
+	var cost := reroll_cost()
+	if int(state.essence) < cost:
+		return false
+	state.essence -= cost
+	state.rerolls += 1
+	state.stock = _roll_stock(int(state.refresh_wave), run_id)
+	state.unread_stock = false
+	return true
+
+func migrate(value: Dictionary, active: bool, wave: int, run_id: String, legacy_discount: float) -> void:
+	reset(active)
+	state.essence = value.get("essence", 0)
+	state.attempt_receipts = value.get("attempt_receipts", {})
+	if not active:
+		return
+	var saved_slots: Variant = value.get("slots", [])
+	var slots: Array = saved_slots if saved_slots is Array else []
+	state.unlocked = clampi(int(value.get("unlocked", DATA.starting_slots)), int(DATA.starting_slots), int(DATA.max_slots))
+	for index in mini(slots.size(), int(state.unlocked)):
+		var item: Variant = slots[index]
+		if not item is Dictionary or item.is_empty() or not LEGACY.relics.has(item.get("id")):
+			continue
+		if not Profile._integer(item.get("level")) or item.level < 1 or item.level > int(LEGACY.max_level):
+			continue
+		var old_price := maxi(1, roundi(float(LEGACY.prices[LEGACY.relics[item.id].rarity]) * (1.0 - legacy_discount)))
+		state.slots[index] = {"id": item.id, "level": item.level, "invested": old_price * int(item.level)}
+	refresh(wave, run_id)
 
 func slot_of(id: String) -> int:
 	return state.slots.find_custom(func(relic): return relic.get("id") == id)
@@ -43,33 +102,17 @@ func refresh(wave: int, run_id: String) -> void:
 	var period := 1 + ((wave - 1) / int(DATA.refresh_interval)) * int(DATA.refresh_interval)
 	if period <= int(state.refresh_wave):
 		return
+	state.rerolls = 0
 	state.stock = _roll_stock(period, run_id)
 	state.refresh_wave = period
 	state.unread_stock = not state.stock.is_empty()
 
-func missing_stock_tail(run_id: String) -> Array:
-	if state.stock.is_empty() or state.stock.size() >= offer_count or int(state.refresh_wave) < 1:
-		return []
-	var sold := {}
-	for offer: Dictionary in state.stock:
-		if offer.sold:
-			sold[offer.id] = true
-	var original := _roll_stock(int(state.refresh_wave), run_id, sold)
-	if original.size() <= state.stock.size():
-		return []
-	# Keep the saved ordering and purchases. Restore a suffix only when the saved offers match the replay.
-	for index in state.stock.size():
-		if state.stock[index].id != original[index].id:
-			return []
-	return original.slice(state.stock.size())
-
-func _roll_stock(period: int, run_id: String, sold := {}) -> Array:
+func _roll_stock(period: int, run_id: String) -> Array:
 	var random := RandomNumberGenerator.new()
-	random.seed = hash("%s:relics:%d" % [run_id, period])
-	var candidates: Array = DATA.relics.keys().filter(func(id):
-		return (level(id) < int(DATA.max_level) or sold.has(id)) and float(rarity_weights[definition(id).rarity]) > 0)
+	random.seed = hash("%s:tactical:%d:%d" % [run_id, period, int(state.rerolls)])
+	var candidates: Array = DATA.relics.keys().filter(func(id): return level(id) < max_rank(id))
 	var stock := []
-	for draw in mini(offer_count, candidates.size()):
+	for draw in mini(int(DATA.offer_count), candidates.size()):
 		var counts := {}
 		for id: String in candidates:
 			var rarity: String = definition(id).rarity
@@ -85,7 +128,7 @@ func can_buy(index: int) -> bool:
 	if index < 0 or index >= state.stock.size():
 		return false
 	var offer: Dictionary = state.stock[index]
-	return not offer.sold and level(offer.id) < int(DATA.max_level) and int(state.essence) >= price(offer.id)
+	return not offer.sold and level(offer.id) < max_rank(offer.id) and int(state.essence) >= price(offer.id) and (level(offer.id) > 0 or empty_slot() >= 0)
 
 func purchase(index: int, replacement: int) -> bool:
 	if not can_buy(index):
@@ -95,13 +138,12 @@ func purchase(index: int, replacement: int) -> bool:
 	var next_level := level(offer.id) + 1
 	if slot == -1:
 		slot = empty_slot()
-	if slot == -1:
-		if replacement < 0 or replacement >= int(state.unlocked):
-			return false
-		slot = replacement
-	elif replacement != -1:
+	if slot == -1 or replacement != -1:
 		return false
-	state.slots[slot] = {"id": offer.id, "level": next_level}
+	var next := {"id": offer.id, "level": next_level, "invested": int(state.slots[slot].get("invested", 0)) + price(offer.id)}
+	if state.slots[slot].has("position"):
+		next.position = state.slots[slot].position
+	state.slots[slot] = next
 	state.essence -= price(offer.id)
 	offer.sold = true
 	return true
@@ -109,7 +151,7 @@ func purchase(index: int, replacement: int) -> bool:
 func valid(value: Variant, wave: int, active: bool) -> bool:
 	if not value is Dictionary:
 		return false
-	for key in ["essence", "unlocked", "refresh_wave"]:
+	for key in ["essence", "unlocked", "refresh_wave", "rerolls"]:
 		if not Profile._integer(value.get(key)) or value[key] < 0:
 			return false
 	if not value.get("unread_stock", false) is bool:
@@ -120,12 +162,12 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 		return false
 	if not value.get("slots") is Array or value.slots.size() != int(DATA.max_slots):
 		return false
-	if not value.get("stock") is Array or value.stock.size() > offer_count:
+	if not value.get("stock") is Array or value.stock.size() != (int(DATA.offer_count) if active else 0):
 		return false
 	if active:
 		if value.refresh_wave < 1 or value.refresh_wave > wave or (int(value.refresh_wave) - 1) % int(DATA.refresh_interval) != 0:
 			return false
-	elif value.essence != 0 or value.refresh_wave != 0 or not value.stock.is_empty():
+	elif value.refresh_wave != 0 or not value.stock.is_empty():
 		return false
 	var seen := {}
 	for index in value.slots.size():
@@ -135,9 +177,18 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 		if item.is_empty():
 			continue
 		var id: Variant = item.get("id")
-		if not active or index >= value.unlocked or not DATA.relics.has(id) or seen.has(id):
+		if not active or index >= value.unlocked or not id is String or definition(id).is_empty() or seen.has(id):
 			return false
-		if not Profile._integer(item.get("level")) or item.level < 1 or item.level > int(DATA.max_level):
+		if not Profile._integer(item.get("level")) or item.level < 1 or item.level > max_rank(id):
+			return false
+		if not Profile._integer(item.get("invested")) or item.invested < 0:
+			return false
+		if DATA.relics.has(id):
+			if item.invested != price(id) * item.level:
+				return false
+		elif item.invested > int(LEGACY.prices[definition(id).rarity]) * item.level:
+			return false
+		if item.has("position") and (not definition(id).get("structure", false) or not _valid_position(item.position)):
 			return false
 		seen[id] = true
 	seen.clear()
@@ -146,3 +197,7 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 			return false
 		seen[offer.id] = true
 	return true
+
+static func _valid_position(point: Variant) -> bool:
+	return point is Array and point.size() == 2 and point.all(
+		func(axis): return (axis is float or axis is int) and is_finite(axis) and axis >= 0.0 and axis <= 1.0)

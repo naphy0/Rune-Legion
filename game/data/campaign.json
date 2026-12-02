@@ -1,19 +1,24 @@
 {
   "starting_lives": 3,
-  "wave_growth": 0.065,
+  "economy": {"spins": 5, "spin_step": 65, "wave_gold": 180, "milestone_gold": 285, "training_gold_per_wave": 40, "training_gold_after_wave": 2, "training_gold_cap": 750},
+  "wave_growth": 0.092,
+  "wave_damage_growth": 0.112,
+  "enemy_health": 188,
+  "enemy_damage": 31,
+  "early_pressure": {"health_per_wave": 0.12, "damage_per_wave": 0.16, "cap_wave": 9},
+  "enemy_counts": [1, 1, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6],
   "endless_growth": 0.075,
-  "endless_reward": {"interval": 10, "base": 12, "growth": 2, "cap": 36},
   "difficulties": {
-    "Normal": {"hp": 1.0, "damage": 1.0, "crystals": 1.0},
-    "Hard": {"hp": 1.5, "damage": 1.3, "crystals": 1.5},
-    "Nightmare": {"hp": 2.2, "damage": 1.75, "crystals": 2.5}
+    "Easy": {"hp": 1.0, "damage": 1.0, "first_clear": 10, "repeat_clear": 5},
+    "Normal": {"hp": 1.50, "damage": 1.43, "first_clear": 20, "repeat_clear": 10},
+    "Hard": {"hp": 2.05, "damage": 1.98, "first_clear": 30, "repeat_clear": 15}
   },
   "chapters": {
-    "whispering_forest": {"name": "Whispering Forest", "waves": 30, "boss": "forest_guardian", "power": 1.0, "first_clear": 40, "repeat_clear": 12, "color": "#79aa84", "enemies": ["warrior", "ranger", "guardian", "shaman", "berserker"]},
-    "fallen_kingdom": {"name": "Fallen Kingdom", "waves": 35, "boss": "cursed_king", "power": 1.18, "first_clear": 52, "repeat_clear": 16, "color": "#a298c4", "enemies": ["warrior", "shield_bearer", "assassin", "necromancer", "ranger"]},
-    "crimson_desert": {"name": "Crimson Desert", "waves": 40, "boss": "eternal_pharaoh", "power": 1.36, "first_clear": 64, "repeat_clear": 20, "color": "#d38c69", "enemies": ["ranger", "assassin", "summoner", "shield_bearer", "sorcerer"]},
-    "frozen_citadel": {"name": "Frozen Citadel", "waves": 45, "boss": "frost_dragon", "power": 1.55, "first_clear": 76, "repeat_clear": 24, "color": "#86b7d8", "enemies": ["guardian", "shaman", "sorcerer", "berserker", "shield_bearer"]},
-    "abyssal_realm": {"name": "Abyssal Realm", "waves": 50, "boss": "abyssal_emperor", "power": 1.75, "first_clear": 88, "repeat_clear": 28, "color": "#ca83b0", "enemies": ["assassin", "necromancer", "summoner", "sorcerer", "berserker"]}
+    "whispering_forest": {"name": "Whispering Forest", "waves": 30, "boss": "forest_guardian", "power": 1.0, "color": "#79aa84", "enemies": ["warrior", "ranger", "guardian", "shaman", "berserker"]},
+    "fallen_kingdom": {"name": "Fallen Kingdom", "waves": 35, "boss": "cursed_king", "power": 1.18, "color": "#a298c4", "enemies": ["warrior", "shield_bearer", "assassin", "necromancer", "ranger"]},
+    "crimson_desert": {"name": "Crimson Desert", "waves": 40, "boss": "eternal_pharaoh", "power": 1.36, "color": "#d38c69", "enemies": ["ranger", "assassin", "summoner", "shield_bearer", "sorcerer"]},
+    "frozen_citadel": {"name": "Frozen Citadel", "waves": 45, "boss": "frost_dragon", "power": 1.55, "color": "#86b7d8", "enemies": ["guardian", "shaman", "sorcerer", "berserker", "shield_bearer"]},
+    "abyssal_realm": {"name": "Abyssal Realm", "waves": 50, "boss": "abyssal_emperor", "power": 1.75, "color": "#ca83b0", "enemies": ["assassin", "necromancer", "summoner", "sorcerer", "berserker"]}
   },
   "archetypes": {
     "warrior": {"name": "Warrior", "kind": "Knight"},

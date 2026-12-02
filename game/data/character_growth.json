@@ -6,6 +6,7 @@
     "source_transfer_percent": 100,
     "awakening_bonus": 1
   },
+  "skill_rank_growth": 0.25,
   "growth_per_level": {
     "attack": 0.25,
     "hp": 0.25,
@@ -16,11 +17,8 @@
     5,
     12
   ],
-  "imprint_slots": [
-    1,
-    5,
-    12
-  ],
+  "imprint_slots": [1, 5, 10, 15, 20],
+  "summon_imprint_chance": {"N": 0.15, "R": 0.30, "SR": 0.50, "SSR": 0.75, "UR": 1.0},
   "chain_radius": 220,
   "native_imprints": {
     "Knight": "forge_edge",
@@ -31,6 +29,18 @@
     "Tank": "stone_rebuff"
   },
   "imprints": {
+    "buildup": {"name": "Buildup", "effect": "buildup", "ranks": [0.25, 0.40, 0.60], "interval": 3},
+    "volley": {"name": "Volley", "effect": "volley", "ranks": [1, 2, 3], "interval": 4},
+    "pierce": {"name": "Pierce", "effect": "pierce", "ranks": [0.10, 0.20, 0.30]},
+    "transfer": {"name": "Transfer", "effect": "transfer", "ranks": [0.15, 0.25, 0.40]},
+    "execution": {"name": "Execution", "effect": "execution", "ranks": [0.20, 0.35, 0.50], "threshold": 0.25},
+    "fortitude": {"name": "Fortitude", "effect": "fortitude", "ranks": [0.10, 0.20, 0.30]},
+    "iron_skin": {"name": "Iron Skin", "effect": "iron_skin", "ranks": [0.05, 0.10, 0.15]},
+    "barrier": {"name": "Barrier", "effect": "barrier", "ranks": [0.10, 0.20, 0.30]},
+    "vampirism": {"name": "Vampirism", "effect": "vampirism", "ranks": [0.03, 0.06, 0.09]},
+    "haste": {"name": "Haste", "effect": "haste", "ranks": [0.08, 0.15, 0.22]},
+    "sacred_light": {"name": "Sacred Light", "effect": "sacred_light", "ranks": [0.15, 0.25, 0.40]},
+    "hunter": {"name": "Hunter", "effect": "hunter", "ranks": [0.10, 0.20, 0.30]},
     "keen_volley": {"name": "Keen Volley", "effect": "opening_strike", "value": 0.15},
     "shadow_pierce": {"name": "Shadow Pierce", "effect": "pierce", "value": 0.18},
     "mending_light": {"name": "Mending Light", "effect": "mending", "value": 0.20},

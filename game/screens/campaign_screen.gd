@@ -53,21 +53,29 @@ var absorb_halo: Panel
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
-var inspection_sprite: TextureRect
-var inspection_rarity: TextureRect
 var boss_panel: Panel
 var boss_portrait: TextureRect
 var boss_details: Label
 var boss_portrait_id := ""
 var wave_rewards: HBoxContainer
-var inspection_frame: Panel
 var summon_panel: Panel
 var summon_rows: VBoxContainer
 var detail: Label
-var inspection_skills: Array[Button] = []
-var inspection_skill_detail: Label
-var inspection_skill_index := -1
-var inspection_key := ""
+var character_stats: Panel
+var character_name: Label
+var character_rarity: Label
+var character_xp: ProgressBar
+var character_xp_text: Label
+var inspection_cards: Array[Dictionary] = []
+var imprint_panel: Panel
+var imprint_source: Label
+var imprint_effect: Label
+var imprint_choices: Array[Button] = []
+var imprint_convert: Button
+var imprint_cancel: Button
+var preview_source := ""
+var preview_target := ""
+var selected_imprint := ""
 var machine: Control
 var odds_panel: Control
 var hero_panel: Control
@@ -88,6 +96,7 @@ var quit_button: Button
 var quit_dialog := false
 var speed_button: Button
 var lock_button: Button
+var inspection_absorb_button: Button
 var absorb_button: Button
 var campaign_button: Button
 var research_button: Button
@@ -101,7 +110,6 @@ var absorb_banner: Panel
 var absorb_indicator: Label
 var absorb_instruction: Label
 var absorb_caption: Label
-var absorb_glow: StyleBoxFlat
 var absorb_clock := 0.0
 var tutorial_absorption_gain := 0
 var reserve_scroll: ScrollContainer
@@ -113,6 +121,10 @@ const UNIT_SKILL_ICONS := {
 	"forge_edge": "flame_orb", "keen_volley": "archers_feather",
 	"echo_thread": "lightning_stone", "shadow_pierce": "execution_blade",
 	"mending_light": "healing_spring", "stone_rebuff": "guardian_shield",
+	"buildup": "flame_orb", "volley": "archers_feather", "pierce": "execution_blade",
+	"transfer": "lightning_stone", "execution": "execution_blade", "fortitude": "guardian_shield",
+	"iron_skin": "guardian_shield", "barrier": "guardian_shield", "vampirism": "healing_spring",
+	"haste": "archers_feather", "sacred_light": "healing_spring", "hunter": "flame_orb",
 }
 const BASE_SKILLS := {
 	"Knight": "Fast melee strikes",
@@ -272,42 +284,45 @@ func _ready() -> void:
 	odds_return_button = prep_button(odds_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
 
 	hero_panel = Control.new()
-	place(console, hero_panel, 56, 0, 349, 895)
-	hero_panel.scale = Vector2.ONE * 0.91
-	place(hero_panel, UI.label("Character", 35, Premium.GOLD, true), 30, 50, 290, 55)
-	inspection_frame = Panel.new()
-	inspection_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inspection_frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	place(hero_panel, inspection_frame, 29, 105, 291, 178)
-	inspection_sprite = Art.image(null)
-	inspection_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	place(inspection_frame, inspection_sprite, 66, 15, 159, 146)
-	inspection_rarity = Art.image(null)
-	place(inspection_frame, inspection_rarity, 56, 0, 179, 178)
-	detail = UI.label("", 20)
-	detail.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.add_theme_constant_override("line_spacing", 2)
-	place(hero_panel, detail, 30, 295, 289, 187)
-	place(hero_panel, UI.label("Class & unit skills", 20, UI.GOLD, true), 30, 500, 289, 28)
-	for index in 2 + Growth.DATA.imprint_slots.size():
-		var skill := prep_button(hero_panel, "", _inspect_skill.bind(index), Rect2(30 + 59 * index, 530, 53, 62), "secondary")
+	place(console, hero_panel, 47, 0, 349, 695)
+	hero_panel.scale = Vector2.ONE * 0.96
+	character_name = UI.label("", 27, UI.GOLD, true)
+	character_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(hero_panel, character_name, 16, 42, 219, 37)
+	var stats_button := prep_button(hero_panel, "ⓘ", _toggle_character_stats, Rect2(238, 46, 39, 33))
+	stats_button.tooltip_text = "Detailed character stats"
+	lock_button = prep_button(hero_panel, "", _lock, Rect2(282, 46, 39, 33), "secondary", "lock")
+	character_rarity = UI.label("", 17, UI.GOLD)
+	place(hero_panel, character_rarity, 16, 81, 305, 27)
+	character_xp = ProgressBar.new()
+	character_xp.show_percentage = false
+	character_xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	character_xp.add_theme_stylebox_override("background", UI.surface(Color("#100b1b"), Color("#59406c"), 5))
+	character_xp.add_theme_stylebox_override("fill", UI.surface(Color("#9854da"), Color("#dda5ff"), 5))
+	place(hero_panel, character_xp, 16, 112, 305, 12)
+	character_xp_text = UI.label("", 16, UI.IVORY)
+	place(hero_panel, character_xp_text, 16, 125, 305, 24)
+	place(hero_panel, UI.label("Imprints", 21, UI.GOLD, true), 16, 157, 305, 26)
+	for index in 5:
+		var card := panel(hero_panel, 16, 185 + index * 83, 305, 76)
 		var icon := Art.image(null)
-		icon.name = "SkillIcon"
-		place(skill, icon, 13, 5, 27, 27)
-		var caption := UI.label("", 17, UI.IVORY)
-		caption.name = "SkillCaption"
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		place(skill, caption, 2, 37, 49, 21)
-		inspection_skills.append(skill)
-	inspection_skill_detail = UI.label("", 17, UI.IVORY)
-	inspection_skill_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(hero_panel, inspection_skill_detail, 30, 598, 289, 67)
-	promotion_button = prep_button(hero_panel, "Choose promotion", _show_promotion, Rect2(30, 671, 289, 51), "gold")
-	lock_button = prep_button(hero_panel, "Protect", _lock, Rect2(30, 730, 289, 48), "secondary", "lock")
-	return_button = prep_button(hero_panel, "Return to reels", _show_machine, Rect2(30, 785, 289, 55))
+		place(card, icon, 9, 12, 50, 50)
+		var title := UI.label("", 18, UI.GOLD, true)
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		place(card, title, 67, 6, 185, 24)
+		var effect := UI.label("", 15, UI.IVORY)
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		effect.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		place(card, effect, 67, 31, 183, 39)
+		var action := prep_button(card, "", _apply_imprint.bind(index), Rect2(253, 18, 43, 40))
+		action.hide()
+		inspection_cards.append({"card": card, "icon": icon, "title": title, "effect": effect, "action": action})
+	promotion_button = prep_button(hero_panel, "Upgrade", _show_promotion, Rect2(16, 607, 101, 38), "gold")
+	inspection_absorb_button = prep_button(hero_panel, "Absorb", _choose_absorption, Rect2(121, 607, 93, 38), "magic")
+	return_button = prep_button(hero_panel, "Reels", _show_machine, Rect2(218, 607, 103, 38))
+	return_button.tooltip_text = "Return to reels"
+	for control: Button in [promotion_button, inspection_absorb_button, return_button]:
+		control.add_theme_font_size_override("font_size", 16)
 	_show_machine()
 
 	stage_panel = Control.new()
@@ -320,20 +335,22 @@ func _ready() -> void:
 	field.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
+	field.structure_placed.connect(_place_structure)
 	field.absorption_dropped.connect(_drop_absorption)
+	field.absorption_hover.connect(_hover_absorption)
 	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
 	field.scale = battlefield.size / Vector2(1269, 666)
 	place(stage_panel, Premium.battlefield_frame(), 0, 0, 1456, 686)
+	_build_imprint_panel()
 
 	absorb_halo = Panel.new()
 	absorb_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	absorb_glow = UI.surface(Color.TRANSPARENT, Color("#9450df"), 8)
-	absorb_glow.shadow_size = 16
-	absorb_halo.add_theme_stylebox_override("panel", absorb_glow)
-	place(stage_panel, absorb_halo, 1327, 32, 89, 78)
-	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(1339, 42, 65, 58), "magic")
+	absorb_halo.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	place(stage_panel, absorb_halo, 1308, 7, 127, 127)
+	absorb_halo.draw.connect(_draw_absorption_portal)
+	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(1320, 15, 103, 101), "magic")
 	absorb_button.icon = Art.premium_texture("ui/absorption_icon.png")
-	absorb_button.add_theme_constant_override("icon_max_width", 41)
+	absorb_button.add_theme_constant_override("icon_max_width", 82)
 	absorb_button.toggle_mode = true
 	absorb_button.pivot_offset = absorb_button.size * 0.5
 	absorb_caption = UI.label("", 18, UI.IVORY, true)
@@ -343,7 +360,7 @@ func _ready() -> void:
 	var absorb_plate := Panel.new()
 	absorb_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
-	place(stage_panel, absorb_plate, 1287, 114, 153, 30)
+	place(stage_panel, absorb_plate, 1295, 135, 153, 30)
 	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
 	absorb_banner = panel(stage_panel, 434, 96, 588, 72)
 	absorb_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -541,34 +558,15 @@ func refresh() -> void:
 		item.size.x = 42 if reverse else 88
 		reverse_buttons[reel].visible = reverse
 		reverse_buttons[reel].disabled = item.disabled
-	var hero := run.hero_at(selected)
-	lock_button.disabled = not ready or absorbing or hero.is_empty()
-	lock_button.text = "Unlock" if hero.get("locked", false) else "Protect"
 	absorb_button.disabled = not ready
 	absorb_button.set_pressed_no_signal(absorption_mode)
 	absorb_halo.visible = absorption_mode
 	absorb_banner.visible = absorption_mode
 	core_panel.banner.position.y = 176 if absorption_mode else 112
-	absorb_button.scale = Vector2.ONE * (1.4 if absorption_mode else 1.0)
 	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
 	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
 	absorb_button.modulate = Color("#eed4ff") if absorption_mode else Color.WHITE
-	promotion_button.visible = not run.promotion_options(selected).is_empty()
-	promotion_button.disabled = not ready
-	hero_panel.visible = not hero.is_empty()
-	if hero_panel.visible:
-		machine.hide()
-		odds_panel.hide()
-		var portrait := Sprites.character_portrait(hero)
-		inspection_sprite.texture = portrait if hero.visual_stage > 0 else Battle.CombatAnimation.portrait(hero["class"], portrait)
-		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
-		detail.text = _character_text(hero)
-		_refresh_inspection_skills(hero)
-	else:
-		inspection_rarity.texture = null
-		inspection_sprite.texture = null
-		if not odds_panel.visible:
-			machine.show()
+	_refresh_character_panel(ready)
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
@@ -591,14 +589,16 @@ func refresh() -> void:
 			item.add_theme_constant_override("icon_max_width", 38)
 			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
-		item.disabled = not ready
+		item.disabled = not ready or not absorb_target.is_empty()
 		item.pressed.connect(_pick_reserve.bind(slot))
 		formation_row.add_child(item)
 	core_panel.refresh(ready and not absorbing)
 	field.selected = promotion_slot if selected < 0 else selected
 	field.source = run.slot_for(source_key)
 	field.absorbing = absorption_mode
-	field.interactive = ready and not growth_dialog
+	if not ready or absorption_mode:
+		field.structure_to_place = ""
+	field.interactive = ready and not growth_dialog and absorb_target.is_empty()
 	if not field.interactive:
 		field.cancel_pointer()
 	if battlefield_enabled:
@@ -644,7 +644,10 @@ func _update_tutorial() -> void:
 	if not _tutorial_enabled():
 		guide.show_lesson({}, null)
 		return
-	if is_instance_valid(overlay):
+	if is_instance_valid(overlay) or not absorb_target.is_empty():
+		return
+	if not field.structure_to_place.is_empty():
+		guide.show_lesson({}, null)
 		return
 	var preparation := run.active and battlefield_enabled
 	var clear := run.can_manage_cores() and not run.has_core_offer()
@@ -682,7 +685,7 @@ func _update_tutorial() -> void:
 		lesson = lesson.duplicate()
 		if absorption_mode:
 			lesson.title = "Drag, then release"
-			lesson.text = "Drag the highlighted source onto the target. Release to review the XP, then confirm the transfer."
+			lesson.text = "Drag the highlighted source onto the target. Release to choose a skill transfer or convert to XP."
 			lesson.target = "absorb_drag"
 			guide.absorption_pair = pair
 		else:
@@ -693,7 +696,7 @@ func _update_tutorial() -> void:
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else reels_return,
 		"formation": field, "wave": wave_button, "reserves": reserve_scroll, "nudge": nudge_buttons[1], "battle": wave_button,
 		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
-		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() else field}
+		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() and not promotion_button.disabled else field}
 	for socket in core_panel.sockets:
 		if not socket.disabled:
 			anchors.cores = socket if machine.visible else reels_return
@@ -775,6 +778,8 @@ func _help() -> void:
 		guide.help()
 
 func _show_machine() -> void:
+	if is_instance_valid(character_stats):
+		character_stats.hide()
 	selected = -1
 	absorb_target = ""
 	source_key = ""
@@ -786,6 +791,7 @@ func _show_machine() -> void:
 		refresh()
 
 func _show_odds() -> void:
+	character_stats.hide()
 	machine.hide()
 	hero_panel.hide()
 	odds_panel.show()
@@ -830,33 +836,180 @@ func _character_text(hero: Dictionary) -> String:
 		"Attack speed  %.2f attacks/s" % (1.0 / Battle.attack_period(hero)),
 	])
 
-func _refresh_inspection_skills(hero: Dictionary) -> void:
-	var key := run.unit_key(selected)
-	if key != inspection_key:
-		inspection_key = key
-		inspection_skill_index = -1
-	_set_inspection_skill(0, Art.texture("symbols", String(hero["class"]).to_lower()), "Class",
-		"%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]])
-	for index in range(1, inspection_skills.size()):
-		var slot := index - 2
-		var id: String = hero.native_imprint if index == 1 else (hero.imprints[slot] if slot < hero.imprints.size() else "")
-		if id.is_empty():
-			var description := "Empty skill slot" if slot < Growth.unlocked_slots(hero.level) else "Unlocks at level %d" % Growth.DATA.imprint_slots[slot]
-			_set_inspection_skill(index, null, "—", description)
-		else:
-			var rank: int = hero.unit_skills[id]
-			_set_inspection_skill(index, Art.texture("relics", UNIT_SKILL_ICONS[id]), Growth.rank_name(rank), Growth.skill_text(id, rank))
-	inspection_skill_detail.text = "" if inspection_skill_index < 0 else inspection_skills[inspection_skill_index].tooltip_text
+func _toggle_character_stats() -> void:
+	character_stats.visible = not character_stats.visible and not run.hero_at(selected).is_empty()
 
-func _set_inspection_skill(index: int, texture: Texture2D, text: String, description: String) -> void:
-	var skill := inspection_skills[index]
-	skill.get_node("SkillIcon").texture = texture
-	skill.get_node("SkillCaption").text = text
-	skill.tooltip_text = description
+func _build_imprint_panel() -> void:
+	character_stats = panel(stage_panel, 12, 54, 304, 270)
+	character_stats.hide()
+	detail = UI.label("", 18, UI.IVORY)
+	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(character_stats, detail, 14, 10, 276, 250)
+	imprint_panel = panel(stage_panel, 12, 150, 300, 355)
+	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	imprint_panel.hide()
+	place(imprint_panel, UI.label("Source Imprint", 25, UI.GOLD, true), 14, 9, 272, 36)
+	imprint_source = UI.label("", 16, UI.IVORY)
+	imprint_source.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(imprint_panel, imprint_source, 14, 45, 272, 53)
+	for index in 5:
+		var choice := prep_button(imprint_panel, "", _choose_source_imprint.bind(index), Rect2(14, 94 + index * 43, 272, 39), "magic")
+		choice.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choice.toggle_mode = true
+		choice.add_theme_font_size_override("font_size", 17)
+		choice.add_theme_constant_override("icon_max_width", 29)
+		imprint_choices.append(choice)
+	imprint_effect = UI.label("", 16, UI.IVORY)
+	imprint_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(imprint_panel, imprint_effect, 14, 277, 272, 42)
+	imprint_convert = prep_button(imprint_panel, "", _convert_to_absorb, Rect2(14, 285, 272, 40), "gold")
+	imprint_convert.add_theme_font_size_override("font_size", 18)
+	imprint_cancel = prep_button(imprint_panel, "Cancel", _cancel_preview, Rect2(14, 333, 272, 36))
+	imprint_cancel.add_theme_font_size_override("font_size", 17)
+	imprint_panel.size.y = 384
 
-func _inspect_skill(index: int) -> void:
-	inspection_skill_index = index if inspection_skill_index != index else -1
-	inspection_skill_detail.text = "" if inspection_skill_index < 0 else inspection_skills[index].tooltip_text
+func _refresh_character_panel(ready: bool) -> void:
+	var donor := source_key if not absorb_target.is_empty() else preview_source
+	var recipient := absorb_target if not absorb_target.is_empty() else preview_target
+	var review := run.preview_absorption(recipient, donor) if not recipient.is_empty() else {}
+	var slot := run.slot_for(recipient) if not review.is_empty() else selected
+	var hero := run.hero_at(slot)
+	imprint_panel.visible = not review.is_empty()
+	hero_panel.visible = not hero.is_empty()
+	if hero.is_empty():
+		character_stats.hide()
+		machine.visible = not odds_panel.visible
+		return
+	machine.hide()
+	odds_panel.hide()
+	var pending := not absorb_target.is_empty()
+	lock_button.disabled = not ready or absorption_mode
+	lock_button.tooltip_text = "Unlock character" if hero.locked else "Protect character"
+	lock_button.modulate = UI.GOLD if hero.locked else Color.WHITE
+	var can_promote := not run.promotion_options(slot).is_empty()
+	promotion_button.disabled = not ready or not can_promote or pending
+	inspection_absorb_button.disabled = not ready or slot >= run.capacity or can_promote or pending
+	inspection_absorb_button.text = "Stop" if absorption_mode else "Absorb"
+	return_button.disabled = pending
+	character_name.text = "%s · Lv %d" % [hero["class"], hero.level]
+	character_name.tooltip_text = Display.unit_name(hero)
+	character_rarity.text = "%s  %s" % [Display.rarity_label(hero.rarity), "★".repeat(Run.CONFIG.rarities.find(hero.rarity) + 1)]
+	character_rarity.modulate = Color(Display.RARITIES[hero.rarity][1])
+	var xp_floor := Growth.xp_at(hero.level)
+	character_xp.max_value = Growth.xp_at(hero.level + 1) - xp_floor
+	character_xp.value = clampi(hero.xp - xp_floor, 0, int(character_xp.max_value))
+	character_xp_text.text = "%d XP · Promotion ready" % hero.xp if can_promote else (
+		"XP %d / %d" % [int(character_xp.value), int(character_xp.max_value)])
+	detail.text = _character_text(hero) + "
+
+" + "%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]]
+	if imprint_panel.visible:
+		character_stats.hide()
+		_refresh_source_imprints(run.hero_at(run.slot_for(donor)), review, pending)
+	for index in inspection_cards.size():
+		_refresh_imprint_card(index, hero, review, pending)
+
+func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bool) -> void:
+	var ranks: Dictionary = donor.imprint_skills
+	if selected_imprint not in review.imprints:
+		selected_imprint = review.imprints[0] if not review.imprints.is_empty() else ""
+	imprint_source.text = "%s will be consumed." % Display.unit_name(donor)
+	for index in imprint_choices.size():
+		var choice := imprint_choices[index]
+		choice.visible = index < ranks.size()
+		if not choice.visible:
+			continue
+		var id: String = ranks.keys()[index]
+		var rank: int = ranks[id]
+		choice.text = "%s %s" % [Growth.DATA.imprints[id].name, Growth.rank_name(rank)]
+		choice.icon = Art.texture("relics", UNIT_SKILL_ICONS.get(id, "guardian_shield"))
+		choice.tooltip_text = Growth.skill_text(id, rank)
+		choice.disabled = not pending or id not in review.imprints
+		choice.set_pressed_no_signal(id == selected_imprint)
+	var next_y := 97.0 + ranks.size() * 43.0
+	imprint_effect.position.y = next_y
+	imprint_effect.text = _compact_imprint_effect(Growth.skill_definition(selected_imprint, ranks[selected_imprint])) if selected_imprint in ranks else "No eligible skill transfer"
+	imprint_convert.position.y = next_y + 54.0
+	imprint_cancel.position.y = next_y + 100.0
+	imprint_panel.size.y = next_y + 150.0
+	imprint_convert.text = "Convert to Absorb · +%d XP" % review.gain
+	imprint_convert.disabled = not pending
+	imprint_cancel.disabled = not pending
+
+func _refresh_imprint_card(index: int, hero: Dictionary, review: Dictionary, pending: bool) -> void:
+	var row := inspection_cards[index]
+	var slot := index
+	var id: String = hero.imprints[slot] if slot < hero.imprints.size() else ""
+	var slots: int = review.get("slots", Growth.unlocked_slots(hero.level))
+	var locked := id.is_empty() and slot >= slots
+	if id.is_empty():
+		row.icon.texture = Premium.art("lock") if locked else Art.premium_reward_icon("promotion")
+		row.title.text = "Locked Imprint" if locked else "Empty Imprint"
+		row.effect.text = "Unlocks at level %d" % Growth.DATA.imprint_slots[slot] if locked else "Ready to inherit a skill"
+	else:
+		var rank: int = hero.unit_skills[id]
+		row.icon.texture = Art.texture("relics", UNIT_SKILL_ICONS.get(id, "guardian_shield"))
+		row.title.text = "%s %s" % [Growth.DATA.imprints[id].name, Growth.rank_name(rank)]
+		var skill := Growth.skill_definition(id, rank)
+		row.effect.text = _compact_imprint_effect(skill)
+	row.card.tooltip_text = row.effect.text if id.is_empty() else Growth.skill_text(id, hero.unit_skills[id])
+	row.card.modulate = Color("#bdaec7") if locked else Color.WHITE
+	var option := _imprint_action(index, hero, review)
+	var action: Button = row.action
+	action.visible = not option.is_empty()
+	action.disabled = not pending
+	if action.visible:
+		action.text = "✓" if id.is_empty() else "↻"
+		action.modulate = Color("#86f0a3") if id.is_empty() else Color("#d7adff")
+		action.tooltip_text = "Inherit Imprint" if id.is_empty() else ("Combine equal ranks" if option.upgrade else "Replace Imprint")
+
+func _compact_imprint_effect(skill: Dictionary) -> String:
+	var percent := roundi(float(skill.value) * 100.0)
+	match skill.effect:
+		"chain":
+			return "Echoes %d%% damage\nto one foe within %d" % [percent, Growth.DATA.chain_radius]
+		"mending":
+			return "+%d%% cast healing\n%d%% damage as healing" % [percent, percent]
+		"opening_strike":
+			return "+%d%% damage vs foes\nabove 75%% health" % percent
+	return Growth.effect_text(skill)
+
+func _imprint_action(index: int, hero: Dictionary, review: Dictionary) -> Dictionary:
+	var slot := index
+	for option: Dictionary in review.get("skill_options", []):
+		if option.id != selected_imprint:
+			continue
+		if option.upgrade:
+			if slot < hero.imprints.size() and hero.imprints[slot] == option.id:
+				return option
+		elif slot == option.replace or (option.replace == -1 and slot == hero.imprints.size()):
+			return option
+	return {}
+
+func _choose_source_imprint(index: int) -> void:
+	var donor := run.hero_at(run.slot_for(source_key))
+	if not absorb_target.is_empty() and index < donor.get("imprint_skills", {}).size():
+		selected_imprint = donor.imprint_skills.keys()[index]
+		_refresh_character_panel(true)
+
+func _apply_imprint(index: int) -> void:
+	var review := run.preview_absorption(absorb_target, source_key)
+	var option := _imprint_action(index, run.hero_at(run.slot_for(absorb_target)), review)
+	if not option.is_empty():
+		_commit_absorption(absorb_target, source_key, option.id, option.replace, review.gain)
+
+func _convert_to_absorb() -> void:
+	var review := run.preview_absorption(absorb_target, source_key)
+	if not review.is_empty():
+		_commit_absorption(absorb_target, source_key, "", -1, review.gain)
+
+func _hover_absorption(donor: String, recipient: String) -> void:
+	if not absorption_mode or not absorb_target.is_empty():
+		return
+	preview_source = donor
+	preview_target = recipient
+	selected_imprint = ""
+	_refresh_character_panel(true)
 
 func _pick_battlefield(slot: int) -> void:
 	if absorption_mode and not source_key.is_empty() and run.slot_for(source_key) >= run.capacity:
@@ -878,6 +1031,7 @@ func _pick_reserve(slot: int) -> void:
 	refresh()
 
 func _pick(slot: int) -> void:
+	character_stats.hide()
 	if not run.active or battle != null or rolling or not run.pending.is_empty() or is_instance_valid(overlay):
 		return
 	_show_summons([])
@@ -933,13 +1087,6 @@ func _show_harvest(summons: Array) -> void:
 		_show_summons(summons)
 		core_panel.notify(run.cores.notices)
 
-func _experience_text(experience: Dictionary) -> String:
-	var text := "%d %s base + %d accumulated + %d Awakening" % [
-		experience.base, experience.rarity, experience.accumulated, experience.awakening]
-	if int(experience.get("research", 0)) > 0:
-		text += " + %d Research" % int(experience.research)
-	return text
-
 func _focus_reserves() -> void:
 	for item: Button in formation_row.get_children():
 		if not item.disabled:
@@ -947,6 +1094,9 @@ func _focus_reserves() -> void:
 			return
 
 func _stop_absorption() -> void:
+	preview_source = ""
+	preview_target = ""
+	selected_imprint = ""
 	absorption_mode = false
 	tutorial_absorption_gain = 0
 	field.cancel_pointer()
@@ -960,6 +1110,21 @@ func _stop_absorption() -> void:
 	refresh()
 	if not absorb_button.disabled:
 		absorb_button.grab_focus()
+
+func begin_structure_placement(id: String) -> void:
+	_close()
+	field.structure_to_place = id
+	field.cancel_pointer()
+	status("Place %s on friendly ground. Shop or Escape cancels." % run.shop.definition(id).name)
+	_update_tutorial()
+
+func _place_structure(id: String, point: Vector2) -> void:
+	if run.place_tactical_structure(id, point):
+		field.structure_to_place = ""
+		status("%s deployed." % run.shop.definition(id).name)
+		refresh()
+	else:
+		status("Choose a position on friendly ground." if not run.save_failed else "Placement could not be saved.")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if progress_reset_pending or loading_transition:
@@ -975,8 +1140,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if quit_dialog:
 			_close()
 			get_viewport().set_input_as_handled()
-		elif growth_dialog or not absorb_target.is_empty() or absorption_mode:
+		elif not absorb_target.is_empty():
+			_cancel_preview()
+			get_viewport().set_input_as_handled()
+		elif growth_dialog or absorption_mode:
 			_stop_absorption()
+			get_viewport().set_input_as_handled()
+		elif not field.structure_to_place.is_empty():
+			field.structure_to_place = ""
+			field.cancel_pointer()
+			status("Structure placement cancelled.")
+			_update_tutorial()
 			get_viewport().set_input_as_handled()
 		elif field.pointer != -2:
 			field.cancel_pointer()
@@ -1004,80 +1178,35 @@ func _growth_card(title: String, subtitle: String, height: float) -> Panel:
 	place(card, UI.label(subtitle, 22, UI.MUTED), 25, 76, 740, 48)
 	return card
 
-func _unit_location(hero: Dictionary, slot: int) -> String:
-	if slot < run.capacity:
-		return Display.unit_name(hero)
-	return "%s (Reserve %d)" % [Display.unit_name(hero), slot - run.capacity + 1]
-
 func _show_absorb_preview(key: String) -> void:
-	var preview := run.preview_absorption(absorb_target, key)
-	if preview.is_empty():
-		status("Choose a different, unlocked source hero.")
+	var review := run.preview_absorption(absorb_target, key)
+	if review.is_empty():
+		_cancel_preview()
 		return
+	selected = run.slot_for(absorb_target)
 	source_key = key
-	refresh()
-	var recipient := run.hero_at(run.slot_for(absorb_target))
-	var donor := run.hero_at(run.slot_for(key))
-	var card := _growth_card("Confirm absorption", "Review the transfer before committing.", 637)
-	var units := UI.label("Source  %s · %s · Level %d\nTarget  %s · %s · Level %d" % [
-		_unit_location(donor, run.slot_for(key)), Display.rarity_label(donor.rarity), Growth.level(donor),
-		_unit_location(recipient, run.slot_for(absorb_target)), Display.rarity_label(recipient.rarity), Growth.level(recipient)
-	], 22, UI.IVORY)
-	units.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(card, units, 25, 119, 740, 85)
-	var warning := UI.label("%s will be permanently consumed." % _unit_location(donor, run.slot_for(key)), 24, Color("#ffadb6"))
-	place(card, warning, 25, 211, 740, 42)
-	place(card, Art.image(Art.premium_reward_icon("character_xp")), 25, 259, 26, 30)
-	place(card, Art.image(Art.premium_reward_icon("awakening")), 56, 259, 26, 30)
-	place(card, UI.label("%s = %d XP" % [_experience_text(preview.experience), preview.gain], 20, UI.IVORY), 89, 255, 676, 42)
-	var choice := OptionButton.new()
-	UI.style_choice(choice)
-	choice.add_theme_font_size_override("font_size", 21)
-	choice.add_item("Keep existing skills")
-	var choices := [{"id": "", "replace": -1}]
-	var imprint_icon := Art.premium_reward_icon("promotion")
-	choice.add_theme_constant_override("icon_max_width", 27)
-	choice.get_popup().add_theme_constant_override("icon_max_width", 27)
-	for option: Dictionary in preview.skill_options:
-		var title := "%s %s" % [Growth.DATA.imprints[option.id].name, Growth.rank_name(option.rank)]
-		if option.upgrade:
-			choice.add_item("Upgrade " + title)
-		elif option.replace >= 0:
-			choice.add_item("%s replaces %s" % [title, Growth.DATA.imprints[recipient.imprints[option.replace]].name])
-		else:
-			choice.add_item("Inherit " + title)
-		if imprint_icon != null:
-			choice.set_item_icon(choice.item_count - 1, imprint_icon)
-		choices.append(option)
-	var heading := "Choose a skill to inherit or upgrade" if choices.size() > 1 else "No eligible skill to inherit or upgrade"
-	place(card, UI.label(heading, 23, UI.GOLD), 25, 310, 730, 42)
-	place(card, choice, 25, 357, 745, 60)
-	var description := UI.label("", 22, UI.MUTED)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(card, description, 25, 429, 745, 70)
-	choice.item_selected.connect(func(index: int):
-		description.text = Growth.skill_text(choices[index].id, choices[index].rank) if index > 0 else "")
-	if choices.size() > 1 and _tutorial_enabled() and not tutorial.is_done("imprint"):
+	preview_source = ""
+	preview_target = ""
+	if _tutorial_enabled() and not review.imprints.is_empty() and not tutorial.is_done("imprint"):
 		tutorial.observe({"imprint": true})
-		place(card, UI.label("You can absorb the XP and keep your existing skills.", 19, UI.GOLD), 25, 502, 745, 33)
-	var target := absorb_target
-	var cancel := button(card, "Cancel", _cancel_preview, 25, 550, 216)
-	cancel.grab_focus()
-	var confirm := button(card, "Confirm Absorption", func():
-		var decision: Dictionary = choices[choice.selected]
-		_commit_absorption(target, key, decision.id, decision.replace, preview.gain)
-	, 494, 550, 276, "gold")
-	if run.slot_for(key) < run.capacity:
-		_guide_action(Tutorial.ABSORPTION_LESSON, confirm, [cancel, choice], [card])
-		if guide.visible:
-			guide.title.text = "Confirm absorption"
-			guide.body.text = "Review the XP from the source. Confirm only when you are ready to consume it."
+	refresh()
+	imprint_cancel.grab_focus()
+	var actions: Array[Control] = [imprint_cancel, absorb_button]
+	actions.append_array(imprint_choices)
+	for card in inspection_cards:
+		actions.append(card.action)
+	var lesson := Tutorial.ABSORPTION_LESSON if run.slot_for(key) < run.capacity else "capacity"
+	_guide_action(lesson, imprint_convert, actions, [hero_panel, imprint_panel])
+	if guide.visible and guide.current.get("id", "") == lesson:
+		guide.title.text = "Choose an absorption action"
+		guide.body.text = "Transfer a skill beside its destination, or convert the source to XP."
 
 func _cancel_preview() -> void:
-	_close()
-	growth_dialog = false
 	source_key = ""
 	absorb_target = ""
+	preview_source = ""
+	preview_target = ""
+	selected_imprint = ""
 	status("Drag an unlocked source onto its recipient.")
 	refresh()
 	_focus_reserves()
@@ -1099,6 +1228,7 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	growth_dialog = false
 	source_key = ""
 	selected = run.slot_for(target)
+	selected_imprint = ""
 	absorb_target = ""
 	field.celebrate(selected, UI.PURPLE)
 	if battlefield_drag and _tutorial_enabled() and not tutorial.is_done(Tutorial.ABSORPTION_LESSON):
@@ -1437,22 +1567,32 @@ func _speed() -> void:
 		status("Battle speed preference could not be saved.")
 	_refresh_battle_controls()
 
+func _combat_delta(delta: float) -> float:
+	return minf(delta, 0.25) * speed * (2.0 / 3.0)
+
+func _draw_absorption_portal() -> void:
+	var center := absorb_halo.size * 0.5
+	absorb_halo.draw_arc(center, 58.0, 0.0, TAU, 56, Color("#9658d981"), 5.0, true)
+	for index in 3:
+		var start := absorb_clock + index * TAU / 3.0
+		absorb_halo.draw_arc(center, 59.0, start, start + 1.1, 20, Color("#dc9fff"), 3.0, true)
+		absorb_halo.draw_circle(center + Vector2.from_angle(start + 1.1) * 59.0, 3.3, Color("#f2c5ff"), true, -1, true)
+
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
 	if absorption_mode:
-		absorb_clock = fposmod(absorb_clock + delta, TAU)
-		var strength := 0.74 + sin(absorb_clock * 3.0) * 0.24 if not Visuals.reduced else 0.85
-		absorb_glow.shadow_color = Color(0.77, 0.37, 1.0, strength)
+		absorb_clock = fposmod(absorb_clock + delta * 1.8, TAU)
+		absorb_halo.queue_redraw()
 	if not is_instance_valid(overlay):
 		field.animate(delta)
 	if battle == null:
 		return
 	if battle.finished:
 		if relic_finish_time > 0.0:
-			var visual_delta := minf(delta, 0.25) * speed
+			var visual_delta := _combat_delta(delta)
 			relic_finish_time -= visual_delta
 			field.finish_animation_time += visual_delta
 			for event: Dictionary in battle.relics.events:
@@ -1465,7 +1605,7 @@ func _process(delta: float) -> void:
 		return
 	if paused:
 		return
-	accumulator += minf(delta, 0.25) * speed
+	accumulator += _combat_delta(delta)
 	while accumulator >= 1.0 / 60.0 and not battle.finished:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
@@ -1495,11 +1635,17 @@ func _settle() -> void:
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
 	for unit: Dictionary in battle.units:
 		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
-		if unit.hp <= 0 and death_age < Battle.CombatAnimation.DEATH_TIME and not Battle.CombatAnimation.actor_for(unit).is_empty():
-			relic_finish_time = maxf(relic_finish_time, Battle.CombatAnimation.DEATH_TIME - death_age)
+		var death_tail := 0.0 if unit.friendly else Battle.CombatAnimation.DEATH_TIME
+		if unit.hp <= 0 and death_age < death_tail and not Battle.CombatAnimation.actor_for(unit).is_empty():
+			relic_finish_time = maxf(relic_finish_time, death_tail - death_age)
 	if not battle.skill_events.is_empty():
 		var skill_age: float = battle.elapsed - battle.skill_events.back().time
 		relic_finish_time = maxf(relic_finish_time, 0.45 - skill_age)
+	for effect: Dictionary in battle.effects:
+		relic_finish_time = maxf(relic_finish_time, Battle.special_effect_end(effect) - effect.age)
+	for event: Dictionary in battle.skill_events:
+		if field.SKILL_VFX.has(event.effect) and not event.get("nature_arrow", false):
+			relic_finish_time = maxf(relic_finish_time, event.time + Battle.SPECIAL_VFX_TIME - battle.elapsed)
 	if relic_finish_time > 0.0:
 		pause_button.disabled = true
 		quit_button.disabled = true
@@ -1538,6 +1684,7 @@ func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
+		field.structure_to_place = ""
 		relic_shop_panel.mark_stock_seen()
 		if not run.acknowledge_shop_stock():
 			status("New stock could not be marked as seen.")
@@ -1611,8 +1758,7 @@ func _main_menu(message := "") -> void:
 	core_panel.hide_banner()
 	battlefield_enabled = false
 	gameplay_canvas.hide()
-	inspection_rarity.texture = null
-	inspection_sprite.texture = null
+	character_stats.hide()
 	field.preview = null
 	field.release_environment()
 	field.release_combat_art()
@@ -1638,7 +1784,7 @@ func _main_menu(message := "") -> void:
 	var summary := UI.label(checkpoint, 22, UI.IVORY, true)
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(rail, summary, 24, 210, 462, 44)
-	var campaign_entry := _menu_button(rail, "Campaign", _campaign, Rect2(38, 355, 434, 70), not can_resume)
+	var campaign_entry := _menu_button(rail, "Play", _play_selection, Rect2(38, 355, 434, 70), not can_resume)
 	_menu_button(rail, "Permanent Research", _research, Rect2(53, 449, 404, 60))
 	_menu_button(rail, "Help & Tutorials", guide.help.bind(_main_menu), Rect2(53, 524, 404, 60))
 	_menu_button(rail, "Settings", _settings, Rect2(53, 599, 404, 60))
@@ -1854,91 +2000,112 @@ func _resume_campaign() -> void:
 	else:
 		refresh()
 
-func _campaign(mode_index := 0) -> void:
-	var mode: String = Campaign.MODES[mode_index]
-	var introduction := "Choose a chapter and difficulty. Permanent research carries into each campaign."
-	if _tutorial_enabled() and not tutorial.is_done("campaign_select") and not run.active:
-		introduction = "Choose an unlocked chapter and tap Start Campaign to summon your first recruits."
-	var card := _modal("Campaign Selection", introduction, true, _main_menu, true)
-	var modes := OptionButton.new()
-	UI.style_choice(modes)
-	for difficulty: String in Campaign.MODES:
-		modes.add_item(difficulty)
-	modes.select(mode_index)
-	modes.add_theme_font_size_override("font_size", 24)
-	modes.item_selected.connect(_campaign)
-	place(card, modes, 30, 144, 288, 55)
-	var scale: Dictionary = Campaign.DATA.difficulties[mode]
-	place(card, UI.label("Enemy health %d%%   ·   Damage %d%%   ·   Crystal rewards ×%s" % [
-		roundi(scale.hp * 100), roundi(scale.damage * 100), scale.crystals], 24, UI.IVORY), 343, 145, 1350, 55)
-	var allowed: Array[Control] = [modes]
-	for index in Campaign.CHAPTERS.size():
-		var start := _chapter_card(card, index, Campaign.CHAPTERS[index], mode)
-		if not start.disabled:
-			allowed.append(start)
-	var endless := _chapter_card(card, Campaign.CHAPTERS.size(), Campaign.ENDLESS, "Normal")
-	if not endless.disabled:
-		allowed.append(endless)
-	if not run.active and allowed.size() > 1:
-		_guide_action("campaign_select", allowed[1], allowed)
-
-func _chapter_card(parent: Control, index: int, chapter: String, mode: String) -> Button:
-	var card := premium_panel(parent, Rect2(30 + (index % 3) * 594, 221 + floori(index / 3.0) * 371, 575, 351),
-		"panel_background", Vector2(24, 18), true, Color("#87708c"))
-	card.name = "Chapter_" + chapter
-	var endless := chapter == Campaign.ENDLESS
-	var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
-	var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
-	var available := Campaign.available(profile.campaign_records, chapter, mode)
-	var current := run.active and run.chapter_id == chapter and run.difficulty == mode
-	var art := Art.image(Art.premium_campaign_art(chapter), true)
-	art.name = "ChapterArt"
-	art.clip_contents = true
-	art.modulate = Color.WHITE if available else Color("#8d8098")
-	place(card, art, 12, 13, 193, 325)
-	if not available:
-		place(card, Art.image(Premium.art("lock")), 76, 139, 65, 65)
-	var tint := Color(definition.get("color", "#e0b4ff"))
-	var state := "✓ Completed" if int(record.get("clears", 0)) > 0 else ("Available" if available else "Locked")
-	if current:
-		state = "Current campaign · " + state
-	var chapter_title: String = definition.get("name", "Endless Mode")
-	place(card, UI.label(chapter_title, 30, UI.GOLD, true), 221, 40, 344, 43)
-	place(card, UI.label(state, 19, Color("#ffe0a2") if current else tint), 223, 84, 336, 29)
-	var heading := "Unlimited waves · Normal" if endless else "Chapter %d  ·  %d waves  ·  %s" % [index + 1, definition.waves, mode]
-	place(card, UI.label(heading, 18, UI.IVORY), 223, 113, 336, 30)
-	if endless:
-		place(card, UI.label("Judgment every 10 waves", 20, UI.IVORY), 223, 155, 340, 27)
-		place(card, UI.label("Personal best · Wave %d" % int(record.get("highest", 0)), 20, UI.GOLD), 223, 200, 340, 35)
+func _play_selection() -> void:
+	var card := _modal("Play", "Choose a mode.", true, _main_menu, true)
+	var campaign := _menu_button(card, "Campaign", _campaign, Rect2(255, 465, 600, 85), true)
+	place(card, Art.image(Art.premium_campaign_art(Campaign.CHAPTERS[0]), true), 255, 159, 600, 290)
+	place(card, UI.label("Clear each map on Hard to discover the next.", 23, UI.IVORY), 255, 565, 600, 43)
+	var unlocked := Campaign.available(profile.campaign_records, Campaign.ENDLESS, "Easy")
+	var endless := _menu_button(card, "Endless", _request_new_run.bind(Campaign.ENDLESS, "Easy", true), Rect2(972, 465, 600, 85), unlocked)
+	endless.disabled = not unlocked or profile.unreadable or run.unreadable_checkpoint
+	if unlocked:
+		place(card, Art.image(Art.premium_campaign_art(Campaign.ENDLESS), true), 972, 159, 600, 290)
 	else:
-		var boss: Dictionary = Campaign.DATA.bosses[definition.boss]
-		place(card, UI.label(boss.name, 22, UI.IVORY, true), 223, 146, 336, 31)
-		var hint := UI.label(boss.hint, 17, UI.MUTED)
-		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		place(card, hint, 223, 179, 336, 44)
-		var first := Campaign.clear_reward(chapter, mode, true)
-		var repeat := Campaign.clear_reward(chapter, mode, false)
-		place(card, UI.label("Crystals · %d first / %d repeat" % [first, repeat], 18, UI.GOLD), 223, 226, 336, 26)
-		place(card, UI.label("Highest wave %d · Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 18), 223, 251, 336, 31)
-	var caption := "Start Endless" if endless else "Start campaign"
-	if not available:
-		if endless:
-			caption = "Clear Abyssal Realm on Normal"
-		elif mode == "Normal":
-			caption = "Clear %s on Normal" % Campaign.DATA.chapters[Campaign.CHAPTERS[index - 1]].name
+		_map_silhouette(card, Rect2(972, 159, 600, 290))
+	var record: Dictionary = profile.campaign_records.get(Campaign.key(Campaign.ENDLESS, "Easy"), {})
+	var note := "Personal best · Wave %d" % int(record.get("highest", 0)) if unlocked else "Clear Abyssal Realm on Hard to unlock."
+	place(card, UI.label(note, 23, UI.IVORY), 972, 565, 600, 43)
+	if not run.active:
+		_guide_action("campaign_select", campaign)
+
+func _map_silhouette(parent: Control, bounds: Rect2) -> void:
+	var backdrop := panel(parent, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.add_theme_stylebox_override("panel", UI.surface(Color("#21162d"), Color("#4e385a")))
+	backdrop.draw.connect(func():
+		var ridge := PackedVector2Array([Vector2(0.02, 0.84), Vector2(0.02, 0.69),
+			Vector2(0.20, 0.37), Vector2(0.31, 0.54), Vector2(0.46, 0.25), Vector2(0.67, 0.61),
+			Vector2(0.79, 0.44), Vector2(0.98, 0.72), Vector2(0.98, 0.84)])
+		for index in ridge.size():
+			ridge[index] *= backdrop.size
+		backdrop.draw_colored_polygon(ridge, Color("#100b18"))
+	)
+	var lock_art := Art.image(Premium.art("lock"))
+	lock_art.modulate = Color("#49365b")
+	var center := bounds.size * 0.5
+	place(backdrop, lock_art, center.x - 49.0, center.y - 49.0, 98, 98)
+
+func _campaign(page := 0) -> void:
+	const MAPS_PER_PAGE := 3
+	var pages := ceili(float(Campaign.CHAPTERS.size()) / MAPS_PER_PAGE)
+	page = clampi(page, 0, pages - 1)
+	var card := _modal("Campaign Maps", "Choose a discovered map.", true, _play_selection, true)
+	var available_buttons: Array[Control] = []
+	for index in range(page * MAPS_PER_PAGE, mini((page + 1) * MAPS_PER_PAGE, Campaign.CHAPTERS.size())):
+		var chapter: String = Campaign.CHAPTERS[index]
+		var available := Campaign.discovered(profile.campaign_records, chapter)
+		var map_card := premium_panel(card, Rect2(40 + (index % MAPS_PER_PAGE) * 589, 161, 569, 628),
+			"panel_background", Vector2(24, 18), true, Color("#87708c"))
+		var label := "???"
+		if available:
+			var definition: Dictionary = Campaign.DATA.chapters[chapter]
+			label = definition.name
+			place(map_card, Art.image(Art.premium_campaign_art(chapter), true), 13, 14, 543, 420)
+			var note := "%d waves · %s" % [definition.waves, "Hard cleared" if Campaign.cleared(profile.campaign_records, chapter, "Hard") else "Discovered"]
+			place(map_card, UI.label(note, 21, UI.IVORY), 25, 497, 519, 33)
 		else:
-			caption = "Clear this chapter on " + Campaign.MODES[Campaign.MODES.find(mode) - 1]
-	var start := _menu_button(card, caption, _request_new_run.bind(chapter, mode, true), Rect2(216, 284, 343, 58), available)
-	start.add_theme_font_size_override("font_size", 20 if available else 17)
-	start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
-	return start
+			_map_silhouette(map_card, Rect2(13, 14, 543, 420))
+		place(map_card, UI.label(label, 34, UI.GOLD, true), 25, 446, 519, 47)
+		var select_map := _menu_button(map_card, "Select map" if available else "Undiscovered",
+			_campaign_difficulty.bind(chapter), Rect2(24, 549, 521, 58), available)
+		select_map.disabled = not available or run.unreadable_checkpoint or profile.unreadable
+		if not select_map.disabled:
+			available_buttons.append(select_map)
+	var previous := _menu_button(card, "Previous", _campaign.bind(page - 1), Rect2(616, 838, 205, 61))
+	var next := _menu_button(card, "Next", _campaign.bind(page + 1), Rect2(1007, 838, 205, 61))
+	previous.disabled = page == 0
+	next.disabled = page == pages - 1
+	var page_label := UI.label("%d / %d" % [page + 1, pages], 25, UI.GOLD, true)
+	page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	place(card, page_label, 826, 838, 176, 61)
+	if not run.active and not available_buttons.is_empty():
+		available_buttons.append_array([previous, next])
+		_guide_action("campaign_select", available_buttons[0], available_buttons)
+
+func _campaign_difficulty(chapter: String) -> void:
+	if not Campaign.discovered(profile.campaign_records, chapter):
+		return
+	var data: Dictionary = Campaign.DATA.chapters[chapter]
+	var page := floori(Campaign.CHAPTERS.find(chapter) / 3.0)
+	var card := _modal(data.name, "Choose a difficulty · %d waves" % data.waves, true, _campaign.bind(page), true)
+	place(card, Art.image(Art.premium_campaign_art(chapter), true), 40, 153, 645, 750)
+	var available_buttons: Array[Control] = []
+	for index in Campaign.MODES.size():
+		var mode: String = Campaign.MODES[index]
+		var available := Campaign.available(profile.campaign_records, chapter, mode)
+		var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
+		var difficulty_card := panel(card, 714, 155 + 238 * index, 1065, 211)
+		place(difficulty_card, UI.label(mode, 35, UI.GOLD, true), 25, 12, 460, 46)
+		if available:
+			var reward := "Crystals · %d first clear / %d repeat" % [Campaign.clear_reward(chapter, mode, true), Campaign.clear_reward(chapter, mode, false)]
+			place(difficulty_card, UI.label(reward, 21, UI.GOLD), 25, 65, 650, 30)
+			place(difficulty_card, UI.label("Highest wave %d · Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 21, UI.IVORY), 25, 105, 650, 30)
+		else:
+			place(difficulty_card, UI.label("Clear %s on this map to unlock." % Campaign.MODES[index - 1], 21, UI.MUTED), 25, 65, 650, 31)
+		var start := _menu_button(difficulty_card, "Start " + mode if available else "Locked",
+			_request_new_run.bind(chapter, mode, true), Rect2(755, 128, 282, 60), available)
+		start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
+		if not start.disabled:
+			available_buttons.append(start)
+	if not run.active and not available_buttons.is_empty():
+		_guide_action("campaign_select", available_buttons[0], available_buttons)
 
 func _request_new_run(chapter: String, difficulty: String, with_loading := false) -> void:
 	if loading_transition or (with_loading and not is_instance_valid(overlay)):
 		return
 	if run.active:
 		var card := _modal("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(),
-			true, _campaign.bind(maxi(0, Campaign.MODES.find(difficulty))), true)
+			true, _play_selection if chapter == Campaign.ENDLESS else _campaign_difficulty.bind(chapter), true)
 		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
 		place(card, Art.image(Art.premium_campaign_art(chapter), true), 552, 170, 295, 440)
 		place(card, UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 30, UI.GOLD, true), 40, 161, 499, 55)

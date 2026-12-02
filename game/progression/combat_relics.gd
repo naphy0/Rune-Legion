@@ -13,9 +13,16 @@ var meteor_target := Vector2.ZERO
 var meteor_warning := false
 var healing_due := 0.0
 
+const Shop := preload("res://game/progression/relic_shop.gd")
+
 func _init(slots: Array, research: Dictionary = {}) -> void:
 	for relic: Dictionary in slots:
 		if relic.is_empty():
+			continue
+		if relic.id == "phoenix_egg":
+			equipped.revive = {"id": relic.id, "value": 1.0, "delay": 1.0, "health": Shop.skill_value(relic.id, 1)}
+			continue
+		if not DATA.relics.has(relic.id) or (relic.id == "phoenix_feather" and equipped.get("revive", {}).get("id") == "phoenix_egg"):
 			continue
 		var effect := _scaled_effect(DATA.relics[relic.id], int(relic.level), research)
 		effect.id = relic.id
@@ -80,7 +87,7 @@ func on_death(battle, unit: Dictionary) -> void:
 	phoenix_charges -= 1
 	unit.relic_revived = true
 	revivals.append({"unit": unit, "due": battle.elapsed + float(equipped.revive.delay)})
-	activations["phoenix_feather"] = battle.elapsed
+	activations[equipped.revive.id] = battle.elapsed
 
 func on_attack(battle, unit: Dictionary, target: Dictionary, damage: float, actual: float, ranged: bool) -> void:
 	if not unit.friendly or actual <= 0.0:
@@ -268,7 +275,7 @@ static func describe(definition: Dictionary, level: int, research: Dictionary = 
 	var percent := _percent(amount)
 	match effect.type:
 		"burn", "poison":
-			return "%s proc · %s attack damage over %ss." % [_percent(effect.chance), percent, _number(effect.duration)]
+			return "%s chance · %s attack damage over %ss." % [_percent(effect.chance), percent, _number(effect.duration)]
 		"damage_reduction":
 			return "%s less incoming damage." % percent
 		"health_regeneration":
@@ -278,7 +285,7 @@ static func describe(definition: Dictionary, level: int, research: Dictionary = 
 		"ranged_damage":
 			return "%s bonus ranged damage." % percent
 		"slow":
-			return "%s proc · %s slow for %ss. Bosses take %s of the slow." % [_percent(effect.chance), percent, _number(effect.duration), _percent(effect.boss_multiplier)]
+			return "%s chance · %s slow for %ss. Bosses take %s of the slow." % [_percent(effect.chance), percent, _number(effect.duration), _percent(effect.boss_multiplier)]
 		"life_steal":
 			return "Heal for %s of direct HP damage." % percent
 		"low_health_damage":
@@ -286,11 +293,11 @@ static func describe(definition: Dictionary, level: int, research: Dictionary = 
 		"execute":
 			return "%s bonus damage below %s enemy HP." % [percent, _percent(effect.threshold)]
 		"chain_lightning":
-			return "%s proc · %d total targets. Extra targets take %s attack damage." % [_percent(effect.chance), int(amount), _percent(effect.fraction)]
+			return "%s chance · %d total targets. Extra targets take %s attack damage." % [_percent(effect.chance), int(amount), _percent(effect.fraction)]
 		"ricochet":
-			return "%s ranged proc · %d extra bounces at %s attack damage." % [_percent(effect.chance), int(amount), _percent(effect.fraction)]
+			return "%s chance on ranged hit · %d extra bounces at %s attack damage." % [_percent(effect.chance), int(amount), _percent(effect.fraction)]
 		"explosion":
-			return "%s proc · %s attack damage to other nearby enemies." % [_percent(effect.chance), percent]
+			return "%s chance · %s attack damage to other nearby enemies." % [_percent(effect.chance), percent]
 		"shield":
 			return "%s max HP shield at battle start." % percent
 		"revive":

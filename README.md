@@ -1,6 +1,6 @@
 # RUNE LEGION
 
-RUNE LEGION is an original landscape 2D anime fantasy roguelite RPG in development. Phase 4A.3.1 adds campaign Rune Cores to the Rune Foundry.
+RUNE LEGION is an original landscape 2D anime fantasy roguelite RPG in development. This recovery build combines the approved Phase 7.2 and 7.3 work with Phase 7.5A evolutions.
 
 ## Play
 
@@ -13,8 +13,8 @@ Extract the project, open `project.godot` in the standard [Godot 4 editor](https
 - **Absorption** starts with the hero you want to keep. Tap **Absorb** for a single, manually selected source. The first hold shows a warning. After enabling automatic absorption, hold **Absorb** with a mouse, touchscreen, or keyboard to consume eligible allies one at a time, starting with reserves. Release to stop. The selected target and locked allies are protected. The hold pauses for imprint and promotion decisions. If you release while an imprint choice is open, choose an imprint and hold again to apply it. Resolve overflow before spinning or fighting.
 - **Promotion** pauses further growth for that character at levels 5 and 12. Choose one of two paths at level 5 and confirm its final evolution at level 12. Each evolution adds the existing passive stat bonus and combat effect. If an absorption reaches both milestones, confirm them in order before the next battle.
 - **Next Wave** starts automatic combat. You can pause or switch between ×1, ×2, and ×4 speed. Every battle starts at full HP. After a victory or a nonterminal defeat, fallen allies revive and the entire army returns to its original formation at full HP. Normal defeat costs one life. Judgment or boss defeat ends the run.
-- **Campaign** offers 10, 20, or 30 waves on Easy, Normal, or Hard. Judgments land at waves ending in 5, and bosses at multiples of 10. Wins grant Gold and permanent Rune Crystals. The first milestone clear per stage and difficulty also grants a bonus.
-- **Research** opens the Phase 3 tree. Permanent upgrades, unlocked factions, and stages carry over to new runs. The campaign checkpoint at `user://legion_active_run.json` is separate from `user://legion_profile.json`. Opening the game resumes preparation or restores the run results.
+- **Campaign** offers Easy, Normal, and Hard from Play → Campaign. Maps have 30–50 waves. Full campaign clears grant Rune Crystals. The first qualifying terminal defeat also grants one Crystal per map and difficulty.
+- **Research** opens the rebuilt permanent research tree. Permanent upgrades, unlocked factions, and stages carry over to new runs. The campaign checkpoint at `user://legion_active_run.json` is separate from `user://legion_profile.json`. Opening the game resumes preparation or restores the run results.
 - During a battle, the saved checkpoint represents the start of that fight. If the game closes after the outcome was recorded, it settles the result on the next launch. Reward receipts keep an interrupted settlement from crediting the same wave twice.
 
 ## Data and tutorial hooks
@@ -33,7 +33,7 @@ For scripted tutorial steps, use `spin_reels(symbols)` with nine class names in 
 
 ## Evolution animation assets
 
-The 24 evolution PNGs are static and load on demand. To animate an evolution, add paired sheets and metadata under `assets/visuals/animation/appearances/<class>/<subclass>_<stars>/`, using lowercase snake case. Name the pairs `idle`, `walk`, `normal_attack`, `special_attack`, and `hit` and follow the frame, duration, and pivot format of the existing combat sheets. Each absent pair falls back to that evolution's PNG.
+The six base characters use 194 original authored frames under `assets/visuals/animation/originals/`. The 24 evolution PNGs are static and load on demand. To animate an evolution, add paired sheets and metadata under `assets/visuals/animation/appearances/<class>/<subclass>_<stars>/`, using lowercase snake case. Name the pairs `idle`, `walk`, `normal_attack`, `special_attack`, and `hit` and follow the frame, duration, and pivot format of the existing combat sheets. Each absent pair falls back to that evolution's PNG.
 
 The Windows and Android export presets exclude the repository documentation and smoke tests. Evolution textures use alpha-preserving lossless imports capped at 384×384, with the full 640×640 source PNGs retained.
 

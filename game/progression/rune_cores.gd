@@ -230,6 +230,14 @@ func create_offer(profile, random: RandomNumberGenerator) -> void:
 	var threshold := next_milestone()
 	if not state.offer.is_empty() or threshold == 0 or state.paid < threshold:
 		return
+	state.offer = roll_offer(profile, random)
+	if state.offer.is_empty():
+		state.receipts[str(threshold)] = "unavailable"
+	else:
+		state.milestone = threshold
+
+func roll_offer(profile, random: RandomNumberGenerator) -> Array:
+	var offer := []
 	var available_ids: Array = rules.cores.keys().filter(func(id): return eligible(id, profile))
 	for _choice in mini(available_ids.size(), int(rules.offer_size)):
 		var counts := {}
@@ -241,15 +249,13 @@ func create_offer(profile, random: RandomNumberGenerator) -> void:
 			var rarity: String = definition(id).rarity
 			weights.append(float(rules.rarity_weights[rarity]) / int(counts[rarity]))
 		var index := random.rand_weighted(weights)
-		state.offer.append(available_ids.pop_at(index))
-	if state.offer.is_empty():
-		state.receipts[str(threshold)] = "unavailable"
-	else:
-		state.milestone = threshold
+		offer.append(available_ids.pop_at(index))
+	return offer
 
 func close_offer(receipt: String) -> void:
 	state.receipts[str(int(state.milestone))] = receipt
 	state.offer = []
+	state.erase("offer_rerolls")
 	state.milestone = 0
 	clear_decision()
 
@@ -294,6 +300,8 @@ func valid_state(data: Variant, classes: Array) -> bool:
 	if not data is Dictionary:
 		return false
 	for field in state:
+		if field == "offer_rerolls":
+			continue
 		if not data.has(field) or (typeof(data[field]) != typeof(state[field]) and not (
 			state[field] is int and data[field] is float and data[field] == floor(data[field]))):
 			return false
@@ -319,6 +327,9 @@ func valid_state(data: Variant, classes: Array) -> bool:
 	for field in ["magnet", "blood", "ban", "memory_symbol"]:
 		if data[field] != "" and data[field] not in classes:
 			return false
+	var offer_rerolls: Variant = data.get("offer_rerolls", 0)
+	if not _count(offer_rerolls) or (data.offer.is_empty() and offer_rerolls != 0):
+		return false
 	if data.offer.is_empty():
 		if data.milestone != 0 or data.incoming != "" or data.replace != -1 or data.declining:
 			return false

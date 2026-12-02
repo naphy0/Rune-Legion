@@ -6,7 +6,7 @@ const HIT_TIME := 0.22
 const REVIVAL_TIME := 0.36
 const DEATH_TIME := 0.45
 const PROJECTILE_TIME := 0.16
-const BOW_RELEASE := 0.5 # Frame five of the eight-frame Archer sheet.
+const BOW_RELEASE := 0.5 # Release begins at frame four of the six-frame Archer clips.
 
 static func direction(unit: Dictionary) -> Vector2:
 	return unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
@@ -33,12 +33,18 @@ static func state(unit: Dictionary, time: float) -> String:
 	var hit_at: float = unit.get("visual_hit_at", -INF)
 	var action_at: float = unit.get("visual_action_at", -INF)
 	var cast_at: float = unit.get("visual_cast_at", -INF)
-	if hit_at > maxf(action_at, cast_at) and hit_at <= time and time - hit_at < HIT_TIME:
+	var special_at := special_start(unit, time)
+	if hit_at > maxf(maxf(action_at, cast_at), special_at) and hit_at <= time and time - hit_at < HIT_TIME:
 		return "hit"
+	if unit.friendly and is_equal_approx(unit.get("visual_move_at", -INF), time):
+		return "walk"
+	var special_window := action_duration(unit) * (1.0 - BOW_RELEASE if unit.kind == "Archer" else 1.0)
+	if unit.friendly and special_at >= action_at and time - special_at < special_window:
+		return "special"
 	if unit.has("ability_warning") or (cast_at >= action_at and time - cast_at < action_duration(unit)):
 		return "cast"
 	if archer_windup(unit, time):
-		return "ranged"
+		return "special" if unit.get("visual_bow_special", false) else "ranged"
 	var duration := action_duration(unit)
 	if unit.kind == "Archer" and unit.get("visual_action", "") == "ranged":
 		duration *= 1.0 - BOW_RELEASE
@@ -50,34 +56,35 @@ static func state(unit: Dictionary, time: float) -> String:
 
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const SHEETS := "res://assets/visuals/animation/"
+const ORIGINALS := SHEETS + "originals/"
 const ALLIES := {
-	"Knight": "swordsman", "Archer": "forest-archer", "Mage": "cozy-witch",
-	"Assassin": "lantern-samurai", "Healer": "cozy-witch", "Tank": "moss-knight",
+	"Knight": "Knight", "Archer": "Archer", "Mage": "Mage",
+	"Assassin": "Assassin", "Healer": "Healer", "Tank": "Tank",
+}
+const ORIGINAL_CLIPS := {
+	"idle": "idle", "walk": "walk", "hit": "hurt",
+	"melee": "attack", "cast": "attack", "ranged": "attack", "heal": "skill", "special": "skill",
 }
 const ENEMIES := {"warrior": "goblin", "guardian": "golem", "forest_guardian": "slime-boss"}
-# The height of the standing artwork in each idle sheet, excluding transparent padding.
+# Standing artwork height, excluding transparent padding.
 const STANDING_HEIGHT := {
-	"swordsman": 196.0, "forest-archer": 196.0, "cozy-witch": 195.0,
-	"lantern-samurai": 196.0, "moss-knight": 204.0,
+	"Knight": 400.0, "Archer": 480.0, "Mage": 491.0,
+	"Assassin": 498.0, "Healer": 509.0, "Tank": 501.0,
 	"goblin": 165.0, "golem": 221.0, "slime-boss": 196.0,
 }
 const CLIPS := {
-	"swordsman": {"walk": "run", "melee": "attack", "hit": "hurt", "death": "death"},
-	"forest-archer": {"walk": "run", "ranged": "shoot", "hit": "hurt"},
-	"cozy-witch": {"walk": "walk", "cast": "cast", "heal": "brew", "hit": "hurt"},
-	"lantern-samurai": {"walk": "walk", "melee": "iaijutsu", "hit": "parry", "death": "death"},
-	"moss-knight": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
 	"goblin": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
 	"golem": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
 	"slime-boss": {"walk": "hop", "melee": "slam", "cast": "split"},
 }
-const APPEARANCE_CLIPS := {
+const EVOLUTION_CLIPS := {
 	"idle": "idle", "walk": "walk", "melee": "normal_attack", "ranged": "normal_attack",
-	"cast": "special_attack", "heal": "special_attack", "hit": "hit",
+	"cast": "special_attack", "heal": "special_attack", "special": "special_attack", "hit": "hit",
 }
-const CLIP_CACHE_LIMIT := 32
+const CLIP_CACHE_LIMIT := 48
 static var clips := {}
 static var missing_clips := {}
+static var original_manifests := {}
 
 static func actor_for(unit: Dictionary) -> String:
 	if unit.friendly:
@@ -89,12 +96,13 @@ static func action_duration(unit: Dictionary) -> float:
 	return clampf(unit.get("period", 0.6) * 0.72, ACTION_TIME, 0.8)
 
 static func frame_for(actor: String, unit: Dictionary, pose: String, time: float) -> Dictionary:
-	var evolved: bool = unit.friendly and int(unit.get("visual_stage", 0)) > 0
-	if unit.friendly and pose == "death":
+	if actor.is_empty():
 		return {}
-	if actor.is_empty() and not evolved:
-		return {}
-	if not unit.friendly and pose == "revive" and (CLIPS[actor].has("death") or actor == "slime-boss"):
+	if unit.friendly:
+		if pose == "death":
+			return {}
+		return _original_frame(actor, unit, pose, time)
+	if pose == "revive" and (CLIPS[actor].has("death") or actor == "slime-boss"):
 		var age: float = time - unit.visual_revive_at
 		return sample(actor, "death", age, REVIVAL_TIME, true)
 	var clip: String = "idle"
@@ -102,40 +110,53 @@ static func frame_for(actor: String, unit: Dictionary, pose: String, time: float
 	var window := 0.0
 	match pose:
 		"walk":
-			clip = CLIPS.get(actor, {}).get(pose, "idle")
+			clip = CLIPS[actor].get(pose, "idle")
 			age -= unit.get("visual_walk_started", time)
 		"melee", "ranged", "cast", "heal":
-			clip = CLIPS.get(actor, {}).get(pose, "idle")
+			clip = CLIPS[actor].get(pose, "idle")
 			var start: float = unit.get("visual_action_at", time)
 			if pose == "cast":
 				var warning: Dictionary = unit.get("ability_warning", {})
 				start = float(warning.due) - 0.9 if not warning.is_empty() else maxf(start, unit.get("visual_cast_at", -INF))
 			age -= start
 			window = action_duration(unit)
-			if actor == "forest-archer" and pose == "ranged":
-				age = window * BOW_RELEASE
-				if archer_windup(unit, time):
-					age -= unit.visual_release_in
-				else:
-					age += time - start + 0.001
 		"hit":
-			clip = CLIPS.get(actor, {}).get(pose, "idle")
+			clip = CLIPS[actor].get(pose, "idle")
 			age -= unit.visual_hit_at
 			window = HIT_TIME
 		"death":
 			clip = CLIPS[actor].get(pose, "death" if actor == "slime-boss" else "idle")
 			age -= unit.get("visual_death_at", -INF)
 			window = DEATH_TIME
-	var offset := float(unit.slot) * 0.09 if pose == "idle" else 0.0
-	if evolved:
-		return evolution_frame(unit.kind, unit.display_name, unit.visual_stage, pose, age + offset, window)
-	return sample(actor, clip, age + offset, window)
+	return sample(actor, clip, age + (float(unit.slot) * 0.09 if pose == "idle" else 0.0), window)
 
-static func evolution_frame(kind: String, subclass: String, stage: int, pose: String, age: float, window := 0.0) -> Dictionary:
-	var clip: String = APPEARANCE_CLIPS.get(pose, "")
-	if clip.is_empty():
-		return {}
-	return sample("appearances/" + Sprites.evolution_id(kind, subclass, stage), clip, age, window)
+static func special_start(unit: Dictionary, time: float) -> float:
+	var guard_at: float = unit.get("visual_guard_at", -INF)
+	return maxf(unit.get("visual_special_at", -INF), guard_at if guard_at <= time else -INF)
+
+static func _original_frame(actor: String, unit: Dictionary, pose: String, time: float) -> Dictionary:
+	var age := time + float(unit.slot) * 0.09
+	var window := 0.0
+	match pose:
+		"walk":
+			age = time - unit.get("visual_walk_started", time)
+		"hit":
+			age = time - unit.visual_hit_at
+			window = HIT_TIME
+		"melee", "cast", "heal", "ranged", "special":
+			var start: float = special_start(unit, time) if pose == "special" else unit.get("visual_action_at", time)
+			age = time - start
+			window = action_duration(unit)
+			if actor == "Archer" and pose in ["ranged", "special"]:
+				age = window * BOW_RELEASE + (-float(unit.visual_release_in) if archer_windup(unit, time) else age + 0.001)
+	var stage: int = unit.get("visual_stage", 0)
+	if stage > 0:
+		var evolved_clip: String = EVOLUTION_CLIPS.get(pose, "")
+		if evolved_clip.is_empty():
+			return {}
+		var appearance := Sprites.evolution_id(actor, unit.display_name, stage)
+		return sample("appearances/" + appearance, evolved_clip, age, window)
+	return sample(actor, ORIGINAL_CLIPS.get(pose, "idle"), age, window)
 
 static func sample(actor: String, clip: String, age: float, window := 0.0, reverse := false) -> Dictionary:
 	var key := actor + "/" + clip
@@ -163,30 +184,59 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 		return {}
 	if not data.cache.has(index):
 		var row: Dictionary = data.frames[index]
-		var region: Rect2i = row.region
-		var image: Image = data.image.get_region(region)
-		var crop := image.get_used_rect()
-		if not crop.has_area():
-			# Authored death clips may intentionally end on an empty frame.
-			data.cache[index] = {"empty": true}
+		var image: Image
+		if row.has("path"):
+			var texture: Texture2D = load(row.path)
+			image = texture.get_image()
+			if image.is_compressed():
+				image.decompress()
 		else:
-			image = image.get_region(crop)
-			var anchor: Vector2 = row.anchor - Vector2(crop.position)
-			var image_scale := 108.0 / float(STANDING_HEIGHT.get(actor, maxf(crop.size.x, crop.size.y)))
-			var extent := Vector2(crop.size) * image_scale
-			var density := 1.35 if STANDING_HEIGHT.has(actor) else 1.0
-			image.resize(maxi(1, roundi(extent.x * density)), maxi(1, roundi(extent.y * density)), Image.INTERPOLATE_LANCZOS)
-			data.cache[index] = {
-				"texture": ImageTexture.create_from_image(image),
-				"bounds": Rect2(-anchor * image_scale, extent),
-			}
+			image = data.image.get_region(row.region)
+		var height: float = STANDING_HEIGHT.get(actor, 0.0)
+		# The approved Tank attack and hurt art was rendered at a smaller scale.
+		if actor == "Tank" and clip in ["attack", "hurt"]:
+			height = 279.0
+		data.cache[index] = _cache_frame(image, row.anchor, height)
 		# Release the decoded sheet as soon as all its frames are cached.
 		if data.cache.size() == data.frames.size():
 			data.erase("image")
 	return data.cache[index]
 
+static func _cache_frame(image: Image, pivot: Vector2, height: float) -> Dictionary:
+	var crop := image.get_used_rect()
+	if not crop.has_area():
+		return {"empty": true}
+	image = image.get_region(crop)
+	var anchor := pivot - Vector2(crop.position)
+	var image_scale := 108.0 / (height if height > 0.0 else maxf(crop.size.x, crop.size.y))
+	var extent := Vector2(crop.size) * image_scale
+	var density := 1.35 if height > 0.0 else 1.0
+	image.resize(maxi(1, roundi(extent.x * density)), maxi(1, roundi(extent.y * density)), Image.INTERPOLATE_LANCZOS)
+	return {"texture": ImageTexture.create_from_image(image), "bounds": Rect2(-anchor * image_scale, extent)}
+
+static func _load_original_clip(actor: String, clip: String) -> Dictionary:
+	var directory := ORIGINALS + actor + "/"
+	if not original_manifests.has(actor):
+		var path := directory + "animations.json"
+		var metadata: JSON = load(path) if ResourceLoader.exists(path) else null
+		original_manifests[actor] = metadata.data if metadata != null else {"animations": {}}
+	var manifest: Dictionary = original_manifests[actor]
+	var spec: Dictionary = manifest.animations.get(clip, {})
+	if spec.is_empty():
+		return {}
+	var pivot := Vector2(manifest.anchor[0], manifest.anchor[1])
+	var frames: Array[Dictionary] = []
+	var edges := PackedFloat32Array()
+	var duration := 0.0
+	for path: String in spec.frame_paths:
+		frames.append({"path": directory + path, "anchor": pivot})
+		duration += 1.0 / float(spec.fps)
+		edges.append(duration)
+	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {}}
+
 static func _load_clip(actor: String, clip: String) -> Dictionary:
-	# Evolution sheets use the same JSON format as the existing combat sheets.
+	if ALLIES.has(actor):
+		return _load_original_clip(actor, clip)
 	var filename := clip if actor.begins_with("appearances/") else actor + "-" + clip
 	var path := SHEETS.path_join(actor).path_join(filename)
 	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(path + ".png"):
@@ -215,22 +265,3 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 		edges.append(duration)
 	return {"frames": frames, "edges": edges, "duration": duration,
 		"loop": metadata.data.meta.loop, "image": image, "cache": {}}
-
-static func healer_texture(frame: Dictionary) -> Texture2D:
-	if not frame.has("healer_texture"):
-		var image: Image = frame.texture.get_image()
-		for y in image.get_height():
-			for x in image.get_width():
-				var color := image.get_pixel(x, y)
-				if color.a > 0.0 and color.s > 0.20 and color.h >= 0.13 and color.h <= 0.46:
-					color.h = lerpf(0.51, 0.59, (color.h - 0.13) / 0.33)
-					color.v = minf(color.v * 1.16, 1.0)
-					image.set_pixel(x, y, color)
-		frame.healer_texture = ImageTexture.create_from_image(image)
-	return frame.healer_texture
-
-static func portrait(kind: String, fallback: Texture2D) -> Texture2D:
-	var frame := sample(ALLIES.get(kind, ""), "idle", 0.0)
-	if not frame.has("texture"):
-		return fallback
-	return healer_texture(frame) if kind == "Healer" else frame.texture

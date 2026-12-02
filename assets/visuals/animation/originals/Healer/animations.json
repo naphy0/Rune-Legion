@@ -1,0 +1,80 @@
+{
+  "canvas": [
+    640,
+    640
+  ],
+  "anchor": [
+    320,
+    576
+  ],
+  "animations": {
+    "walk": {
+      "frames": 6,
+      "fps": 12,
+      "loop": true,
+      "sheet_columns": 4,
+      "frame_paths": [
+        "walk/01.png",
+        "walk/02.png",
+        "walk/03.png",
+        "walk/04.png",
+        "walk/05.png",
+        "walk/06.png"
+      ]
+    },
+    "idle": {
+      "frames": 6,
+      "fps": 6,
+      "loop": true,
+      "sheet_columns": 4,
+      "frame_paths": [
+        "idle/01.png",
+        "idle/02.png",
+        "idle/03.png",
+        "idle/04.png",
+        "idle/05.png",
+        "idle/06.png"
+      ]
+    },
+    "attack": {
+      "frames": 6,
+      "fps": 12,
+      "loop": false,
+      "sheet_columns": 4,
+      "frame_paths": [
+        "attack/01.png",
+        "attack/02.png",
+        "attack/03.png",
+        "attack/04.png",
+        "attack/05.png",
+        "attack/06.png"
+      ]
+    },
+    "skill": {
+      "frames": 6,
+      "fps": 8,
+      "loop": false,
+      "sheet_columns": 4,
+      "frame_paths": [
+        "skill/01.png",
+        "skill/02.png",
+        "skill/03.png",
+        "skill/04.png",
+        "skill/05.png",
+        "skill/06.png"
+      ]
+    },
+    "hurt": {
+      "frames": 4,
+      "fps": 12,
+      "loop": false,
+      "sheet_columns": 4,
+      "frame_paths": [
+        "hurt/01.png",
+        "hurt/02.png",
+        "hurt/03.png",
+        "hurt/04.png"
+      ]
+    }
+  }
+}

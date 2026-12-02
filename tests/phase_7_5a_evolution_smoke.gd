@@ -37,7 +37,7 @@ func _initialize() -> void:
 
 func verify_branch(player: Run.Profile, path: String, kind: String, branch: int) -> void:
 	var run := Run.new(player, path, false)
-	check(run.start_campaign("whispering_forest", "Normal"), "Start the first campaign")
+	check(run.start_campaign("whispering_forest", "Easy"), "Start the first campaign")
 	var id: int = run.pools[kind + ":N"][0]
 	run.army[0] = Run.new_recruit(id)
 	var base := run.hero_at(0)
