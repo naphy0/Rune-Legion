@@ -558,7 +558,7 @@ func refresh() -> void:
 	_refresh_character_panel(preparing)
 	core_panel.refresh(preparing and not reviewing)
 	field.selected = promotion_slot if selected < 0 else selected
-	field.source = run.slot_for(source_key)
+	field.absorption_source_slot = run.slot_for(source_key)
 	field.absorbing = absorption_mode
 	if not preparing or reviewing:
 		field.structure_to_place = ""
@@ -1101,6 +1101,7 @@ func _show_absorb_preview(key: String) -> void:
 		actions.append(card.action)
 	var lesson := "capacity" if forced_absorption and not tutorial.is_done("capacity") else Tutorial.ABSORPTION_LESSON
 	var readable: Array[Control] = [hero_panel, imprint_panel]
+	guide.absorption_pair = Vector2i(-1, -1)
 	_guide_action(lesson, imprint_convert, actions, readable)
 	if guide.visible and guide.current.get("id", "") == lesson:
 		guide.title.text = "Choose an absorption action"

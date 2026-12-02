@@ -1,0 +1,102 @@
+extends SceneTree
+
+const Run := preload("res://game/progression/campaign_run.gd")
+const Screen := preload("res://game/screens/campaign_screen.tscn")
+const Tutorial := preload("res://game/progression/tutorial.gd")
+
+var failed := false
+
+func _initialize() -> void:
+	call_deferred("_verify")
+
+func check(condition: bool, message: String) -> bool:
+	if not condition:
+		failed = true
+		printerr("FAIL: " + message)
+	return condition
+
+func _verify() -> void:
+	if not check(DisplayServer.get_name() != "headless", "This smoke test requires a rendered window"):
+		quit(1)
+		return
+	root.size = Vector2i(1600, 900)
+	await scenario(true, true)
+	await scenario(true, false)
+	await scenario(false, false)
+	print("Phase 7.7.1 rendered absorption: ", "FAIL" if failed else "PASS")
+	quit(int(failed))
+
+func scenario(guided: bool, inherit_skill: bool) -> void:
+	var profile := Run.Profile.new("")
+	var run := Run.new(profile, "", false)
+	check(run.start_campaign(Run.Campaign.CHAPTERS[0], "Easy", true), "Tutorial-opening Knight and Archer deploy")
+	var screen := Screen.instantiate()
+	screen.run = run
+	screen.profile = profile
+	root.add_child(screen)
+	await process_frame
+	for lesson: String in Tutorial.ids():
+		if not guided or lesson != Tutorial.ABSORPTION_LESSON:
+			screen.tutorial.resolve(lesson, true)
+	screen._resume_campaign()
+	await RenderingServer.frame_post_draw
+	var donor := run.unit_key(0)
+	var recipient := run.unit_key(1)
+	await click(screen.absorb_button)
+	var ready: bool = screen.absorption_mode and (not guided or screen.guide.absorption_pair == Vector2i(0, 1))
+	if check(ready, "Absorption mode highlights the Knight donor and Archer target"):
+		var before := run.army.duplicate(true)
+		await drag_knight(screen)
+		var opened: bool = screen.absorb_target == recipient and screen.source_key == donor and screen.imprint_panel.is_visible_in_tree()
+		if check(opened, "Pointer drag opens the Knight's native imprint preview"):
+			await click(screen.imprint_cancel)
+			check(screen.absorb_target.is_empty() and run.army == before, "Cancel keeps both deployed heroes")
+			if guided:
+				check(not screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Cancel leaves the tutorial step open")
+			await drag_knight(screen)
+			if check(screen.absorb_target == recipient, "The same drag works again after Cancel"):
+				var review := run.preview_absorption(recipient, donor)
+				var action: Button = screen.inspection_cards[0].action if inherit_skill else screen.imprint_convert
+				await click(action)
+				var hero := run.hero_at(run.slot_for(recipient))
+				var gain: int = review.gain if inherit_skill else review.conversion_gain
+				check(run.slot_for(donor) == -1 and hero.get("level", 0) == 1 + gain,
+					"Confirm consumes only the Knight and applies the previewed Absorb LV")
+				check(("forge_edge" in hero.get("imprints", [])) == inherit_skill, "Only imprint transfer equips Forge Edge")
+				if guided:
+					check(screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Confirmation advances the tutorial")
+					await click(screen.absorb_button)
+					check(not screen.absorption_mode, "The tutorial returns to placement mode")
+	screen.queue_free()
+	await process_frame
+
+func drag_knight(screen: Control) -> void:
+	var field: Control = screen.field
+	var to_canvas := field.get_global_transform_with_canvas()
+	var from: Vector2 = to_canvas * field.ground_point(screen.run.deployment_position(0))
+	var to: Vector2 = to_canvas * field.ground_point(screen.run.deployment_position(1))
+	await press(from, true)
+	for weight in [0.25, 0.5, 0.75, 1.0]:
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		await send(motion, from.lerp(to, weight))
+	await press(to, false)
+
+func click(control: Control) -> void:
+	var center := control.get_global_transform_with_canvas() * (control.size / 2.0)
+	await press(center, true)
+	await press(center, false)
+
+func press(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	await send(event, point)
+
+func send(event: InputEventMouse, point: Vector2) -> void:
+	event.position = root.get_final_transform() * point
+	event.global_position = event.position
+	event.window_id = root.get_window_id()
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+	await process_frame

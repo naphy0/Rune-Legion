@@ -70,7 +70,7 @@ var finish_animation_time := 0.0
 var render_units: Array[Dictionary] = []
 var battle: Battle
 var selected := -1
-var source := -1
+var absorption_source_slot := -1
 var absorbing := false
 var visual_time := 0.0
 var preview_frame := 0.0
@@ -655,7 +655,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:
-		if battle != null or unit.slot in [selected, source]:
+		if battle != null or unit.slot in [selected, absorption_source_slot]:
 			draw_arc(point + Vector2(0, 32), 34, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		var intense := rarity in ["SSR", "UR"]
 		draw_set_transform(point + Vector2(0, 28), 0.0, Vector2(1, 0.3))

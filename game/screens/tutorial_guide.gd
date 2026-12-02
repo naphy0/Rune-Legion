@@ -90,9 +90,9 @@ func _input(event: InputEvent) -> void:
 			var quit_targets: Array[Control] = [screen.quit_button]
 			if _rects(quit_targets).any(func(rect: Rect2): return rect.has_point(point)):
 				return
-		# The Fight button and reserve strip are layered above the field.
+		# Fight and Absorption can overlap the battlefield hit area.
 		if screen.field in targets:
-			var layered: Array[Control] = [screen.wave_button, screen.absorb_button, screen.reserve_scroll]
+			var layered: Array[Control] = [screen.wave_button, screen.absorb_button]
 			for rect: Rect2 in _rects(layered.filter(func(item): return item not in targets)):
 				if rect.has_point(point):
 					get_viewport().set_input_as_handled()
@@ -115,9 +115,9 @@ func _draw() -> void:
 	if absorption_pair.x >= 0:
 		holes = _rects(readable)
 		var field: Control = screen.field
-		var local := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+		var field_to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
 		for slot in [absorption_pair.x, absorption_pair.y]:
-			var feet: Vector2 = local * field.ground_point(screen.run.deployment_position(slot))
+			var feet: Vector2 = field_to_guide * field.ground_point(screen.run.deployment_position(slot))
 			holes.append(Rect2(feet - Vector2(56, 116), Vector2(112, 158)))
 	for hole: Rect2 in holes:
 		var next: Array[Rect2] = []
