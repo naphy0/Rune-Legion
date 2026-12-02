@@ -181,7 +181,8 @@ func show_shop() -> void:
 	if not allowed.is_empty():
 		allowed.append(card.get_node("ShopBack"))
 		allowed.append(reroll)
-		screen._guide_action(lesson, allowed[0], allowed, [card])
+		var readable: Array[Control] = [card]
+		screen._guide_action(lesson, allowed[0], allowed, readable)
 
 func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 	var shop: Run.Shop = screen.run.shop

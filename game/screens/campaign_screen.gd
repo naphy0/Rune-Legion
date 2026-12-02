@@ -242,11 +242,11 @@ func _ready() -> void:
 	place(machine, grid, 54, 201, 294, 155)
 	place(machine, Art.image(Art.premium_texture("ui/foundry_frame.png")), -40, 78, 465, 353)
 	for reel in 3:
-		nudge_buttons.append(prep_button(machine, "Nudge ↓", _nudge.bind(reel), Rect2(41 + 97 * reel, 427, 88, 47)))
-		reverse_buttons.append(prep_button(machine, "↑", _nudge.bind(reel, true), Rect2(87 + 97 * reel, 427, 42, 47)))
+		nudge_buttons.append(prep_button(machine, "Nudge ↓", _nudge.bind(reel), Rect2(_nudge_center(reel) - 51, 421, 102, 59)))
+		reverse_buttons.append(prep_button(machine, "↑", _nudge.bind(reel, true), Rect2(_nudge_center(reel) + 1, 421, 50, 59)))
 		nudge_buttons[reel].icon = Art.premium_reward_icon("nudge")
-		nudge_buttons[reel].add_theme_constant_override("icon_max_width", 13)
-		nudge_buttons[reel].add_theme_font_size_override("font_size", 14)
+		nudge_buttons[reel].add_theme_constant_override("icon_max_width", 16)
+		nudge_buttons[reel].add_theme_font_size_override("font_size", 16)
 		reverse_buttons[reel].tooltip_text = "Nudge up"
 	spin_button = prep_button(machine, "Spin", _spin, Rect2(27, 484, 333, 76), "magic")
 	spin_button.icon = Art.premium_reward_icon("gold")
@@ -507,7 +507,7 @@ func status(message: String) -> void:
 		status_label.text += "  •  Active checkpoint could not be saved."
 
 func refresh() -> void:
-	var ready := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
+	var preparing := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
 	var overflow := run.overflow()
 	var absorbing := absorption_mode or not absorb_target.is_empty()
 	var promotion_slot := run.next_promotion()
@@ -527,7 +527,7 @@ func refresh() -> void:
 		briefing.tooltip_text = "%s · %s" % [modifier.name, modifier.description]
 	else:
 		briefing.tooltip_text = ""
-	starter_button.visible = ready and not absorbing and run.can_call_starter()
+	starter_button.visible = preparing and not absorbing and run.can_call_starter()
 	cascade_label.visible = not starter_button.visible
 	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
@@ -538,27 +538,27 @@ func refresh() -> void:
 	if odds_panel.visible:
 		_update_odds()
 	spin_button.text = "Spin  ·  %d Gold" % run.spin_cost()
-	spin_button.disabled = not ready or absorbing or not run.can_spin()
-	info_button.disabled = not ready or absorbing
-	wave_button.disabled = not ready or absorbing or pending_promotion or overflow > 0
+	spin_button.disabled = not preparing or absorbing or not run.can_spin()
+	info_button.disabled = not preparing or absorbing
+	wave_button.disabled = not preparing or absorbing or pending_promotion or overflow > 0 or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
-	wave_button.tooltip_text = "Start battle · %s" % run.wave_kind()
+	wave_button.tooltip_text = "Recruit a hero before fighting." if run.army_count() == 0 else "Start battle · %s" % run.wave_kind()
 	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
-	shop_button.disabled = not ready or absorbing
+	shop_button.disabled = not preparing or absorbing
 	help_button.disabled = battle != null or rolling or absorbing or not _tutorial_enabled()
 	relic_shop_panel.refresh_bar()
 	_refresh_battle_controls()
 	var reverse := run.cores.equipped("reverse")
 	for reel in 3:
 		var item := nudge_buttons[reel]
-		item.disabled = not ready or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
+		item.disabled = not preparing or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
 		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "Nudge down"
-		item.size.x = 42 if reverse else 88
+		item.size.x = 50 if reverse else 102
 		reverse_buttons[reel].visible = reverse
 		reverse_buttons[reel].disabled = item.disabled
-	absorb_button.disabled = not ready
+	absorb_button.disabled = not preparing
 	absorb_button.set_pressed_no_signal(absorption_mode)
 	absorb_halo.visible = absorption_mode
 	absorb_banner.visible = absorption_mode
@@ -566,19 +566,19 @@ func refresh() -> void:
 	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
 	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
 	absorb_button.modulate = Color("#eed4ff") if absorption_mode else Color.WHITE
-	_refresh_character_panel(ready)
+	_refresh_character_panel(preparing)
 	for child in formation_row.get_children():
 		formation_row.remove_child(child)
 		child.queue_free()
 	for slot in range(run.capacity, run.army.size()):
 		var member := run.hero_at(slot)
-		var name := "Reserve %d" % (slot - run.capacity + 1)
+		var reserve_label := "Reserve %d" % (slot - run.capacity + 1)
 		if not member.is_empty():
-			name = "%s · %s%s" % [name, Display.unit_name(member), " 🔒" if member.locked else ""]
+			reserve_label = "%s · %s%s" % [reserve_label, Display.unit_name(member), " 🔒" if member.locked else ""]
 		var style := "gold" if selected == slot else "secondary"
 		if not source_key.is_empty() and run.unit_key(slot) == source_key:
 			style = "battle"
-		var item := UI.button(name, style)
+		var item := UI.button(reserve_label, style)
 		item.custom_minimum_size = Vector2(101, 47)
 		if not member.is_empty():
 			item.icon = Sprites.icon(member)
@@ -589,16 +589,16 @@ func refresh() -> void:
 			item.add_theme_constant_override("icon_max_width", 38)
 			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
 		item.add_theme_font_size_override("font_size", 16)
-		item.disabled = not ready or not absorb_target.is_empty()
+		item.disabled = not preparing or not absorb_target.is_empty()
 		item.pressed.connect(_pick_reserve.bind(slot))
 		formation_row.add_child(item)
-	core_panel.refresh(ready and not absorbing)
+	core_panel.refresh(preparing and not absorbing)
 	field.selected = promotion_slot if selected < 0 else selected
 	field.source = run.slot_for(source_key)
 	field.absorbing = absorption_mode
-	if not ready or absorption_mode:
+	if not preparing or absorption_mode:
 		field.structure_to_place = ""
-	field.interactive = ready and not growth_dialog and absorb_target.is_empty()
+	field.interactive = preparing and not growth_dialog and absorb_target.is_empty()
 	if not field.interactive:
 		field.cancel_pointer()
 	if battlefield_enabled:
@@ -653,11 +653,11 @@ func _update_tutorial() -> void:
 	var clear := run.can_manage_cores() and not run.has_core_offer()
 	var safe := preparation and clear and battle == null and not rolling and not is_instance_valid(overlay) and not growth_dialog and not run.unreadable_checkpoint
 	var owned: bool = run.shop.state.slots.any(func(item): return not item.is_empty())
-	var duplicate := false
+	var has_upgrade := false
 	if preparation and not tutorial.is_done("upgrade"):
 		for index in run.shop.state.stock.size():
 			if run.shop.can_buy(index) and run.shop.level(run.shop.state.stock[index].id) > 0:
-				duplicate = true
+				has_upgrade = true
 				break
 	var promotion_ready := run.next_promotion() >= 0
 	var teaching_absorption := safe and not tutorial.is_done(Tutorial.ABSORPTION_LESSON)
@@ -671,7 +671,7 @@ func _update_tutorial() -> void:
 		"battle": run.army_count() > 0 and run.overflow() == 0 and not promotion_ready,
 		"absorb_drag_v2": pair.x >= 0,
 		"overflow": run.overflow() > 0 and _can_teach_capacity(), "core": core_panel.sockets.any(func(socket): return not socket.disabled),
-		"duplicate": duplicate, "relic": owned, "promotion": promotion_ready,
+		"duplicate": has_upgrade, "relic": owned, "promotion": promotion_ready,
 		"crystals": run.earned + run.bonuses > 0 or profile.crystals > 0
 	}
 	tutorial.observe(facts)
@@ -868,7 +868,7 @@ func _build_imprint_panel() -> void:
 	imprint_cancel.add_theme_font_size_override("font_size", 17)
 	imprint_panel.size.y = 384
 
-func _refresh_character_panel(ready: bool) -> void:
+func _refresh_character_panel(preparing: bool) -> void:
 	var donor := source_key if not absorb_target.is_empty() else preview_source
 	var recipient := absorb_target if not absorb_target.is_empty() else preview_target
 	var review := run.preview_absorption(recipient, donor) if not recipient.is_empty() else {}
@@ -883,12 +883,12 @@ func _refresh_character_panel(ready: bool) -> void:
 	machine.hide()
 	odds_panel.hide()
 	var pending := not absorb_target.is_empty()
-	lock_button.disabled = not ready or absorption_mode
+	lock_button.disabled = not preparing or absorption_mode
 	lock_button.tooltip_text = "Unlock character" if hero.locked else "Protect character"
 	lock_button.modulate = UI.GOLD if hero.locked else Color.WHITE
 	var can_promote := not run.promotion_options(slot).is_empty()
-	promotion_button.disabled = not ready or not can_promote or pending
-	inspection_absorb_button.disabled = not ready or slot >= run.capacity or can_promote or pending
+	promotion_button.disabled = not preparing or not can_promote or pending
+	inspection_absorb_button.disabled = not preparing or slot >= run.capacity or can_promote or pending
 	inspection_absorb_button.text = "Stop" if absorption_mode else "Absorb"
 	return_button.disabled = pending
 	character_name.text = "%s · Lv %d" % [hero["class"], hero.level]
@@ -1374,6 +1374,9 @@ func _animate_reels(final_grid: Array, frames: int, locked_cell := -1) -> void:
 		grid.show_symbols(visual_grid, [], frame + 10 - frames, locked_cell)
 		await get_tree().create_timer(0.055).timeout
 
+func _nudge_center(reel: int) -> float:
+	return grid.position.x + grid.point(reel).x + grid.cell_size.x * 0.5
+
 func _nudge(reel: int, reverse := false) -> void:
 	if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 		cascade_label.text = ""
@@ -1431,7 +1434,7 @@ func _start_battle() -> void:
 		return
 	if battle != null:
 		return
-	if not run.active or run.overflow() > 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
+	if not run.active or run.army_count() == 0 or run.overflow() > 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
 		return
 	if not run.begin_battle():
 		status("Resolve the save error before fighting.")
@@ -1824,13 +1827,12 @@ func _enter_with_art(chapter: String, wave: int, limit: int, difficulty: String,
 				indicator.value = float(fraction[0])
 			await get_tree().process_frame
 			progress = ResourceLoader.load_threaded_get_status(path, fraction)
-	var ready_art: Texture2D
+	var _ready_art: Texture2D
 	if progress == ResourceLoader.THREAD_LOAD_LOADED:
 		# Hold the resource until the synchronous preparation refresh takes ownership.
-		ready_art = ResourceLoader.load_threaded_get(path) as Texture2D
+		_ready_art = ResourceLoader.load_threaded_get(path) as Texture2D
 	loading_transition = false
 	action.call()
-	ready_art = null
 
 func _show_loading(chapter: String, difficulty: String, requested_path := "") -> ProgressBar:
 	var loading := _menu_overlay()

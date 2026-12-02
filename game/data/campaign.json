@@ -1,6 +1,6 @@
 {
   "starting_lives": 3,
-  "economy": {"spins": 5, "spin_step": 65, "wave_gold": 180, "milestone_gold": 285, "training_gold_per_wave": 40, "training_gold_after_wave": 2, "training_gold_cap": 750},
+  "economy": {"early_funded_through_wave": 3, "early_funded_spins": 3, "spins": 5, "spin_step": 65, "wave_gold": 180, "milestone_gold": 285, "training_gold_per_wave": 40, "training_gold_after_wave": 2, "training_gold_cap": 750},
   "wave_growth": 0.092,
   "wave_damage_growth": 0.112,
   "enemy_health": 188,

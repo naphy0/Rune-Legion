@@ -102,7 +102,7 @@ func _reset_campaign() -> void:
 	profile.campaign_active = true
 	_configure_research(_snapshot_research(true))
 	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
-	gold = economy_value("starting_gold")
+	gold = maxi(economy_value("starting_gold"), _early_gold_floor())
 	lives = economy_value("starting_lives")
 	capacity = mini(12, economy_value("capacity"))
 	army.resize(capacity)
@@ -206,7 +206,18 @@ func spins_remaining() -> int:
 	return maxi(0, economy_value("spins") - spins) + cores.allowance("spin")
 
 func base_spin_cost() -> int:
-	return maxi(1, roundi((economy_value("spin_cost") + spins * economy_value("spin_step")) * (1.0 - bonus("spin_discount"))))
+	return _spin_cost_at(spins)
+
+func _spin_cost_at(paid_spins: int) -> int:
+	return maxi(1, roundi((economy_value("spin_cost") + paid_spins * economy_value("spin_step")) * (1.0 - bonus("spin_discount"))))
+
+func _early_gold_floor() -> int:
+	if chapter_id.is_empty() or chapter_id == Campaign.ENDLESS or wave > int(Campaign.DATA.economy.early_funded_through_wave):
+		return 0
+	var budget := 0
+	for paid_spins in mini(economy_value("spins"), int(Campaign.DATA.economy.early_funded_spins)):
+		budget += _spin_cost_at(paid_spins)
+	return budget
 
 func spin_cost() -> int:
 	return cores.adjusted_cost(base_spin_cost())
@@ -1180,6 +1191,7 @@ func settle_pending() -> bool:
 				entry.hp_ratio = 1.0
 	if victory and active:
 		wave += 1
+		gold = maxi(gold, _early_gold_floor())
 		wave_essence = 0
 		_select_modifier()
 		cores.begin_wave()

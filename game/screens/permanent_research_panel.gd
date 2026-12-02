@@ -8,7 +8,7 @@ const UI := preload("res://game/components/ui_kit.gd")
 var screen: Control
 var map: Map
 var selected := ""
-var active_branch := ""
+var active_branch := "summoning"
 var tabs := {}
 var title: Label
 var description: Label
@@ -35,7 +35,7 @@ func open(confirm_reset := false) -> void:
 				feedback.text = "Research could not be reset."
 		, 241, 261, 330, "gold")
 		return
-	var card: Panel = screen._modal("Research Constellation", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
+	var card: Panel = screen._modal("Permanent Research", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
 	balance = UI.label("", 22, UI.GOLD)
 	screen.place(card, Art.image(Art.premium_reward_icon("research")), 35, 125, 32, 32)
 	screen.place(card, balance, 75, 124, 1360, 36)
@@ -75,10 +75,10 @@ func open(confirm_reset := false) -> void:
 	var zoom_out: Button = screen.button(card, "− Zoom", func(): map.zoom_by(1.0 / 1.25), 35, 902, 154)
 	var zoom_in: Button = screen.button(card, "+ Zoom", func(): map.zoom_by(1.25), 202, 902, 154)
 	var center: Button = screen.button(card, "Center view", func(): map.center_view(), 369, 902, 202)
-	screen.place(card, UI.label("Drag to pan · Scroll to zoom · + Available · ✓ Purchased", 18, UI.MUTED), 35, 964, 630, 27)
+	screen.place(card, UI.label("Drag to pan · Scroll to zoom · + Available · ✓ Max", 18, UI.MUTED), 35, 964, 630, 27)
 	reset = screen.button(card, "Reset research", open.bind(true), 1244, 902, 549)
 	if selected.is_empty():
-		selected = Research.ROOT
+		selected = Research.DATA.nodes.keys()[0]
 	_filter(active_branch)
 	if Research.DATA.nodes.keys().any(func(id): return profile.research_blocker(id).is_empty()):
 		var allowed: Array[Control] = [map, buy, filter_row, zoom_out, zoom_in, center, card.get_node("ModalBack")]
@@ -92,7 +92,7 @@ func _filter(branch: String) -> void:
 		tabs[id].modulate = UI.GOLD if id == branch else Color.WHITE
 	map.filter_branch(branch)
 	if not map.positions.has(selected):
-		selected = Research.ROOT
+		selected = map.positions.keys()[0]
 	_select(selected)
 
 func _select(id: String) -> void:
@@ -102,17 +102,28 @@ func _select(id: String) -> void:
 
 func _refresh() -> void:
 	var profile = screen.profile
-	balance.text = "◆ %d Rune Crystals    ·    %d/%d nodes purchased" % [
-		profile.crystals, profile.research_ledger.size(), Research.DATA.nodes.size()]
+	var purchased := 0
+	var ranked := 0
+	var maximum := 0
+	for id: String in Research.DATA.nodes:
+		var amount: int = profile.research_level(id)
+		purchased += int(amount > 0)
+		ranked += amount
+		maximum += int(Research.DATA.nodes[id].levels)
+	balance.text = "◆ %d Rune Crystals    ·    %d/%d nodes    ·    %d/%d ranks" % [profile.crystals, purchased, Research.DATA.nodes.size(), ranked, maximum]
 	var node: Dictionary = Research.DATA.nodes[selected]
-	var owned: bool = profile.research_level(selected) > 0
+	var level: int = profile.research_level(selected)
+	var prereqs := PackedStringArray()
+	for id: String in node.requires:
+		prereqs.append(Research.DATA.nodes[id].name + (" ✓" if profile.research_level(id) else ""))
 	title.text = node.name
 	node_reward_icon.texture = Art.premium_reward_icon("starting_lives") if node.effect.type == "starting_lives" else null
-	var branch_name: String = "Constellation center" if node.branch.is_empty() else Research.DATA.branches[node.branch].name
-	description.text = "%s · Tier %d\n%s\n\n%s" % [branch_name, int(node.tier), map.node_state(selected), node.benefit]
+	description.text = "%s · Tier %d\n%s · Level %d/%d\n\n%s\n\nPrerequisites\n%s" % [
+		Research.DATA.branches[node.branch].name, int(node.tier), map.node_state(selected), level, int(node.levels),
+		node.benefit, "\n".join(prereqs) if not prereqs.is_empty() else "None"]
 	var reason: String = profile.research_blocker(selected)
 	buy.disabled = not reason.is_empty()
-	buy.text = "Purchased" if owned else "Purchase · %d ◆" % Research.cost(selected)
+	buy.text = "Max Level" if level >= int(node.levels) else "Purchase Level %d · %d ◆" % [level + 1, Research.cost(selected, level)]
 	feedback.text = reason
 	if screen.guide.visible and screen.guide.current.get("id", "") == "research_tree":
 		screen.guide.target = map if buy.disabled else buy
@@ -123,7 +134,6 @@ func _refresh() -> void:
 func _buy() -> void:
 	var success: bool = screen.profile.buy_research(selected)
 	if success:
-		map.update_positions()
 		screen._tutorial_event("research_purchase")
 		if screen.guide.current.get("id", "") == "research_tree":
 			screen.guide.show_lesson({}, null)
