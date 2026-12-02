@@ -55,7 +55,7 @@ func _run() -> void:
 	check(run.slot_for(source) >= 0 and run.army_count() == 8, "Cancel leaves the roster intact")
 	screen._drop_absorption(source, target)
 	await capture("02-imprint-inheritance.png")
-	screen.inspection_cards[0].action.pressed.emit()
+	screen.imprint_transfer_buttons[0].pressed.emit()
 	var recipient := run.hero_at(0)
 	check(run.slot_for(source) < 0 and recipient.level == original.level + preview.gain
 		and recipient.imprints == [preview.offered], "Confirmed native transfer consumes the donor and grants the previewed LV")

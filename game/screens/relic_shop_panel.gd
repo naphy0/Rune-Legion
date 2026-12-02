@@ -61,7 +61,8 @@ func mark_stock_seen() -> void:
 
 func refresh_bar() -> void:
 	var shop: Run.Shop = screen.run.shop
-	var unread: bool = not screen.shop_button.disabled and shop.state.unread_stock and seen_stock != _stock_key()
+	var fresh: bool = not screen.shop_button.disabled and shop.state.unread_stock and seen_stock != _stock_key()
+	var unread := fresh and range(shop.state.stock.size()).any(shop.can_buy)
 	stock_glow.visible = unread
 	stock_label.visible = unread
 	if shop.slot_of(selected_id) == -1:

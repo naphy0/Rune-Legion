@@ -5,7 +5,7 @@ const MAX_SKILL_RANK := 5
 const RARITIES := ["N", "R", "SR", "SSR", "UR"]
 static var summon_imprints: Array = DATA.imprints.keys().filter(func(id): return DATA.imprints[id].get("summon", false))
 const RANK_NAMES := ["I", "II", "III", "IV", "V"]
-const STAT_NAMES := {"attack": "Attack", "hp": "Health", "defense": "Defense", "speed": "Speed"}
+const STAT_NAMES := {"attack": "Attack", "hp": "Health", "defense": "Defense", "speed": "Attack speed"}
 
 # The former XP curve is used solely when migrating an old checkpoint.
 static func legacy_level(xp: int) -> int:
@@ -63,7 +63,9 @@ static func effect_text(effect: Dictionary) -> String:
 		"strike": return "+%s%% damage on hits" % percent
 		"chain": return "Echoes %s%% of hit damage to one nearby enemy within %d range" % [percent, DATA.chain_radius]
 		"push": return "Hits knock enemies back up to %d distance" % value
-		"range": return "+%d attack and healing range" % value
+		"attack_range": return "+%d ranged attack range" % value
+		"healing_range": return "+%d healing range" % value
+		"ranged_damage": return "+%s%% ranged damage" % percent
 		"motion": return "+%d movement speed" % value
 		"heal": return "+%s%% healing per cast" % percent
 		"guard": return "%s%% less direct damage taken" % percent

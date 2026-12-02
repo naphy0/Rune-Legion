@@ -223,7 +223,7 @@ func _growth_lessons() -> void:
 	screen.guide.absorption_pair = Vector2i(-1, -1)
 	screen._drop_absorption(donor, target)
 	check(screen.imprint_cancel.is_visible_in_tree() and run.overflow() == 1, "Native imprint preview allows cancellation")
-	screen.inspection_cards[0].action.pressed.emit()
+	screen.imprint_transfer_buttons[0].pressed.emit()
 	check(run.overflow() == 0 and "capacity" in player.tutorial.completed
 		and "imprint" in player.tutorial.completed, "A confirmed transfer advances capacity and imprint lessons")
 	run.army[0].absorb_lv = run.promotion_threshold(0)

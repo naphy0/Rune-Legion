@@ -99,37 +99,37 @@
       [
         {
           "name": "Sharpshooter",
-          "role": "Long-range control",
+          "role": "Long-range marksman",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "attack_range",
           "value": 95
         },
         {
           "name": "Wind Ranger",
-          "role": "Ranged crowd damage",
+          "role": "Ranged damage",
           "stat": "attack",
           "bonus": 0.15,
-          "effect": "chain",
-          "value": 0.3
+          "effect": "ranged_damage",
+          "value": 0.2
         }
       ],
       [
         {
           "name": "Deadeye",
-          "role": "Long-range control",
+          "role": "Long-range marksman",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "attack_range",
           "value": 95
         },
         {
           "name": "Storm Ranger",
-          "role": "Ranged crowd damage",
+          "role": "Ranged damage",
           "stat": "attack",
           "bonus": 0.15,
-          "effect": "chain",
-          "value": 0.3
+          "effect": "ranged_damage",
+          "value": 0.25
         }
       ]
     ],
@@ -224,7 +224,7 @@
           "role": "Long-range support",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "healing_range",
           "value": 140
         }
       ],
@@ -242,7 +242,7 @@
           "role": "Long-range support",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "healing_range",
           "value": 140
         }
       ]

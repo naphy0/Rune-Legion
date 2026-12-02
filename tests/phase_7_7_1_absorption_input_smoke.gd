@@ -5,6 +5,7 @@ const Screen := preload("res://game/screens/campaign_screen.tscn")
 const Tutorial := preload("res://game/progression/tutorial.gd")
 
 var failed := false
+var use_touch := false
 
 func _initialize() -> void:
 	call_deferred("_verify")
@@ -21,7 +22,9 @@ func _verify() -> void:
 		return
 	root.size = Vector2i(1600, 900)
 	await scenario(true, true)
+	use_touch = true
 	await scenario(true, false)
+	use_touch = false
 	await scenario(false, false)
 	print("Phase 7.7.1 rendered absorption: ", "FAIL" if failed else "PASS")
 	quit(int(failed))
@@ -30,6 +33,9 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 	var profile := Run.Profile.new("")
 	var run := Run.new(profile, "", false)
 	check(run.start_campaign(Run.Campaign.CHAPTERS[0], "Easy", true), "Tutorial-opening Knight and Archer deploy")
+	if not guided:
+		run.army[1].id = run.pools["Archer:UR"][0]
+		run.army[1].imprints = ["buildup", "volley", "pierce", "transfer", "execution"]
 	var screen := Screen.instantiate()
 	screen.run = run
 	screen.profile = profile
@@ -49,6 +55,16 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 		await drag_knight(screen)
 		var opened: bool = screen.absorb_target == recipient and screen.source_key == donor and screen.imprint_panel.is_visible_in_tree()
 		if check(opened, "Pointer drag opens the Knight's native imprint preview"):
+			if not guided:
+				check(screen.imprint_transfer_buttons.all(func(item): return item.visible), "All five full-slot replacements are listed")
+				screen.imprint_effect.text = ("A long wrapped native skill effect for the scrolling preview. ").repeat(22)
+				await process_frame
+				await process_frame
+				var scrollbar: VScrollBar = screen.imprint_scroll.get_v_scroll_bar()
+				check(scrollbar.max_value > scrollbar.page, "Long native descriptions scroll")
+				check(screen.imprint_panel.get_global_rect().encloses(screen.imprint_cancel.get_global_rect())
+					and screen.imprint_panel.get_global_rect().encloses(screen.imprint_convert.get_global_rect()),
+					"Conversion and Cancel stay inside the panel while the description scrolls")
 			await click(screen.imprint_cancel)
 			check(screen.absorb_target.is_empty() and run.army == before, "Cancel keeps both deployed heroes")
 			if guided:
@@ -56,7 +72,7 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 			await drag_knight(screen)
 			if check(screen.absorb_target == recipient, "The same drag works again after Cancel"):
 				var review := run.preview_absorption(recipient, donor)
-				var action: Button = screen.inspection_cards[0].action if inherit_skill else screen.imprint_convert
+				var action: Button = screen.imprint_transfer_buttons[0] if inherit_skill else screen.imprint_convert
 				await click(action)
 				var hero := run.hero_at(run.slot_for(recipient))
 				var gain: int = review.gain if inherit_skill else review.conversion_gain
@@ -77,8 +93,12 @@ func drag_knight(screen: Control) -> void:
 	var to: Vector2 = to_canvas * field.ground_point(screen.run.deployment_position(1))
 	await press(from, true)
 	for weight in [0.25, 0.5, 0.75, 1.0]:
-		var motion := InputEventMouseMotion.new()
-		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		var motion: InputEvent
+		if use_touch:
+			motion = InputEventScreenDrag.new()
+		else:
+			motion = InputEventMouseMotion.new()
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 		await send(motion, from.lerp(to, weight))
 	await press(to, false)
 
@@ -88,14 +108,20 @@ func click(control: Control) -> void:
 	await press(center, false)
 
 func press(point: Vector2, down: bool) -> void:
+	if use_touch:
+		var touch := InputEventScreenTouch.new()
+		touch.pressed = down
+		await send(touch, point)
+		return
 	var event := InputEventMouseButton.new()
 	event.button_index = MOUSE_BUTTON_LEFT
 	event.pressed = down
 	await send(event, point)
 
-func send(event: InputEventMouse, point: Vector2) -> void:
+func send(event: InputEvent, point: Vector2) -> void:
 	event.position = root.get_final_transform() * point
-	event.global_position = event.position
+	if event is InputEventMouse:
+		event.global_position = event.position
 	event.window_id = root.get_window_id()
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()

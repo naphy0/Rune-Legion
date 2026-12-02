@@ -49,13 +49,15 @@ static func migrate(legacy_ledger: Dictionary) -> Dictionary:
 		var effect: Dictionary = DATA.nodes[id].effect
 		var key := _effect_key(effect)
 		var amount := float(effect.amount)
-		var root_cost := cost(ROOT) if ledger.is_empty() else 0
-		if funds < cost(id) + root_cost or float(effects.get(key, 0.0)) + 0.00001 < amount:
+		# Legacy purchases were converted under the original 2–6 Crystal prices.
+		var price := int(DATA.nodes[id].tier) + 1
+		var root_cost := 1 if ledger.is_empty() else 0
+		if funds < price + root_cost or float(effects.get(key, 0.0)) + 0.00001 < amount:
 			continue
 		if ledger.is_empty():
 			ledger[ROOT] = [root_cost]
-		ledger[id] = [cost(id)]
-		funds -= cost(id) + root_cost
+		ledger[id] = [price]
+		funds -= price + root_cost
 		effects[key] -= amount
 	return {"ledger": ledger, "refund": funds}
 

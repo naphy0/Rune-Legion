@@ -69,6 +69,11 @@ var character_native_text: Label
 var inspection_cards: Array[Dictionary] = []
 var imprint_panel: Panel
 var imprint_source: Label
+var imprint_levels: Label
+var imprint_research: Label
+var imprint_icon: TextureRect
+var imprint_scroll: ScrollContainer
+var imprint_transfer_buttons: Array[Button] = []
 var imprint_effect: Label
 var imprint_convert: Button
 var imprint_cancel: Button
@@ -304,14 +309,12 @@ func _ready() -> void:
 		place(card, icon, 9, 12, 50, 50)
 		var title := UI.label("", 18, UI.GOLD, true)
 		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		place(card, title, 67, 6, 185, 24)
+		place(card, title, 67, 6, 228, 24)
 		var effect := UI.label("", 15, UI.IVORY)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		effect.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-		place(card, effect, 67, 31, 183, 39)
-		var action := prep_button(card, "", _apply_imprint.bind(index), Rect2(253, 18, 43, 40))
-		action.hide()
-		inspection_cards.append({"card": card, "icon": icon, "title": title, "effect": effect, "action": action})
+		place(card, effect, 67, 31, 228, 41)
+		inspection_cards.append({"card": card, "icon": icon, "title": title, "effect": effect})
 	promotion_button = prep_button(hero_panel, "Upgrade", _show_promotion, Rect2(16, 607, 101, 38), "gold")
 	inspection_absorb_button = prep_button(hero_panel, "Absorb", _choose_absorption, Rect2(121, 607, 93, 38), "magic")
 	return_button = prep_button(hero_panel, "Reels", _show_machine, Rect2(218, 607, 103, 38))
@@ -806,21 +809,57 @@ func _build_imprint_panel() -> void:
 	detail = UI.label("", 18, UI.IVORY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	place(character_stats, detail, 14, 10, 276, 325)
-	imprint_panel = panel(stage_panel, 12, 150, 300, 355)
+	imprint_panel = panel(stage_panel, 604, 65, 796, 480)
 	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	imprint_panel.hide()
-	place(imprint_panel, UI.label("Absorption Preview", 25, UI.GOLD, true), 14, 9, 272, 36)
-	imprint_source = UI.label("", 16, UI.IVORY)
-	imprint_source.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_source, 14, 49, 272, 124)
-	imprint_effect = UI.label("", 16, UI.IVORY)
-	imprint_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_effect, 14, 177, 272, 101)
-	imprint_convert = prep_button(imprint_panel, "", _convert_to_absorb, Rect2(14, 285, 272, 40), "gold")
-	imprint_convert.add_theme_font_size_override("font_size", 18)
-	imprint_cancel = prep_button(imprint_panel, "Cancel", _cancel_preview, Rect2(14, 333, 272, 36))
-	imprint_cancel.add_theme_font_size_override("font_size", 17)
-	imprint_panel.size.y = 384
+	var layout := UI.stack(true, 12)
+	UI.place(imprint_panel, layout, 0, 0, 1, 1, 22, 14, -22, -16)
+	layout.add_child(UI.label("Absorption Preview", 30, UI.GOLD, true))
+	imprint_scroll = ScrollContainer.new()
+	imprint_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	imprint_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout.add_child(imprint_scroll)
+	var content := UI.stack(true, 12)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	imprint_scroll.add_child(content)
+	imprint_source = _imprint_preview_label(content, UI.IVORY)
+	imprint_levels = _imprint_preview_label(content, UI.GOLD)
+	imprint_research = _imprint_preview_label(content, UI.MUTED)
+	var native := UI.stack(false, 14)
+	content.add_child(native)
+	imprint_icon = Art.image(null)
+	imprint_icon.custom_minimum_size = Vector2(64, 64)
+	native.add_child(imprint_icon)
+	imprint_effect = _imprint_preview_label(native, UI.IVORY)
+	var transfers := GridContainer.new()
+	transfers.columns = 2
+	transfers.add_theme_constant_override("h_separation", 10)
+	transfers.add_theme_constant_override("v_separation", 8)
+	content.add_child(transfers)
+	for slot in 5:
+		var transfer := _imprint_preview_button(transfers, "", _apply_imprint.bind(slot), "magic")
+		transfer.hide()
+		imprint_transfer_buttons.append(transfer)
+	var buttons := UI.stack(false, 12)
+	layout.add_child(buttons)
+	imprint_convert = _imprint_preview_button(buttons, "", _convert_to_absorb, "gold")
+	imprint_cancel = _imprint_preview_button(buttons, "Cancel", _cancel_preview, "secondary")
+
+func _imprint_preview_label(parent: Control, color: Color) -> Label:
+	var label := UI.label("", 20, color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(label)
+	return label
+
+func _imprint_preview_button(parent: Control, text: String, action: Callable, style: String) -> Button:
+	var control := UI.button(text, style)
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	control.add_theme_font_size_override("font_size", 19)
+	control.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	control.pressed.connect(action)
+	parent.add_child(control)
+	return control
 
 func _refresh_character_panel(preparing: bool) -> void:
 	var donor := source_key if not absorb_target.is_empty() else preview_source
@@ -858,31 +897,44 @@ func _refresh_character_panel(preparing: bool) -> void:
 		character_stats.hide()
 		_refresh_source_imprints(run.hero_at(run.slot_for(donor)), review, pending)
 	for index in inspection_cards.size():
-		_refresh_imprint_card(index, hero, review, pending)
+		_refresh_imprint_card(index, hero)
 
 func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bool) -> void:
 	var offered: String = review.offered
 	var options: Array = review.skill_options
-	var transfer := "Transfer unavailable" if options.is_empty() else "Transfer: +%d LV → LV %d" % [review.gain, review.level]
-	imprint_source.text = "%s is consumed.\n%s\nConvert: +%d LV → LV %d" % [
-		Display.unit_name(donor), transfer, review.conversion_gain, review.conversion_level]
-	if review.research_flat > 0:
-		imprint_source.text += "\nResearch: +%d LV per absorption" % review.research_flat
-	if review.conversion_rate > 0:
-		imprint_source.text += "\nConversion research: +%d LV\nBank after conversion: %.2f LV" % [
-			review.conversion_bonus, float(review.conversion_carry) / 100.0]
+	imprint_source.text = "%s will be consumed." % Display.unit_name(donor)
+	var transfer := "Transfer unavailable" if options.is_empty() else "Transfer  +%d LV → LV %d" % [review.gain, review.level]
+	imprint_levels.text = "%s     ·     Conversion  +%d LV → LV %d" % [transfer, review.conversion_gain, review.conversion_level]
+	imprint_research.visible = review.research_flat > 0 or review.conversion_rate > 0
+	imprint_research.text = "Research  +%d LV per absorption · +%d LV on conversion · %.2f LV carried forward" % [
+		review.research_flat, review.conversion_bonus, float(review.conversion_carry) / 100.0]
 	var rank: int = options[0].rank if not options.is_empty() else 1
-	imprint_effect.text = "Native offer · %s%s" % [run.imprint_text(offered, rank),
-		"\nNo eligible slot. Convert or cancel." if options.is_empty() else ""]
+	imprint_icon.texture = Art.texture("relics", UNIT_SKILL_ICONS.get(offered, "guardian_shield"))
+	imprint_effect.text = "Native imprint · " + run.imprint_text(offered, rank)
+	var recipient := run.hero_at(run.slot_for(absorb_target if pending else preview_target))
+	for slot in imprint_transfer_buttons.size():
+		var button := imprint_transfer_buttons[slot]
+		var option := _imprint_action(slot, recipient, review)
+		button.visible = not option.is_empty()
+		button.disabled = not pending
+		if button.visible:
+			var label := "Inherit imprint"
+			if option.upgrade:
+				label = "Upgrade to %s" % Growth.rank_name(option.rank)
+			elif option.replace >= 0:
+				label = "Replace " + Growth.DATA.imprints[recipient.imprints[slot]].name
+			button.text = label
+			button.tooltip_text = label + " · " + run.imprint_text(offered, option.rank)
+	imprint_scroll.mouse_filter = Control.MOUSE_FILTER_STOP if pending else Control.MOUSE_FILTER_IGNORE
 	imprint_convert.text = "Convert · +%d LV" % review.conversion_gain
 	imprint_convert.disabled = not pending
 	imprint_cancel.disabled = not pending
 
-func _refresh_imprint_card(index: int, hero: Dictionary, review: Dictionary, pending: bool) -> void:
+func _refresh_imprint_card(index: int, hero: Dictionary) -> void:
 	var row := inspection_cards[index]
 	var slot := index
 	var id: String = hero.imprints[slot] if slot < hero.imprints.size() else ""
-	var slots: int = review.get("slots", Growth.unlocked_slots(hero.rarity))
+	var slots := Growth.unlocked_slots(hero.rarity)
 	var locked := id.is_empty() and slot >= slots
 	if id.is_empty():
 		row.icon.texture = Premium.art("lock") if locked else Art.premium_reward_icon("promotion")
@@ -896,14 +948,6 @@ func _refresh_imprint_card(index: int, hero: Dictionary, review: Dictionary, pen
 		row.effect.text = Growth.effect_text(skill)
 	row.card.tooltip_text = row.effect.text if id.is_empty() else run.imprint_text(id, hero.unit_skills[id])
 	row.card.modulate = Color("#bdaec7") if locked else Color.WHITE
-	var option := _imprint_action(index, hero, review)
-	var action: Button = row.action
-	action.visible = not option.is_empty()
-	action.disabled = not pending
-	if action.visible:
-		action.text = "✓" if id.is_empty() else "↻"
-		action.modulate = Color("#86f0a3") if id.is_empty() else Color("#d7adff")
-		action.tooltip_text = "%s · +%d LV → LV %d" % ["Upgrade Imprint" if option.upgrade else ("Inherit Imprint" if id.is_empty() else "Replace Imprint"), review.gain, review.level]
 
 func _imprint_action(index: int, hero: Dictionary, review: Dictionary) -> Dictionary:
 	var slot := index
@@ -1090,15 +1134,15 @@ func _show_absorb_preview(key: String) -> void:
 		return
 	selected = run.slot_for(absorb_target)
 	source_key = key
+	imprint_scroll.scroll_vertical = 0
 	preview_source = ""
 	preview_target = ""
 	if _tutorial_enabled() and not review.skill_options.is_empty() and not tutorial.is_done("imprint"):
 		tutorial.observe({"imprint": true})
 	refresh()
 	imprint_cancel.grab_focus()
-	var actions: Array[Control] = [imprint_cancel, absorb_button]
-	for card in inspection_cards:
-		actions.append(card.action)
+	var actions: Array[Control] = [imprint_cancel, absorb_button, imprint_scroll]
+	actions.append_array(imprint_transfer_buttons)
 	var lesson := "capacity" if forced_absorption and not tutorial.is_done("capacity") else Tutorial.ABSORPTION_LESSON
 	var readable: Array[Control] = [hero_panel, imprint_panel]
 	guide.absorption_pair = Vector2i(-1, -1)

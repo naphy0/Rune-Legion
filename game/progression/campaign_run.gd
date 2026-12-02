@@ -758,16 +758,24 @@ static func default_deployment(slot: int) -> Vector2:
 	return DEPLOYMENT.position + Vector2(0.14 + 0.18 * column, ROWS[row]) * DEPLOYMENT.size
 
 func _place_new_recruit(entry: Dictionary, slot: int) -> void:
+	var occupied: Array[Vector2] = []
+	for other in army.size():
+		if other != slot and not army[other].is_empty() and valid_deployment(army[other].get("deployment")):
+			occupied.append(deployment_position(other))
 	var position := default_deployment(slot)
-	for offset in 30:
-		var candidate := default_deployment(slot + offset)
-		var occupied := false
-		for other in army.size():
-			if other != slot and not army[other].is_empty() and valid_deployment(army[other].get("deployment")) and deployment_position(other).distance_to(candidate) < 25.0:
-				occupied = true
+	var best_clearance := -1.0
+	for column in [0.08, 0.25, 0.42, 0.59, 0.76, 0.93]:
+		for row in [0.50, 0.34, 0.66, 0.18, 0.82, 0.02, 0.98]:
+			var candidate := DEPLOYMENT.position + Vector2(column, row) * DEPLOYMENT.size
+			var clearance := INF
+			for other: Vector2 in occupied:
+				clearance = minf(clearance, candidate.distance_squared_to(other))
+			if clearance > best_clearance:
+				position = candidate
+				best_clearance = clearance
+			if clearance >= 64.0 * 64.0:
 				break
-		if not occupied:
-			position = candidate
+		if best_clearance >= 64.0 * 64.0:
 			break
 	var normalized := (position - DEPLOYMENT.position) / DEPLOYMENT.size
 	entry.deployment = [normalized.x, normalized.y]

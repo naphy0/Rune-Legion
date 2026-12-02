@@ -69,7 +69,8 @@ func _init(run: Run, preview := false) -> void:
 			"display_name": Display.unit_name(hero), "rarity": hero.rarity, "visual_stage": hero.visual_stage,
 			"max_hp": float(hero.hp), "hp": float(hero.hp),
 			"attack": float(hero.attack), "defense": float(hero.defense),
-			"range": float(role.range) + modifiers.get("range", 0.0), "period": attack_period(hero),
+			"range": float(role.range) + modifiers.get("attack_range", 0.0),
+			"healing_range": float(role.range) + modifiers.get("healing_range", 0.0), "period": attack_period(hero),
 			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
 			"cooldown": 0.25, "boss": false, "modifiers": modifiers, "unit_skills": hero.unit_skills,
 			"attack_count": 0, "imprint_shield": hero.hp * (modifiers.get("barrier", 0.0) + starting_barrier)
@@ -123,6 +124,10 @@ func _build_encounter(run: Run) -> void:
 	if not endless:
 		var counts: Array = data.enemy_counts
 		count = int(counts[mini(run.wave, counts.size()) - 1])
+	var curve: Dictionary = mode.get("encounter_curve", {}) if not endless else {}
+	var late_stages := maxi(0, run.wave - int(curve.get("after_stage", run.wave)))
+	if boss:
+		count -= int(curve.get("escort_reduction", 0))
 	var opening: Dictionary = Run.BALANCE.opening_enemy if run.chapter_id == Run.Campaign.CHAPTERS[0] and run.wave == 1 else {}
 	var armor := 1.0 + run.modifier("defense")
 	var tuning: Dictionary = data.forest_easy_final if run.chapter_id == Run.Campaign.CHAPTERS[0] and run.difficulty == "Easy" and run.wave == 10 and kind == "Final Boss" else {}
@@ -134,8 +139,17 @@ func _build_encounter(run: Run) -> void:
 		if leader:
 			art_id = chapter.boss if kind in ["Boss", "Final Boss"] else "judgment"
 		var definition: Dictionary = run.boss_definition() if leader else data.archetypes[id]
+		if leader and art_id == "forest_guardian" and run.difficulty == "Normal" and kind == "Final Boss":
+			definition = definition.duplicate()
+			definition.merge(data.forest_normal_guardian, true)
 		var rank_hp := (4.0 if kind in ["Boss", "Final Boss"] else 2.7) if leader else (1.7 if elite else 1.0)
 		var rank_damage := 1.7 if leader else (1.3 if elite else 1.0)
+		if leader:
+			rank_hp = float(curve.get("judgment_hp" if kind == "Judgment" else "boss_hp", rank_hp))
+			rank_damage = float(curve.get("judgment_damage" if kind == "Judgment" else "boss_damage", rank_damage))
+		else:
+			rank_hp *= 1.0 + late_stages * float(curve.get("late_hp", 0.0))
+			rank_damage *= 1.0 + late_stages * float(curve.get("late_damage", 0.0))
 		var position := Vector2(955 + (index % 2) * 105, 340 + (index - (count - 1) * 0.5) * 74)
 		units.append(_enemy(definition, index, position,
 			float(opening.get("hp", 160 if endless else data.enemy_health)) * scale * rank_hp * mode.hp * float(tuning.get("boss_hp" if leader else "escort_hp", 1.0)),
@@ -203,7 +217,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 	match cast.ability:
 		"summon", "regrow", "curse":
 			if cast.ability == "regrow":
-				unit.hp = minf(unit.max_hp, unit.hp + unit.max_hp * 0.13)
+				unit.hp = minf(unit.max_hp, unit.hp + unit.max_hp * float(unit.get("definition", {}).get("regrowth", 0.13)))
 			_summon_enemy(unit)
 		"shield", "sandstorm":
 			_shield_enemy(unit)
@@ -313,7 +327,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var end: Vector2 = target.position
 	CombatAnimation.aim(unit, origin.direction_to(end))
 	var occupied := tactical.occupies_tower(unit)
-	var reach := float(unit.range) * (1.0 + tactical.value("wooden_watchtower") if occupied else 1.0)
+	var reach := float(unit.get("healing_range", unit.range) if healing else unit.range) * (1.0 + tactical.value("wooden_watchtower") if occupied else 1.0)
 	if origin.distance_to(end) > reach:
 		if occupied:
 			if elapsed - unit.get("tower_last_attack", 0.0) < 8.0:
@@ -394,7 +408,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		amount *= 1.0 + relics.attack_bonus(unit, target, ranged, self)
 		if unit.friendly:
 			var formation_bonus := army_boss_damage if target.boss else 0.0
-			formation_bonus += army_ranged_damage if ranged else 0.0
+			formation_bonus += army_ranged_damage + float(unit.modifiers.get("ranged_damage", 0.0)) if ranged else 0.0
 			amount *= 1.0 + tactical.damage_bonus(unit, ranged) + formation_bonus
 		var primary_amount := amount * (1.0 + buildup)
 		var actual := _damage(target, primary_amount, impact_delay)

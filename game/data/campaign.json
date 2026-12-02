@@ -3,6 +3,7 @@
   "economy": {"starting_gold": 700, "spins": 6, "spin_step": 50, "battle_gold": 600, "victory_gold": 100, "funded_spins": 4},
   "endless_economy": {"starting_lives": 3, "spins": 5, "spin_step": 65, "wave_gold": 180, "milestone_gold": 285},
   "summon_protection": {"stage_misses": 3, "streak_limit": 7, "chance": {"2": 0.70, "3": 0.70, "4": 0.70, "5": 0.70, "6": 0.45, "7": 0.20}},
+  "forest_normal_guardian": {"uses": 2, "interval": 14, "regrowth": 0.08},
   "forest_easy_final": {"boss_hp": 0.52, "escort_hp": 0.73, "damage": 0.64},
   "wave_growth": 0.092,
   "wave_damage_growth": 0.112,
@@ -12,10 +13,10 @@
   "enemy_counts": [1, 1, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5, 6],
   "endless_growth": 0.075,
   "difficulties": {
-    "Easy": {"hp": 1.0, "damage": 1.0, "stages": 10, "first_clear": 10, "repeat_clear": 5},
-    "Normal": {"hp": 1.50, "damage": 1.43, "stages": 20, "first_clear": 20, "repeat_clear": 10},
-    "Hard": {"hp": 2.05, "damage": 1.98, "stages": 30, "first_clear": 30, "repeat_clear": 15},
-    "Nightmare": {"hp": 2.50, "damage": 2.40, "first_clear": 40, "repeat_clear": 20}
+    "Easy": {"hp": 1.0, "damage": 1.0, "stages": 10, "first_clear": 7, "repeat_clear": 4},
+    "Normal": {"hp": 1.50, "damage": 1.43, "stages": 20, "first_clear": 14, "repeat_clear": 7, "encounter_curve": {"after_stage": 10, "late_hp": 0.018, "late_damage": 0.009, "judgment_hp": 2.15, "judgment_damage": 1.48, "boss_hp": 2.15, "boss_damage": 1.24, "escort_reduction": 2}},
+    "Hard": {"hp": 2.05, "damage": 1.98, "stages": 30, "first_clear": 30, "repeat_clear": 15, "encounter_curve": {"after_stage": 12, "late_hp": 0.026, "late_damage": 0.017, "judgment_hp": 2.35, "judgment_damage": 1.55, "boss_hp": 2.95, "boss_damage": 1.54, "escort_reduction": 1}},
+    "Nightmare": {"hp": 2.50, "damage": 2.40, "first_clear": 40, "repeat_clear": 20, "encounter_curve": {"after_stage": 15, "late_hp": 0.018, "late_damage": 0.012, "judgment_hp": 2.55, "judgment_damage": 1.63, "boss_hp": 3.35, "boss_damage": 1.62, "escort_reduction": 0}}
   },
   "chapters": {
     "whispering_forest": {"name": "Whispering Forest", "waves": 30, "boss": "forest_guardian", "power": 1.0, "color": "#79aa84", "enemies": ["warrior", "ranger", "guardian", "shaman", "berserker"]},
