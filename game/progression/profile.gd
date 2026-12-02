@@ -134,7 +134,10 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 			amount = 0
 		if chapter == Campaign.ENDLESS and amount > 0:
 			record.paid_wave = wave
-		record.highest = maxi(wave, int(record.highest))
+		var reached := wave
+		if not cleared and chapter in Campaign.CHAPTERS:
+			reached = mini(wave + 1, int(Campaign.DATA.chapters[chapter].waves))
+		record.highest = maxi(reached, int(record.highest))
 		if cleared:
 			if int(record.clears) == 0:
 				bonus = clear_bonus
@@ -166,22 +169,23 @@ func record_attempt(chapter: String, difficulty: String, wave: int) -> bool:
 	campaign_records[key] = record
 	return _commit(previous)
 
-func credit_defeat(run_id: String, chapter: String, difficulty: String, wave: int) -> Dictionary:
+func credit_defeat(run_id: String, chapter: String, difficulty: String, wave: int, progress := 0, milestone := "", reach_bonus := 0) -> Dictionary:
 	var prior: Dictionary = wave_receipts.get(run_id, {})
 	if prior.get("terminal", false) or int(prior.get("wave", 0)) >= wave:
-		return {"amount": int(prior.amount) if int(prior.wave) == wave and prior.get("defeat", false) else 0}
+		return prior if int(prior.wave) == wave and prior.get("defeat", false) else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
 	var key := Campaign.key(chapter, difficulty)
 	var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
-	var amount := 0
-	if chapter in Campaign.CHAPTERS and wave >= 5 and not record.get("defeat_paid", false):
-		record.defeat_paid = true
-		amount = 1
+	var bonus := 0
+	if not milestone.is_empty() and not milestones.has(milestone):
+		milestones.append(milestone)
+		bonus = reach_bonus
 	record.highest = maxi(wave, int(record.highest))
 	campaign_records[key] = record
-	crystals += amount
-	wave_receipts[run_id] = {"wave": wave, "amount": amount, "bonus": 0, "defeat": true, "terminal": true}
-	return {"amount": amount} if _commit(previous) else {}
+	crystals += progress + bonus
+	var receipt := {"wave": wave, "amount": progress, "bonus": bonus, "defeat": true, "terminal": true}
+	wave_receipts[run_id] = receipt
+	return receipt if _commit(previous) else {}
 
 func unlock_core(id: String) -> bool:
 	if not CORE_DATA.cores.has(id):

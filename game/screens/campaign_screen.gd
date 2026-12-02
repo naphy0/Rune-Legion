@@ -579,7 +579,7 @@ func refresh() -> void:
 func _refresh_boss_panel() -> void:
 	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
 	var id: String = chapter.get("boss", "")
-	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() != "Final Boss":
+	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() not in ["Boss", "Final Boss"]:
 		boss_panel.hide()
 		boss_portrait.texture = null
 		boss_portrait_id = ""
@@ -1239,6 +1239,9 @@ func _play_spin(final_grid: Array) -> void:
 			"reroll":
 				core_panel.notify([{"id": frame.id, "message": frame.message + " · No Gold charged."}])
 				await _animate_reels(frame.board, 6, int(outcome.memory_cell))
+			"protection":
+				status("Summon protection created a match.")
+				await _animate_reels(frame.board, 6, int(outcome.memory_cell))
 			"resolve":
 				grid.show_symbols(frame.board, frame.lines, -1, int(outcome.memory_cell) if frame.refills == 0 else -1)
 				displayed.append_array(frame.summons)
@@ -1388,7 +1391,7 @@ func _announce_wave() -> void:
 		style.shadow_color = Color(tint, 0.6)
 		style.shadow_size = 8
 	banner.add_theme_stylebox_override("panel", style)
-	var artwork := Art.premium_reward_icon("promotion") if elite else (Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss) if kind == "Final Boss" else Art.texture("enemies", "judgment"))
+	var artwork := Art.premium_reward_icon("promotion") if elite else (Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss) if kind in ["Boss", "Final Boss"] and run.chapter_id in Campaign.CHAPTERS else Art.texture("enemies", "judgment"))
 	place(banner, Art.image(artwork), 18, 25, 55, 55)
 	var title := _notification_label("ELITE WAVE  ·  %d" % run.wave if elite else "BOSS WAVE  ·  %d" % run.wave, 32, tint)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1908,7 +1911,7 @@ func _play_selection() -> void:
 	var card := _modal("Play", "Choose a mode.", true, _main_menu, true)
 	var campaign := _menu_button(card, "Campaign", _campaign, Rect2(255, 465, 600, 85), true)
 	place(card, Art.image(Art.premium_campaign_art(Campaign.CHAPTERS[0]), true), 255, 159, 600, 290)
-	place(card, UI.label("Clear each map on Hard to discover the next.", 23, UI.IVORY), 255, 565, 600, 43)
+	place(card, UI.label("Clear each map on Normal to discover the next.", 23, UI.IVORY), 255, 565, 600, 43)
 	var unlocked := Campaign.available(profile.campaign_records, Campaign.ENDLESS, "Easy")
 	var endless := _menu_button(card, "Endless", _request_new_run.bind(Campaign.ENDLESS, "Easy", true), Rect2(972, 465, 600, 85), unlocked)
 	endless.disabled = not unlocked or profile.unreadable or run.unreadable_checkpoint
@@ -1955,7 +1958,7 @@ func _campaign(page := 0) -> void:
 			var definition: Dictionary = Campaign.DATA.chapters[chapter]
 			label = definition.name
 			place(map_card, Art.image(Art.premium_campaign_art(chapter), true), 13, 14, 543, 420)
-			var note := "%d waves · %s" % [definition.waves, "Hard cleared" if Campaign.cleared(profile.campaign_records, chapter, "Hard") else "Discovered"]
+			var note := "10 / 20 / 30 stages · %s" % ("Normal cleared" if Campaign.cleared(profile.campaign_records, chapter, "Normal") else "Discovered")
 			place(map_card, UI.label(note, 21, UI.IVORY), 25, 497, 519, 33)
 		else:
 			_map_silhouette(map_card, Rect2(13, 14, 543, 420))
@@ -1981,15 +1984,15 @@ func _campaign_difficulty(chapter: String) -> void:
 		return
 	var data: Dictionary = Campaign.DATA.chapters[chapter]
 	var page := floori(Campaign.CHAPTERS.find(chapter) / 3.0)
-	var card := _modal(data.name, "Choose a difficulty · %d waves" % data.waves, true, _campaign.bind(page), true)
+	var card := _modal(data.name, "Choose a difficulty", true, _campaign.bind(page), true)
 	place(card, Art.image(Art.premium_campaign_art(chapter), true), 40, 153, 645, 750)
 	var available_buttons: Array[Control] = []
 	for index in Campaign.MODES.size():
 		var mode: String = Campaign.MODES[index]
 		var available := Campaign.available(profile.campaign_records, chapter, mode)
 		var record: Dictionary = profile.campaign_records.get(Campaign.key(chapter, mode), {})
-		var difficulty_card := panel(card, 714, 155 + 238 * index, 1065, 211)
-		place(difficulty_card, UI.label(mode, 35, UI.GOLD, true), 25, 12, 460, 46)
+		var difficulty_card := panel(card, 714, 155 + 187 * index, 1065, 172)
+		place(difficulty_card, UI.label("%s · %d stages" % [mode, Campaign.stage_limit(chapter, mode)], 32, UI.GOLD, true), 25, 12, 460, 46)
 		if available:
 			var reward := "Crystals · %d first clear / %d repeat" % [Campaign.clear_reward(chapter, mode, true), Campaign.clear_reward(chapter, mode, false)]
 			place(difficulty_card, UI.label(reward, 21, UI.GOLD), 25, 65, 650, 30)
@@ -1997,7 +2000,7 @@ func _campaign_difficulty(chapter: String) -> void:
 		else:
 			place(difficulty_card, UI.label("Clear %s on this map to unlock." % Campaign.MODES[index - 1], 21, UI.MUTED), 25, 65, 650, 31)
 		var start := _menu_button(difficulty_card, "Start " + mode if available else "Locked",
-			_request_new_run.bind(chapter, mode, true), Rect2(755, 128, 282, 60), available)
+			_request_new_run.bind(chapter, mode, true), Rect2(755, 98, 282, 60), available)
 		start.disabled = not available or run.unreadable_checkpoint or profile.unreadable
 		if not start.disabled:
 			available_buttons.append(start)
@@ -2020,8 +2023,7 @@ func _request_new_run(chapter: String, difficulty: String, with_loading := false
 
 func _start_from_map(chapter: String, difficulty: String, with_loading: bool) -> void:
 	if with_loading:
-		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
-		_enter_with_art(chapter, 1, int(definition.get("waves", 0)), difficulty, _new_run.bind(chapter, difficulty))
+		_enter_with_art(chapter, 1, Campaign.stage_limit(chapter, difficulty), difficulty, _new_run.bind(chapter, difficulty))
 	else:
 		_new_run(chapter, difficulty)
 
@@ -2033,7 +2035,7 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	if chapter is int:
 		started = run.start(chapter, difficulty) and run.save()
 	else:
-		started = run.start_campaign(chapter, difficulty)
+		started = run.start_campaign(chapter, difficulty, _tutorial_enabled() and not tutorial.is_done("campaign_select"))
 	if not started:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)

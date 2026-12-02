@@ -118,27 +118,28 @@ func _build_encounter(run: Run) -> void:
 	if endless:
 		roster = data.archetypes.keys()
 	var kind := run.wave_kind()
-	var boss := kind in ["Judgment", "Final Boss"]
+	var boss := kind in ["Judgment", "Boss", "Final Boss"]
 	var count := mini(6, 1 + floori((run.wave - 1) / 4.0))
 	if not endless:
 		var counts: Array = data.enemy_counts
 		count = int(counts[mini(run.wave, counts.size()) - 1])
 	var opening: Dictionary = Run.BALANCE.opening_enemy if run.chapter_id == Run.Campaign.CHAPTERS[0] and run.wave == 1 else {}
 	var armor := 1.0 + run.modifier("defense")
+	var tuning: Dictionary = data.forest_easy_final if run.chapter_id == Run.Campaign.CHAPTERS[0] and run.difficulty == "Easy" and run.wave == 10 and kind == "Final Boss" else {}
 	for index in count + int(boss):
 		var leader := boss and index == count
 		var elite := kind == "Elite" and index == 0
 		var id: String = roster[(run.wave - 1 + index * 2) % roster.size()]
 		var art_id: String = id
 		if leader:
-			art_id = chapter.boss if kind == "Final Boss" else "judgment"
+			art_id = chapter.boss if kind in ["Boss", "Final Boss"] else "judgment"
 		var definition: Dictionary = run.boss_definition() if leader else data.archetypes[id]
-		var rank_hp := (4.0 if kind == "Final Boss" else 2.7) if leader else (1.7 if elite else 1.0)
+		var rank_hp := (4.0 if kind in ["Boss", "Final Boss"] else 2.7) if leader else (1.7 if elite else 1.0)
 		var rank_damage := 1.7 if leader else (1.3 if elite else 1.0)
 		var position := Vector2(955 + (index % 2) * 105, 340 + (index - (count - 1) * 0.5) * 74)
 		units.append(_enemy(definition, index, position,
-			float(opening.get("hp", 160 if endless else data.enemy_health)) * scale * rank_hp * mode.hp,
-			float(opening.get("attack", 24 if endless else data.enemy_damage)) * damage_scale * rank_damage * mode.damage,
+			float(opening.get("hp", 160 if endless else data.enemy_health)) * scale * rank_hp * mode.hp * float(tuning.get("boss_hp" if leader else "escort_hp", 1.0)),
+			float(opening.get("attack", 24 if endless else data.enemy_damage)) * damage_scale * rank_damage * mode.damage * float(tuning.get("damage", 1.0)),
 			float(opening.get("defense", 17)) * scale * armor,
 			run.enemy_essence(leader, elite), leader, elite, art_id))
 
