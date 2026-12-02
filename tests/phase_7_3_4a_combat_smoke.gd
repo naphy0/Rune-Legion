@@ -24,8 +24,8 @@ func _campaign(kinds: Array, seed: int, upgraded := false) -> Dictionary:
 			# A fixed progression fixture isolates combat from recruitment luck.
 			var level := 1 + 2 * [4, 8, 13, 20].filter(func(wave): return reached >= wave).size()
 			for slot in kinds.size():
-				run.army[slot].xp = Run.Growth.xp_at(level)
-				run.army[slot].promotions = [0] if level >= 5 else []
+				run.army[slot].absorb_lv = level
+				run.army[slot].promotions = [0] if level >= Run.Growth.milestone("R", 0) else []
 		var started := run.begin_battle()
 		assert(started)
 		run.battle_seed = str(seed * 1009 + reached * 13 + run.lives)
