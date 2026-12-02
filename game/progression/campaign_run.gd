@@ -758,7 +758,9 @@ func promotion_options(slot: int) -> Array:
 	var threshold := Growth.milestone(entry)
 	if threshold == 0 or entry.xp < Growth.xp_at(threshold):
 		return []
-	return Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][entry.promotions.size()]
+	var tier: int = entry.promotions.size()
+	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][tier]
+	return options if tier == 0 else [options[entry.promotions[0]]]
 
 func next_promotion() -> int:
 	for slot in army.size():
@@ -768,10 +770,10 @@ func next_promotion() -> int:
 
 func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	var slot := slot_for(target_key)
-	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option >= promotion_options(slot).size():
+	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option > 1 or promotion_options(slot).is_empty():
 		return false
 	var entry := army[slot]
-	if entry.promotions.size() != tier:
+	if entry.promotions.size() != tier or (tier > 0 and option != entry.promotions[0]):
 		return false
 	entry.promotions.append(option)
 	if save():
@@ -915,13 +917,17 @@ func hero_at(slot: int) -> Dictionary:
 	hero.native_imprint = native_imprint(entry)
 	hero.subclass = hero["class"]
 	hero.visual_stage = entry.promotions.size()
+	hero.stars = hero.visual_stage + 1
+	var subclasses: Array = Growth.DATA.subclasses[hero["class"]]
+	if hero.visual_stage > 0:
+		# Legacy checkpoints can have mixed choices. Keep their saved effects below.
+		hero.subclass = subclasses[hero.visual_stage - 1][entry.promotions[0]].name
 	hero.combat_effects = {}
 	hero.unit_skills = unit_skill_ranks(entry)
 	for id: String in hero.unit_skills:
 		_add_effect(hero.combat_effects, Growth.skill_definition(id, hero.unit_skills[id]), 1.0 + bonus("imprint_power"))
 	for tier in entry.promotions.size():
-		var choice: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][entry.promotions[tier]]
-		hero.subclass = choice.name
+		var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
 		_add_effect(hero.combat_effects, choice)
 	hero.hp = roundi(hero.hp * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
 	hero.attack = roundi(hero.attack * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))

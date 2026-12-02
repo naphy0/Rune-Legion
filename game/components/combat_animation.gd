@@ -48,6 +48,7 @@ static func state(unit: Dictionary, time: float) -> String:
 		return "walk"
 	return "idle"
 
+const Sprites := preload("res://game/components/unit_sprite.gd")
 const SHEETS := "res://assets/visuals/animation/"
 const ALLIES := {
 	"Knight": "swordsman", "Archer": "forest-archer", "Mage": "cozy-witch",
@@ -70,7 +71,13 @@ const CLIPS := {
 	"golem": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
 	"slime-boss": {"walk": "hop", "melee": "slam", "cast": "split"},
 }
+const APPEARANCE_CLIPS := {
+	"idle": "idle", "walk": "walk", "melee": "normal_attack", "ranged": "normal_attack",
+	"cast": "special_attack", "heal": "special_attack", "hit": "hit",
+}
+const CLIP_CACHE_LIMIT := 32
 static var clips := {}
+static var missing_clips := {}
 
 static func actor_for(unit: Dictionary) -> String:
 	if unit.friendly:
@@ -82,9 +89,12 @@ static func action_duration(unit: Dictionary) -> float:
 	return clampf(unit.get("period", 0.6) * 0.72, ACTION_TIME, 0.8)
 
 static func frame_for(actor: String, unit: Dictionary, pose: String, time: float) -> Dictionary:
-	if actor.is_empty():
+	var evolved: bool = unit.friendly and int(unit.get("visual_stage", 0)) > 0
+	if unit.friendly and pose == "death":
 		return {}
-	if pose == "revive" and (CLIPS[actor].has("death") or actor == "slime-boss"):
+	if actor.is_empty() and not evolved:
+		return {}
+	if not unit.friendly and pose == "revive" and (CLIPS[actor].has("death") or actor == "slime-boss"):
 		var age: float = time - unit.visual_revive_at
 		return sample(actor, "death", age, REVIVAL_TIME, true)
 	var clip: String = "idle"
@@ -92,10 +102,10 @@ static func frame_for(actor: String, unit: Dictionary, pose: String, time: float
 	var window := 0.0
 	match pose:
 		"walk":
-			clip = CLIPS[actor].get(pose, "idle")
+			clip = CLIPS.get(actor, {}).get(pose, "idle")
 			age -= unit.get("visual_walk_started", time)
 		"melee", "ranged", "cast", "heal":
-			clip = CLIPS[actor].get(pose, "idle")
+			clip = CLIPS.get(actor, {}).get(pose, "idle")
 			var start: float = unit.get("visual_action_at", time)
 			if pose == "cast":
 				var warning: Dictionary = unit.get("ability_warning", {})
@@ -109,22 +119,37 @@ static func frame_for(actor: String, unit: Dictionary, pose: String, time: float
 				else:
 					age += time - start + 0.001
 		"hit":
-			clip = CLIPS[actor].get(pose, "idle")
+			clip = CLIPS.get(actor, {}).get(pose, "idle")
 			age -= unit.visual_hit_at
 			window = HIT_TIME
 		"death":
 			clip = CLIPS[actor].get(pose, "death" if actor == "slime-boss" else "idle")
 			age -= unit.get("visual_death_at", -INF)
 			window = DEATH_TIME
-	return sample(actor, clip, age + (float(unit.slot) * 0.09 if pose == "idle" else 0.0), window)
+	var offset := float(unit.slot) * 0.09 if pose == "idle" else 0.0
+	if evolved:
+		return evolution_frame(unit.kind, unit.display_name, unit.visual_stage, pose, age + offset, window)
+	return sample(actor, clip, age + offset, window)
+
+static func evolution_frame(kind: String, subclass: String, stage: int, pose: String, age: float, window := 0.0) -> Dictionary:
+	var clip: String = APPEARANCE_CLIPS.get(pose, "")
+	if clip.is_empty():
+		return {}
+	return sample("appearances/" + Sprites.evolution_id(kind, subclass, stage), clip, age, window)
 
 static func sample(actor: String, clip: String, age: float, window := 0.0, reverse := false) -> Dictionary:
 	var key := actor + "/" + clip
-	if not clips.has(key):
-		clips[key] = _load_clip(actor, clip)
-	var data: Dictionary = clips[key]
-	if data.is_empty():
+	if missing_clips.has(key):
 		return {}
+	if not clips.has(key):
+		var loaded := _load_clip(actor, clip)
+		if loaded.is_empty():
+			missing_clips[key] = true
+			return {}
+		if clips.size() >= CLIP_CACHE_LIMIT:
+			clips.erase(clips.keys()[0])
+		clips[key] = loaded
+	var data: Dictionary = clips[key]
 	var time := maxf(0.0, age)
 	if window > 0.0:
 		time = clampf(time / window, 0.0, 1.0) * data.duration
@@ -161,7 +186,9 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 	return data.cache[index]
 
 static func _load_clip(actor: String, clip: String) -> Dictionary:
-	var path := "%s%s/%s-%s" % [SHEETS, actor, actor, clip]
+	# Evolution sheets use the same JSON format as the existing combat sheets.
+	var filename := clip if actor.begins_with("appearances/") else actor + "-" + clip
+	var path := SHEETS.path_join(actor).path_join(filename)
 	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(path + ".png"):
 		return {}
 	var metadata: JSON = load(path + ".json")

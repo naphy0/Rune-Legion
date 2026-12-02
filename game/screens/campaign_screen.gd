@@ -559,7 +559,8 @@ func refresh() -> void:
 	if hero_panel.visible:
 		machine.hide()
 		odds_panel.hide()
-		inspection_sprite.texture = Battle.CombatAnimation.portrait(hero["class"], Sprites.character_portrait(hero))
+		var portrait := Sprites.character_portrait(hero)
+		inspection_sprite.texture = portrait if hero.visual_stage > 0 else Battle.CombatAnimation.portrait(hero["class"], portrait)
 		inspection_rarity.texture = Art.premium_rarity_frame(hero.rarity)
 		detail.text = _character_text(hero)
 		_refresh_inspection_skills(hero)
@@ -630,7 +631,9 @@ func _refresh_boss_panel() -> void:
 			if unit.boss:
 				hint = "Health %d / %d" % [ceili(maxf(0.0, unit.hp)), ceili(unit.max_hp)]
 				break
-	boss_details.text = "%s\n%s · %s · Wave %d\n%s" % [info.name, run.chapter_name(), run.difficulty, run.wave, hint]
+	var details := "%s\n%s · %s · Wave %d\n%s" % [info.name, run.chapter_name(), run.difficulty, run.wave, hint]
+	if boss_details.text != details:
+		boss_details.text = details
 
 func _tutorial_enabled() -> bool:
 	return tutorial != null and tutorial.profile == profile
@@ -1120,9 +1123,9 @@ func _show_promotion() -> void:
 	var tier: int = run.army[selected].promotions.size()
 	var choices: Array[Control] = []
 	var hero := run.hero_at(selected)
-	var card := _growth_card("Choose a promotion", "%s · %s · Level %d decision" % [
+	var card := _growth_card("Choose a promotion" if tier == 0 else "Final evolution", "%s · %s · Level %d decision" % [
 		Display.unit_name(hero), Display.rarity_label(hero.rarity), Growth.DATA.promotion_levels[tier]], 592)
-	if _tutorial_enabled() and not tutorial.is_done("promotion"):
+	if tier == 0 and _tutorial_enabled() and not tutorial.is_done("promotion"):
 		place(card, UI.label("Compare each path’s role and combat effect before choosing.", 17, UI.GOLD), 25, 121, 740, 24)
 	for index in options.size():
 		var option: Dictionary = options[index]
@@ -1135,7 +1138,8 @@ func _show_promotion() -> void:
 		var effect := UI.label(Growth.effect_text(option), 21)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		place(column, effect, 16, 159, 331, 96)
-		choices.append(button(column, "Choose " + option.name, _commit_promotion.bind(key, tier, index), 16, 265, 331, "gold"))
+		var branch: int = index if tier == 0 else run.army[selected].promotions[0]
+		choices.append(button(column, "Choose " + option.name, _commit_promotion.bind(key, tier, branch), 16, 265, 331, "gold"))
 	var later := button(card, "Decide later", _stop_absorption, 25, 511, 230)
 	later.grab_focus()
 	choices.append(later)
@@ -1433,6 +1437,8 @@ func _speed() -> void:
 		status("Battle speed preference could not be saved.")
 	_refresh_battle_controls()
 
+var combat_hud_elapsed := 0.0
+
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
@@ -1464,8 +1470,12 @@ func _process(delta: float) -> void:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
 	field.queue_redraw()
-	_refresh_boss_panel()
-	relic_shop_panel.update_relic_activity()
+	combat_hud_elapsed += delta
+	if combat_hud_elapsed >= 0.1 or battle.finished:
+		combat_hud_elapsed = 0.0
+		if boss_panel.visible:
+			_refresh_boss_panel()
+		relic_shop_panel.update_relic_activity()
 	if battle.finished:
 		_settle()
 

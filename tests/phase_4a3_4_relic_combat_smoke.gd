@@ -270,7 +270,9 @@ func _visual_scene() -> void:
 	area.victory = true
 	screen._settle()
 	check(run.wave == 16 and screen.battle == area and screen.relic_finish_time > 0.0, "Battle outcome is saved before the final effect finishes")
-	screen._process(1.0)
+	# Battle playback caps individual frame deltas at 0.25 seconds.
+	for frame in 4:
+		screen._process(0.25)
 	check(screen.battle == null and screen.field.battle == null, "Final visual playback cleans up the completed battle")
 	screen.queue_free()
 	await process_frame

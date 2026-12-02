@@ -21,6 +21,7 @@ const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
+const OUTLINE_CACHE_LIMIT := 256
 static var outlines := {}
 var environment: Texture2D
 var environment_chapter := ""
@@ -198,7 +199,10 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			var hero := run.hero_at(slot)
 			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE
 			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
-			var frame := Motion.sample(Motion.ALLIES.get(hero["class"], ""), "idle", visual_time + slot * 0.09)
+			var frame := Motion.frame_for(Motion.ALLIES.get(hero["class"], ""), {
+				"kind": hero["class"], "display_name": hero.subclass, "visual_stage": hero.visual_stage,
+				"friendly": true, "slot": slot,
+			}, "idle", visual_time)
 			var bounds: Rect2
 			if frame.has("bounds"):
 				var local: Rect2 = frame.bounds
@@ -457,8 +461,8 @@ func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 		bar.size.x *= health.ratio
 		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
 
-static func silhouette(asset: Texture2D) -> Dictionary:
-	if outlines.has(asset):
+static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
+	if outlines.has(asset) and (not with_glow or outlines[asset].has("glow")):
 		return outlines[asset]
 	var source := asset.get_image()
 	if source.is_compressed():
@@ -468,8 +472,18 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 		maxi(1, roundi(dimensions.y * 96.0 / maxi(dimensions.x, dimensions.y))), Image.INTERPOLATE_BILINEAR)
 	var padding := Vector2i.ONE * OUTLINE_PADDING
 	var padded := source.get_size() + padding * 2
-	var border := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
-	var glow := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
+	var result: Dictionary = outlines.get(asset, {"source_size": Vector2(source.get_size())})
+	if not result.has("border"):
+		result.border = outline_texture(source, padded, padding, 3)
+	if with_glow:
+		result.glow = outline_texture(source, padded, padding, OUTLINE_PADDING)
+	if not outlines.has(asset) and outlines.size() >= OUTLINE_CACHE_LIMIT:
+		outlines.erase(outlines.keys()[0])
+	outlines[asset] = result
+	return result
+
+static func outline_texture(source: Image, padded: Vector2i, padding: Vector2i, radius: int) -> ImageTexture:
+	var outline := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
 	source.convert(Image.FORMAT_RGBA8)
 	var pixels := source.get_data()
 	for index in range(0, pixels.size(), 4):
@@ -481,18 +495,11 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	var region := Rect2i(Vector2i.ZERO, mask.get_size())
 	# Stamp the whole alpha mask with native image blits instead of expanding
 	# every opaque pixel through a nested GDScript loop.
-	for y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-		for x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-			var distance := x * x + y * y
-			if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
-				var offset := padding + Vector2i(x, y)
-				glow.blit_rect_mask(mask, mask, region, offset)
-				if distance <= 9:
-					border.blit_rect_mask(mask, mask, region, offset)
-	var result := {"border": ImageTexture.create_from_image(border),
-		"glow": ImageTexture.create_from_image(glow), "source_size": Vector2(source.get_size())}
-	outlines[asset] = result
-	return result
+	for y in range(-radius, radius + 1):
+		for x in range(-radius, radius + 1):
+			if x * x + y * y <= radius * radius:
+				outline.blit_rect_mask(mask, mask, region, padding + Vector2i(x, y))
+	return ImageTexture.create_from_image(outline)
 
 func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
@@ -508,6 +515,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var direction := Motion.direction(unit)
 	var facing := -1.0 if direction.x < -0.06 else 1.0
 	var stretch := Vector2.ONE
+	var evolved: bool = unit.friendly and int(unit.get("visual_stage", 0)) > 0
 	var actor := Motion.actor_for(unit)
 	var animation := Motion.state(unit, phase)
 	var frame := Motion.frame_for(actor, unit, animation, phase)
@@ -527,6 +535,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			stretch.y *= lerpf(0.72, 1.0, revived)
 		elif animation == "hit":
 			flash = Color("#ffacae").lerp(Color.WHITE, clampf((phase - unit.visual_hit_at) / Motion.HIT_TIME, 0.0, 1.0))
+	elif unit.friendly:
+		if not alive:
+			fade = clampf(1.0 - (phase - unit.get("visual_death_at", -INF)) / Motion.DEATH_TIME, 0.0, 1.0)
 	elif Settings.decorative():
 		if alive:
 			var step := phase * 16.0 + float(unit.slot)
@@ -617,14 +628,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
 			draw_arc(sprite_bounds.get_center(), radius, 0, TAU, 48, Color(shield_tint, 0.82), 2.5, true)
 	if unit.friendly:
-		var mask := silhouette(asset)
+		var mask := silhouette(asset, rarity in ["SSR", "UR"])
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
 		var outline_bounds := Rect2(sprite_bounds.position - padding, extent + padding * 2)
 		if rarity in ["SSR", "UR"]:
 			var glow := 0.29 + sin(phase * 3.0) * 0.09 if Settings.decorative() else 0.29
 			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
 		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
-	var sprite := Motion.healer_texture(frame) if unit.friendly and unit.kind == "Healer" and not frame.is_empty() else asset
+	var sprite := Motion.healer_texture(frame) if unit.friendly and not evolved and unit.kind == "Healer" and not frame.is_empty() else asset
 	draw_texture_rect(sprite, sprite_bounds, false, Color(flash, fade))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
