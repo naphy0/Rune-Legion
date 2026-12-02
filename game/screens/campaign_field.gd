@@ -12,7 +12,10 @@ const Display := preload("res://game/components/unit_display.gd")
 
 signal picked(slot: int)
 signal deployed(key: String, point: Vector2)
+signal structure_placed(id: String, point: Vector2)
+var structure_to_place := ""
 signal absorption_dropped(donor: String, target: String)
+signal absorption_hover(donor: String, target: String)
 
 const DRAG_DISTANCE := 12.0
 const OUTLINE_PADDING := 6
@@ -21,6 +24,7 @@ const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
+const OUTLINE_CACHE_LIMIT := 256
 static var outlines := {}
 var environment: Texture2D
 var environment_chapter := ""
@@ -42,6 +46,9 @@ var interactive := false
 var pointer := -2
 var press_point := Vector2.ZERO
 var drag_point := Vector2.ZERO
+var drag_move_at := -INF
+var drag_walk_started := 0.0
+var drag_direction := Vector2.RIGHT
 var dragged_slot := -1
 var drop_slot := -1
 var dragging := false
@@ -54,16 +61,23 @@ const RELIC_ART := {
 	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "explosion", "slow": "ice_burst",
 }
 const MAX_PREMIUM_EFFECTS := 8
+const CLASS_VFX_PATH := "res://assets/visuals/animation/class_vfx/"
+const CLASS_VFX := preload(CLASS_VFX_PATH + "manifest.json").data
+const SKILL_VFX := {"strike": "Knight", "opening_strike": "Archer", "pierce": "Assassin"}
+static var class_effect_textures := {}
 var combat_art: Dictionary = {}
 var finish_animation_time := 0.0
 var render_units: Array[Dictionary] = []
 var battle: Battle
 var selected := -1
-var source := -1
+var absorption_source_slot := -1
 var absorbing := false
 var visual_time := 0.0
 var preview_frame := 0.0
 var preview: Battle
+var preview_formation: Array[Dictionary] = []
+var preview_stats := ""
+var preview_stats_width := 0.0
 var celebration := {}
 var pulse := 1.0
 
@@ -114,10 +128,19 @@ func release_environment() -> void:
 
 func refresh_preview() -> void:
 	preview = Battle.new(run, true) if run.active else null
+	preview_formation.clear()
+	if preview != null:
+		for unit in preview.units:
+			if unit.friendly:
+				preview_formation.append(unit)
+		preview_formation.sort_custom(_depth_order)
+	var hero := run.hero_at(selected) if run.active else {}
+	preview_stats = "" if hero.is_empty() else "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
+	preview_stats_width = ceilf(ThemeDB.fallback_font.get_string_size(preview_stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 18
 	queue_redraw()
 
 func celebrate(slot: int, tint: Color) -> void:
-	if not Settings.decorative() or slot < 0 or slot >= run.capacity:
+	if not Settings.decorative() or slot < 0 or slot >= run.army.size():
 		return
 	celebration = {"position": run.deployment_position(slot), "tint": tint}
 	pulse = 0.0
@@ -141,8 +164,11 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(index: int, point: Vector2) -> void:
 	pointer = index
 	press_point = point
+	if not structure_to_place.is_empty():
+		accept_event()
+		return
 	dragged_slot = _hit(point, -1, false, true)
-	if dragged_slot >= 0 and selected >= 0 and selected < run.capacity and not run.unit_key(selected).is_empty():
+	if dragged_slot >= 0 and selected >= 0 and selected < run.army.size() and not run.unit_key(selected).is_empty():
 		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
 			dragged_slot = selected
@@ -172,7 +198,7 @@ func _input(event: InputEvent) -> void:
 func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false) -> int:
 	var best := -1
 	var distance := 40.0
-	for slot in run.capacity:
+	for slot in run.army.size():
 		if slot == exclude or run.unit_key(slot).is_empty():
 			continue
 		var gap := ground_point(run.deployment_position(slot)).distance_to(point)
@@ -181,24 +207,27 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			distance = gap
 	if cycle and best >= 0 and selected >= 0 and not run.unit_key(selected).is_empty():
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= distance + 7.0:
-			for offset in range(1, run.capacity + 1):
-				var slot := (selected + offset) % run.capacity
+			for offset in range(1, run.army.size() + 1):
+				var slot := (selected + offset) % run.army.size()
 				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
 					return slot
 	if best < 0 and include_sprite:
 		# Keep the existing ground hit priority. A tap higher on the art
 		# selects the frontmost character whose enlarged sprite it touches.
 		var front := -INF
-		for slot in run.capacity:
+		for slot in run.army.size():
 			if slot == exclude or run.unit_key(slot).is_empty():
 				continue
 			var anchor := ground_point(run.deployment_position(slot))
 			if anchor.y < front:
 				continue
 			var hero := run.hero_at(slot)
-			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE
+			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE * COMBATANT_VISUAL_SCALE
 			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
-			var frame := Motion.sample(Motion.ALLIES.get(hero["class"], ""), "idle", visual_time + slot * 0.09)
+			var frame := Motion.frame_for(Motion.ALLIES.get(hero["class"], ""), {
+				"kind": hero["class"], "display_name": hero.subclass, "visual_stage": hero.visual_stage,
+				"friendly": true, "slot": slot,
+			}, "idle", visual_time)
 			var bounds: Rect2
 			if frame.has("bounds"):
 				var local: Rect2 = frame.bounds
@@ -221,51 +250,77 @@ func _move_pointer(point: Vector2) -> void:
 	dragging = dragging or point.distance_to(press_point) >= DRAG_DISTANCE
 	if not dragging:
 		return
-	drag_point = world_point(point) if absorbing else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
+	var next := world_point(point) if absorbing else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
+	next = next.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
+	var prior := run.deployment_position(dragged_slot) if drag_move_at == -INF else drag_point
+	if not next.is_equal_approx(prior):
+		if visual_time - drag_move_at > Motion.MOVE_GRACE:
+			drag_walk_started = visual_time
+		drag_move_at = visual_time
+		if absf(next.x - prior.x) > 0.06:
+			drag_direction = Vector2.RIGHT if next.x > prior.x else Vector2.LEFT
+	drag_point = next
 	if absorbing:
-		drop_slot = _hit(point, dragged_slot)
-		drop_preview = run.preview_absorption(run.unit_key(drop_slot), drag_key)
+		var target_slot := _hit(point, dragged_slot)
+		if target_slot != drop_slot:
+			drop_slot = target_slot
+			var target := run.unit_key(drop_slot)
+			drop_preview = run.preview_absorption(target, drag_key)
+			absorption_hover.emit(drag_key, target if not drop_preview.is_empty() else "")
 	queue_redraw()
 
 func _release_pointer(point: Vector2) -> void:
+	if not structure_to_place.is_empty():
+		cancel_pointer()
+		get_viewport().set_input_as_handled()
+		structure_placed.emit(structure_to_place, world_point(point))
+		return
 	_move_pointer(point)
 	var key := drag_key
 	var target := run.unit_key(drop_slot)
 	var valid_drop := not drop_preview.is_empty()
+	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
-		if absorbing:
-			if valid_drop:
-				absorption_dropped.emit(key, target)
-		else:
+		if absorbing and valid_drop:
+			absorption_dropped.emit(key, target)
+		elif not absorbing or empty_ground:
 			deployed.emit(key, destination)
 	elif point.distance_to(press_point) < DRAG_DISTANCE:
-		picked.emit(_hit(point, -1, not absorbing or source < run.capacity, true))
+		picked.emit(_hit(point, -1, not absorbing, true))
 
 func cancel_pointer() -> void:
+	var had_preview := not drop_preview.is_empty()
 	pointer = -2
 	dragged_slot = -1
+	drag_move_at = -INF
+	drag_direction = Vector2.RIGHT
 	drop_slot = -1
 	dragging = false
 	drag_key = ""
 	drop_preview = {}
+	if had_preview:
+		absorption_hover.emit("", "")
 	queue_redraw()
 
 func preparation_units() -> Array:
 	if preview == null:
 		return []
-	var units := preview.units.filter(func(unit): return unit.friendly and (not dragging or unit.slot != dragged_slot))
-	units.sort_custom(_depth_order)
-	if dragging:
-		for unit in preview.units:
-			if unit.friendly and unit.slot == dragged_slot:
-				var moving: Dictionary = unit.duplicate()
-				moving.position = drag_point
-				units.append(moving)
-				break
+	if not dragging:
+		return preview_formation
+	var units := preview_formation.filter(func(unit): return unit.slot != dragged_slot)
+	for unit in preview_formation:
+		if unit.slot == dragged_slot:
+			var moving: Dictionary = unit.duplicate()
+			moving.position = drag_point
+			moving.visual_move_at = drag_move_at
+			moving.visual_walk_started = drag_walk_started
+			moving.visual_direction = drag_direction
+			units.append(moving)
+			break
 	return units
 
 static func _depth_order(a: Dictionary, b: Dictionary) -> bool:
@@ -301,9 +356,9 @@ func _draw_premium_effects() -> Array[int]:
 	var drawn := illustrated.size()
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
+		if not _class_effect(event).is_empty():
+			continue
 		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
-		if event.get("visual_action", "") == "chain":
-			effect = "lightning"
 		var delay: float = event.get("impact_delay", 0.0)
 		if event.age >= delay and event.age < delay + 0.31 and _paint_combat_effect(effect, event, 0.31, delay, _impact_point(event)):
 			drawn += 1
@@ -326,7 +381,7 @@ func _impact_point(event: Dictionary) -> Vector2:
 
 func _projectile_origin(event: Dictionary) -> Vector2:
 	var bow_release: bool = event.get("visual_action", "") == "ranged"
-	var socket := Vector2(48.5, -69.5) if bow_release else Vector2(31, -64)
+	var socket := Vector2(44, -58) if bow_release else Vector2(31, -64)
 	if event.to.x < event.from.x:
 		socket.x = -socket.x
 	return _body_point(event.from, event.get("source", {}), socket)
@@ -376,7 +431,7 @@ func _draw() -> void:
 	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
-	if battle == null and dragging and not absorbing:
+	if battle == null and ((dragging and not absorbing) or not structure_to_place.is_empty()):
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
 		draw_rect(ground, Color("#b3e7c387"), false, 2)
@@ -388,40 +443,37 @@ func _draw() -> void:
 		for warning: Dictionary in battle.ability_events:
 			_draw_warning(warning)
 	if display != null:
+		_draw_structures(display)
 		render_units.clear()
 		if battle != null:
 			var time := battle.elapsed + finish_animation_time
 			for unit: Dictionary in battle.units:
-				if unit.hp > 0 or time - unit.get("visual_death_at", -INF) < Motion.DEATH_TIME:
+				if Motion.visible_health(unit, time) > 0.0 or (not unit.friendly and time - unit.get("visual_death_at", -INF) < Motion.DEATH_TIME):
 					render_units.append(unit)
 			render_units.sort_custom(_depth_order)
+			_draw_special_effects(time)
 		else:
 			render_units.assign(preparation_units())
 		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if battle != null and unit.hp > 0:
 				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
-	if battle == null and not dragging and selected >= 0 and selected < run.capacity:
-		var hero := run.hero_at(selected)
-		if not hero.is_empty():
-			var point := ground_point(run.deployment_position(selected))
-			var feet := point + Vector2(0, 29)
-			draw_arc(feet, 31, 0, TAU, 32, Color("#26182a"), 6.0, true)
-			draw_arc(feet, 31, 0, TAU, 32, UI.GOLD, 2.8, true)
-			var stats := "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
-			var font := ThemeDB.fallback_font
-			var width := ceilf(font.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 18
-			var card := Rect2(point + Vector2(64, -129), Vector2(width, 31))
-			draw_rect(card, Color("#191223ee"))
-			draw_rect(card, UI.LINE, false, 1.0)
-			draw_string(font, card.position + Vector2(9, 22), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.IVORY)
+	if battle == null and not dragging and not preview_stats.is_empty() and preview != null:
+		var point := ground_point(run.deployment_position(selected))
+		var feet := point + Vector2(0, 29)
+		draw_arc(feet, 31, 0, TAU, 32, Color("#26182a"), 6.0, true)
+		draw_arc(feet, 31, 0, TAU, 32, UI.GOLD, 2.8, true)
+		var card := Rect2(point + Vector2(64, -129), Vector2(preview_stats_width, 31))
+		draw_rect(card, Color("#191223ee"))
+		draw_rect(card, UI.LINE, false, 1.0)
+		draw_string(ThemeDB.fallback_font, card.position + Vector2(9, 22), preview_stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
 		var point := ground_point(run.deployment_position(drop_slot))
 		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
 		var badge := Rect2(point + Vector2(-56, -108), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
-		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
+		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d / +%d LV" % [drop_preview.gain, drop_preview.conversion_gain], HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
 	var illustrated_relics: Array[int] = []
 	if battle != null:
 		illustrated_relics = _draw_premium_effects()
@@ -440,6 +492,23 @@ func _draw() -> void:
 			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
 			draw_circle(center + direction * (30.0 + pulse * 48.0), 3.0, tint, true, -1, true)
 
+func _draw_structures(display: Battle) -> void:
+	for item: Dictionary in display.tactical.structures:
+		if item.hp <= 0.0:
+			continue
+		var point := ground_point(item.position) + Vector2(0, 21)
+		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
+		var texture := Art.texture("relics", spec.icon)
+		draw_set_transform(point, 0.0, Vector2(1.0, 0.37))
+		draw_circle(Vector2.ZERO, 29, Color("#2f1744cc"), true, -1, true)
+		draw_arc(Vector2.ZERO, 29, 0.0, TAU, 24, UI.GOLD, 2.0, true)
+		draw_set_transform(Vector2.ZERO)
+		if texture != null:
+			draw_texture_rect(texture, Rect2(point + Vector2(-23, -48), Vector2(46, 46)), false)
+		if battle != null and item.hp < item.max_hp:
+			draw_rect(Rect2(point + Vector2(-21, -51), Vector2(42, 4)), Color("#241534"))
+			draw_rect(Rect2(point + Vector2(-21, -51), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
+
 func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 	var occupied: Array[Rect2] = []
 	for health in health_bars:
@@ -457,8 +526,8 @@ func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 		bar.size.x *= health.ratio
 		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
 
-static func silhouette(asset: Texture2D) -> Dictionary:
-	if outlines.has(asset):
+static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
+	if outlines.has(asset) and (not with_glow or outlines[asset].has("glow")):
 		return outlines[asset]
 	var source := asset.get_image()
 	if source.is_compressed():
@@ -468,8 +537,18 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 		maxi(1, roundi(dimensions.y * 96.0 / maxi(dimensions.x, dimensions.y))), Image.INTERPOLATE_BILINEAR)
 	var padding := Vector2i.ONE * OUTLINE_PADDING
 	var padded := source.get_size() + padding * 2
-	var border := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
-	var glow := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
+	var result: Dictionary = outlines.get(asset, {"source_size": Vector2(source.get_size())})
+	if not result.has("border"):
+		result.border = outline_texture(source, padded, padding, 3)
+	if with_glow:
+		result.glow = outline_texture(source, padded, padding, OUTLINE_PADDING)
+	if not outlines.has(asset) and outlines.size() >= OUTLINE_CACHE_LIMIT:
+		outlines.erase(outlines.keys()[0])
+	outlines[asset] = result
+	return result
+
+static func outline_texture(source: Image, padded: Vector2i, padding: Vector2i, radius: int) -> ImageTexture:
+	var outline := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
 	source.convert(Image.FORMAT_RGBA8)
 	var pixels := source.get_data()
 	for index in range(0, pixels.size(), 4):
@@ -481,18 +560,11 @@ static func silhouette(asset: Texture2D) -> Dictionary:
 	var region := Rect2i(Vector2i.ZERO, mask.get_size())
 	# Stamp the whole alpha mask with native image blits instead of expanding
 	# every opaque pixel through a nested GDScript loop.
-	for y in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-		for x in range(-OUTLINE_PADDING, OUTLINE_PADDING + 1):
-			var distance := x * x + y * y
-			if distance <= OUTLINE_PADDING * OUTLINE_PADDING:
-				var offset := padding + Vector2i(x, y)
-				glow.blit_rect_mask(mask, mask, region, offset)
-				if distance <= 9:
-					border.blit_rect_mask(mask, mask, region, offset)
-	var result := {"border": ImageTexture.create_from_image(border),
-		"glow": ImageTexture.create_from_image(glow), "source_size": Vector2(source.get_size())}
-	outlines[asset] = result
-	return result
+	for y in range(-radius, radius + 1):
+		for x in range(-radius, radius + 1):
+			if x * x + y * y <= radius * radius:
+				outline.blit_rect_mask(mask, mask, region, padding + Vector2i(x, y))
+	return ImageTexture.create_from_image(outline)
 
 func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var point: Vector2 = unit.position
@@ -527,6 +599,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			stretch.y *= lerpf(0.72, 1.0, revived)
 		elif animation == "hit":
 			flash = Color("#ffacae").lerp(Color.WHITE, clampf((phase - unit.visual_hit_at) / Motion.HIT_TIME, 0.0, 1.0))
+	elif unit.friendly:
+		if not alive:
+			fade = clampf(1.0 - (phase - unit.get("visual_death_at", -INF)) / Motion.DEATH_TIME, 0.0, 1.0)
 	elif Settings.decorative():
 		if alive:
 			var step := phase * 16.0 + float(unit.slot)
@@ -580,7 +655,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:
-		if battle != null or unit.slot in [selected, source]:
+		if battle != null or unit.slot in [selected, absorption_source_slot]:
 			draw_arc(point + Vector2(0, 32), 34, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		var intense := rarity in ["SSR", "UR"]
 		draw_set_transform(point + Vector2(0, 28), 0.0, Vector2(1, 0.3))
@@ -598,7 +673,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
-	draw_circle(point + Vector2(0, FOOT_OFFSET * base_factor), 26, Color("#100d1c99"), true, -1, true)
+	var feet := point + Vector2(0, FOOT_OFFSET * base_factor)
+	draw_circle(feet, 26, Color("#100d1c99"), true, -1, true)
 	draw_set_transform(pivot, tilt, Vector2(facing, 1) * visual_factor * stretch)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
@@ -608,7 +684,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		extent = sprite_bounds.size
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
-		if unit.get("relic_shield", 0.0) > 0.0:
+		if unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) > 0.0 and not (unit.friendly and unit.kind == "Tank"):
 			shield_tint = RelicEffects.COLORS.shield
 		elif battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
 			shield_tint = Color("#e8ca83")
@@ -617,15 +693,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
 			draw_arc(sprite_bounds.get_center(), radius, 0, TAU, 48, Color(shield_tint, 0.82), 2.5, true)
 	if unit.friendly:
-		var mask := silhouette(asset)
+		var mask := silhouette(asset, rarity in ["SSR", "UR"])
 		var padding := extent / Vector2(mask.source_size) * OUTLINE_PADDING
 		var outline_bounds := Rect2(sprite_bounds.position - padding, extent + padding * 2)
 		if rarity in ["SSR", "UR"]:
 			var glow := 0.29 + sin(phase * 3.0) * 0.09 if Settings.decorative() else 0.29
 			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
 		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
-	var sprite := Motion.healer_texture(frame) if unit.friendly and unit.kind == "Healer" and not frame.is_empty() else asset
-	draw_texture_rect(sprite, sprite_bounds, false, Color(flash, fade))
+	draw_texture_rect(asset, sprite_bounds, false, Color(flash, fade))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
@@ -671,8 +746,7 @@ func _draw_skill_feedback() -> void:
 		var position := Vector2(feet.x - width * 0.5, maxf(22.0, feet.y - 142.0 - age * 22.0 - row * 21.0))
 		var alpha := clampf((Battle.SKILL_FEEDBACK_TIME - age) * 4.0, 0.0, 1.0)
 		var color := Color(SKILL_TINTS.get(event.get("effect", ""), UI.GOLD), alpha)
-		if age < 0.26:
-			_draw_skill_accent(event.get("effect", ""), feet + Vector2(0, -24), age / 0.26, color)
+
 		draw_string_outline(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 6, Color(0.06, 0.03, 0.08, alpha))
 		draw_string(font, position, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
 
@@ -682,38 +756,133 @@ const SKILL_TINTS := {
 	"mending": Color("#9af5ba"), "push": Color("#a8eaff"),
 }
 
-func _draw_skill_accent(effect: String, center: Vector2, progress: float, tint: Color) -> void:
-	var radius := lerpf(13.0, 35.0, progress)
-	tint.a *= 1.0 - progress
-	match effect:
-		"strike":
-			draw_line(center + Vector2(-radius, radius * 0.6), center + Vector2(radius, -radius * 0.6), tint, 5, true)
-		"opening_strike":
-			draw_arc(center, radius, 0.0, TAU, 20, tint, 3, true)
-		"pierce":
-			draw_line(center + Vector2(-radius, 0), center + Vector2(radius, 0), tint, 4, true)
-			draw_line(center + Vector2(4, -5), center + Vector2(radius, 0), tint, 3, true)
-		"chain":
-			draw_arc(center, radius, -1.0, 1.0, 14, tint, 3, true)
-			draw_arc(center, radius, PI - 1.0, PI + 1.0, 14, tint, 3, true)
-		"mending":
-			draw_line(center - Vector2(radius * 0.5, 0), center + Vector2(radius * 0.5, 0), tint, 4, true)
-			draw_line(center - Vector2(0, radius * 0.5), center + Vector2(0, radius * 0.5), tint, 4, true)
-		"push":
-			draw_arc(center, radius, 0.0, TAU, 18, tint, 3, true)
-			draw_arc(center, radius + 6, 0.0, TAU, 18, tint, 2, true)
+static func _class_effect(event: Dictionary) -> String:
+	if event.get("visual_action") == "chain":
+		return "Mage"
+	var source: Dictionary = event.get("source", {})
+	if event.heal and source.get("friendly", false):
+		return "Healer"
+	var kind: String = source.get("kind", "")
+	return kind if source.get("friendly", false) and CLASS_VFX.has(kind) else ""
+
+func _draw_special_effects(time: float) -> void:
+	for event: Dictionary in battle.skill_events:
+		var kind: String = SKILL_VFX.get(event.effect, "")
+		if kind.is_empty() or event.get("nature_arrow", false):
+			continue
+		var recipient: Dictionary = event.target
+		var center := _body_point(recipient.get("position", event.position), recipient, Vector2(0, -33))
+		_draw_class_texture(kind, "special", center, time - event.time, Battle.SPECIAL_VFX_TIME, 92.0)
+	for event: Dictionary in battle.effects:
+		if Battle.special_effect_end(event) == 0.0:
+			continue
+		var age: float = event.age - event.get("impact_delay", 0.0)
+		if event.heal:
+			var recipient: Dictionary = event.target
+			var feet := _body_point(recipient.get("position", event.to), recipient, Vector2.ZERO)
+			_draw_class_texture("Healer", "special", feet + Vector2(0, -26), age, Battle.SPECIAL_VFX_TIME, 92.0)
+		else:
+			var kind := "Archer" if event.get("nature_arrow", false) else "Mage"
+			var extent := 92.0 if kind == "Archer" else 91.0
+			_draw_class_texture(kind, "special", _impact_point(event), age, Battle.SPECIAL_VFX_TIME, extent)
+	for unit in render_units:
+		if not unit.friendly or unit.kind != "Tank":
+			continue
+		var shielded: bool = unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) > 0.0
+		var guard_age: float = time - unit.get("visual_guard_at", -INF)
+		var center := _body_point(unit.position, unit, Vector2.ZERO) + Vector2(0, -54)
+		_draw_class_texture("Tank", "special", center, 0.0 if shielded else guard_age,
+			INF if shielded else Motion.action_duration(unit), 122.0, 0.0, 0.73)
+
+func _draw_class_texture(kind: String, clip: String, point: Vector2, age: float,
+		duration: float, extent: float, angle := 0.0, strength := 0.82) -> void:
+	var spec: Dictionary = CLASS_VFX[kind][clip]
+	if spec.duration_seconds != null:
+		duration = float(spec.duration_seconds)
+	if age < 0.0 or age >= duration:
+		return
+	var path: String = spec.texture
+	if not class_effect_textures.has(path):
+		var source: Texture2D = load(CLASS_VFX_PATH + path)
+		var image := source.get_image()
+		image = image.get_region(image.get_used_rect())
+		var cache_limit := 448.0 if clip == "special" else 256.0
+		var cached_size := Vector2(image.get_size()) * (cache_limit / maxi(image.get_width(), image.get_height()))
+		image.resize(roundi(cached_size.x), roundi(cached_size.y), Image.INTERPOLATE_LANCZOS)
+		class_effect_textures[path] = ImageTexture.create_from_image(image)
+	var texture: Texture2D = class_effect_textures[path]
+	var dimensions := texture.get_size()
+	var progress := age / duration
+	var reduced := not Settings.decorative()
+	var opacity := strength
+	match clip:
+		"special":
+			if kind == "Tank":
+				extent *= 2.5
+				# Active shields hold their brightness; timed guards fade only near the end.
+				opacity *= 1.0 - smoothstep(0.75, 1.0, progress)
+			else:
+				extent *= 3.0
+				if not reduced:
+					extent *= lerpf(0.68, 1.10, smoothstep(0.0, 0.72, progress))
+				opacity *= lerpf(0.33, 1.18, smoothstep(0.0, 0.24, progress)) * (1.0 - smoothstep(0.36, 1.0, progress))
+		_:
+			extent *= 2.0 if clip == "impact" else 1.5
+			if spec.kind != "projectile":
+				extent *= lerpf(0.8, 1.10, progress)
+				opacity *= 1.0 - progress
+	if reduced:
+		extent *= 0.68 if clip == "special" else 0.85
+		opacity *= 0.68
+	dimensions *= extent / maxf(dimensions.x, dimensions.y)
+	# Fit the rotated visible pixels inside the field, including near its edges.
+	var basis := Vector2.from_angle(angle).abs()
+	var rotated := Vector2(basis.dot(dimensions), basis.dot(Vector2(dimensions.y, dimensions.x)))
+	var fit := minf(1.0, minf(size.x / rotated.x, size.y / rotated.y))
+	dimensions *= fit
+	var inset := rotated * fit * 0.5
+	draw_set_transform(point.clamp(inset, size - inset), angle)
+	draw_texture_rect(texture, Rect2(-dimensions * 0.5, dimensions), false, Color(1, 1, 1, opacity))
+	draw_set_transform(Vector2.ZERO)
+
+func _draw_class_effect(kind: String, event: Dictionary, target: Vector2, age: float, delay: float) -> void:
+	if event.heal or event.get("visual_action") == "chain":
+		return
+	var source := _projectile_origin(event)
+	var heading := (target - source).angle()
+	var normal_kind: String = CLASS_VFX[kind].normal.kind
+	if delay > 0.0 and age < delay:
+		_draw_class_texture(kind, "normal", source.lerp(target, age / delay), age, delay, 48.0, heading)
+		return
+	var impact_age := age - delay
+	if normal_kind == "melee":
+		var approach := ground_point(event.from).direction_to(ground_point(event.to))
+		_draw_class_texture(kind, "normal", target - approach * 21.0, impact_age, 0.22, 78.0, approach.angle(), 0.69)
+	if not event.get("nature_arrow", false):
+		_draw_class_texture(kind, "impact", target, impact_age, 0.22, 59.0)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
+	if effect.get("nature_arrow", false):
+		tint = Color("#9ef087")
 	var age: float = effect.age
 	var delay: float = effect.get("impact_delay", 0.0)
-	if age >= delay + 0.54:
+	if age >= delay + maxf(0.54, effect.get("visual_duration", 0.0)):
 		return
 	var target := _impact_point(effect)
+	var kind := _class_effect(effect)
+	if not kind.is_empty():
+		_draw_class_effect(kind, effect, target, age, delay)
 	if delay > 0.0 and age < delay:
+		if not kind.is_empty():
+			return
 		var source := _projectile_origin(effect)
 		var travel := age / delay
 		var tip := source.lerp(target, travel)
+		var attacker: Dictionary = effect.get("source", {})
+		if attacker.get("kind") == "Mage":
+			_draw_class_texture("Mage", "normal", tip, age, delay, 48.0, (target - source).angle())
+			return
 		if effect.get("visual_action") == "cast" and Settings.decorative() and _paint_combat_effect("fireball", effect, delay, 0.0, tip):
 			return
 		var forward := source.direction_to(target)
@@ -724,8 +893,10 @@ func _draw_effect(effect: Dictionary) -> void:
 		draw_line(shoulder - wing, tip, tint, 2.0, true)
 		return
 	age -= delay
-	if age < 0.20 and delay > 0.0:
+	if kind.is_empty() and age < 0.20 and delay > 0.0:
 		draw_arc(target, 5 + age * 66, 0.0, TAU, 20, Color(tint, 1.0 - age * 5.0), 2, true)
 	tint.a = clampf(1.0 - age / 0.54, 0.0, 1.0)
+	if tint.a <= 0.0:
+		return
 	var value := ("+" if effect.heal else "−") + str(effect.amount)
 	draw_string(ThemeDB.fallback_font, target + Vector2(12, -18 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)

@@ -1,60 +1,66 @@
 {
-  "experience": {
-    "base_cost": 4,
-    "cost_increase": 1,
-    "source_base_by_rarity": {"N": 4, "R": 8, "SR": 16, "SSR": 32, "UR": 64},
-    "source_transfer_percent": 100,
-    "awakening_bonus": 1
-  },
-  "growth_per_level": {
-    "attack": 0.25,
-    "hp": 0.25,
-    "defense": 0.25,
-    "speed": 0.08
-  },
-  "promotion_levels": [
-    5,
-    12
-  ],
-  "imprint_slots": [
-    1,
-    5,
-    12
-  ],
+  "skill_rank_growth": 0.25,
+  "promotion_levels": {"N": [5, 12], "R": [6, 14], "SR": [8, 18], "SSR": [10, 20], "UR": [16, 28]},
+  "conversion_levels": {"N": 1, "R": 2, "SR": 3, "SSR": 5, "UR": 8},
+  "summon_imprint_chance": {"N": 0.15, "R": 0.30, "SR": 0.50, "SSR": 0.75, "UR": 1.0},
   "chain_radius": 220,
   "native_imprints": {
-    "Knight": "forge_edge",
-    "Archer": "keen_volley",
-    "Mage": "echo_thread",
-    "Assassin": "shadow_pierce",
-    "Healer": "mending_light",
-    "Tank": "stone_rebuff"
+    "Knight": {"N": "forge_edge", "R": "iron_rhythm", "SR": "oathkeeper", "SSR": "crown_of_valor", "UR": "dawnforged_resolve"},
+    "Archer": {"N": "keen_volley", "R": "fletched_gale", "SR": "grove_barrage", "SSR": "crownseeker", "UR": "starfall_volley"},
+    "Mage": {"N": "echo_thread", "R": "ember_relay", "SR": "astral_fracture", "SSR": "runestorm_echo", "UR": "celestial_furnace"},
+    "Assassin": {"N": "shadow_pierce", "R": "veil_cut", "SR": "duskfang", "SSR": "nightfall_blade", "UR": "eclipse_fang"},
+    "Healer": {"N": "mending_light", "R": "dawn_benediction", "SR": "merciful_ward", "SSR": "seraphic_grace", "UR": "everlight_covenant"},
+    "Tank": {"N": "stone_rebuff", "R": "iron_mantle", "SR": "bastion_heart", "SSR": "rune_citadel", "UR": "bulwark_eternal"}
   },
   "imprints": {
-    "keen_volley": {"name": "Keen Volley", "effect": "opening_strike", "value": 0.15},
-    "shadow_pierce": {"name": "Shadow Pierce", "effect": "pierce", "value": 0.18},
-    "mending_light": {"name": "Mending Light", "effect": "mending", "value": 0.20},
-    "forge_edge": {
-      "name": "Forge Edge",
-      "effect": "strike",
-      "value": 0.2
-    },
-    "echo_thread": {
-      "name": "Echo Thread",
-      "effect": "chain",
-      "value": 0.35
-    },
-    "stone_rebuff": {
-      "name": "Stone Rebuff",
-      "effect": "push",
-      "value": 90
-    }
+    "buildup": {"name": "Buildup", "effect": "buildup", "ranks": [0.25, 0.4, 0.6, 0.8, 1.0], "interval": 3, "rarity": "N", "summon": true},
+    "volley": {"name": "Volley", "effect": "volley", "ranks": [1, 2, 3, 4, 5], "interval": 4, "rarity": "SR", "summon": true},
+    "pierce": {"name": "Pierce", "effect": "pierce", "ranks": [0.1, 0.2, 0.3, 0.4, 0.5], "rarity": "N", "summon": true},
+    "transfer": {"name": "Transfer", "effect": "transfer", "ranks": [0.15, 0.25, 0.4, 0.55, 0.7], "rarity": "N", "summon": true},
+    "execution": {"name": "Execution", "effect": "execution", "ranks": [0.2, 0.35, 0.5, 0.65, 0.8], "threshold": 0.25, "rarity": "SR", "summon": true},
+    "fortitude": {"name": "Fortitude", "effect": "fortitude", "ranks": [0.1, 0.2, 0.3, 0.4, 0.5], "rarity": "R", "summon": true},
+    "iron_skin": {"name": "Iron Skin", "effect": "iron_skin", "ranks": [0.05, 0.1, 0.15, 0.2, 0.25], "rarity": "N", "summon": true},
+    "barrier": {"name": "Barrier", "effect": "barrier", "ranks": [0.1, 0.2, 0.3, 0.4, 0.5], "rarity": "R", "summon": true},
+    "vampirism": {"name": "Vampirism", "effect": "vampirism", "ranks": [0.03, 0.06, 0.09, 0.12, 0.15], "rarity": "N", "summon": true},
+    "haste": {"name": "Haste", "effect": "haste", "ranks": [0.08, 0.15, 0.22, 0.29, 0.36], "rarity": "N", "summon": true},
+    "sacred_light": {"name": "Sacred Light", "effect": "sacred_light", "ranks": [0.15, 0.25, 0.4, 0.55, 0.7], "rarity": "R", "summon": true},
+    "hunter": {"name": "Hunter", "effect": "hunter", "ranks": [0.1, 0.2, 0.3, 0.4, 0.5], "rarity": "R", "summon": true},
+    "keen_volley": {"name": "Keen Volley", "effect": "opening_strike", "value": 0.15, "rarity": "N"},
+    "shadow_pierce": {"name": "Shadow Pierce", "effect": "pierce", "value": 0.18, "rarity": "N"},
+    "mending_light": {"name": "Mending Light", "effect": "mending", "value": 0.2, "rarity": "N"},
+    "forge_edge": {"name": "Forge Edge", "effect": "strike", "value": 0.2, "rarity": "N"},
+    "echo_thread": {"name": "Echo Thread", "effect": "chain", "value": 0.35, "rarity": "N"},
+    "stone_rebuff": {"name": "Stone Rebuff", "effect": "push", "value": 90, "rarity": "N"},
+    "iron_rhythm": {"name": "Iron Rhythm", "effect": "buildup", "value": 0.25, "rarity": "R", "interval": 3},
+    "oathkeeper": {"name": "Oathkeeper", "effect": "barrier", "value": 0.16, "rarity": "SR"},
+    "crown_of_valor": {"name": "Crown of Valor", "effect": "strike", "value": 0.28, "rarity": "SSR"},
+    "dawnforged_resolve": {"name": "Dawnforged Resolve", "effect": "guard", "value": 0.15, "rarity": "UR"},
+    "fletched_gale": {"name": "Fletched Gale", "effect": "haste", "value": 0.1, "rarity": "R"},
+    "grove_barrage": {"name": "Grove Barrage", "effect": "volley", "value": 1, "rarity": "SR", "interval": 4, "ranks": [1, 2, 3, 4, 5]},
+    "crownseeker": {"name": "Crownseeker", "effect": "hunter", "value": 0.25, "rarity": "SSR"},
+    "starfall_volley": {"name": "Starfall Volley", "effect": "volley", "value": 2, "rarity": "UR", "interval": 4, "ranks": [2, 3, 4, 5, 6]},
+    "ember_relay": {"name": "Ember Relay", "effect": "transfer", "value": 0.2, "rarity": "R"},
+    "astral_fracture": {"name": "Astral Fracture", "effect": "pierce", "value": 0.24, "rarity": "SR"},
+    "runestorm_echo": {"name": "Runestorm Echo", "effect": "chain", "value": 0.43, "rarity": "SSR"},
+    "celestial_furnace": {"name": "Celestial Furnace", "effect": "buildup", "value": 0.5, "rarity": "UR", "interval": 3},
+    "veil_cut": {"name": "Veil Cut", "effect": "execution", "value": 0.28, "rarity": "R", "threshold": 0.25},
+    "duskfang": {"name": "Duskfang", "effect": "vampirism", "value": 0.1, "rarity": "SR"},
+    "nightfall_blade": {"name": "Nightfall Blade", "effect": "execution", "value": 0.44, "rarity": "SSR", "threshold": 0.25},
+    "eclipse_fang": {"name": "Eclipse Fang", "effect": "pierce", "value": 0.42, "rarity": "UR"},
+    "dawn_benediction": {"name": "Dawn Benediction", "effect": "sacred_light", "value": 0.2, "rarity": "R"},
+    "merciful_ward": {"name": "Merciful Ward", "effect": "barrier", "value": 0.2, "rarity": "SR"},
+    "seraphic_grace": {"name": "Seraphic Grace", "effect": "mending", "value": 0.28, "rarity": "SSR"},
+    "everlight_covenant": {"name": "Everlight Covenant", "effect": "mending", "value": 0.38, "rarity": "UR"},
+    "iron_mantle": {"name": "Iron Mantle", "effect": "iron_skin", "value": 0.09, "rarity": "R"},
+    "bastion_heart": {"name": "Bastion Heart", "effect": "fortitude", "value": 0.18, "rarity": "SR"},
+    "rune_citadel": {"name": "Rune Citadel", "effect": "barrier", "value": 0.3, "rarity": "SSR"},
+    "bulwark_eternal": {"name": "Bulwark Eternal", "effect": "guard", "value": 0.18, "rarity": "UR"}
   },
   "subclasses": {
     "Knight": [
       [
         {
-          "name": "Oathwarden",
+          "name": "Royal Guardian",
           "role": "Armored frontline",
           "stat": "defense",
           "bonus": 0.2,
@@ -62,7 +68,7 @@
           "value": 55
         },
         {
-          "name": "Cinderblade",
+          "name": "Rune Blademaster",
           "role": "Close-range striker",
           "stat": "attack",
           "bonus": 0.15,
@@ -72,7 +78,7 @@
       ],
       [
         {
-          "name": "Bastion Marshal",
+          "name": "Divine Guardian",
           "role": "Armored frontline",
           "stat": "defense",
           "bonus": 0.2,
@@ -80,7 +86,7 @@
           "value": 55
         },
         {
-          "name": "Ember Duelist",
+          "name": "Sword Emperor",
           "role": "Close-range striker",
           "stat": "attack",
           "bonus": 0.15,
@@ -92,45 +98,45 @@
     "Archer": [
       [
         {
-          "name": "Briar Marksman",
-          "role": "Long-range control",
+          "name": "Sharpshooter",
+          "role": "Long-range marksman",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "attack_range",
           "value": 95
         },
         {
-          "name": "Sable Fletcher",
-          "role": "Ranged crowd damage",
+          "name": "Wind Ranger",
+          "role": "Ranged damage",
           "stat": "attack",
           "bonus": 0.15,
-          "effect": "chain",
-          "value": 0.3
+          "effect": "ranged_damage",
+          "value": 0.2
         }
       ],
       [
         {
-          "name": "Thornwatch Captain",
-          "role": "Long-range control",
+          "name": "Deadeye",
+          "role": "Long-range marksman",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "attack_range",
           "value": 95
         },
         {
-          "name": "Dusk Volley",
-          "role": "Ranged crowd damage",
+          "name": "Storm Ranger",
+          "role": "Ranged damage",
           "stat": "attack",
           "bonus": 0.15,
-          "effect": "chain",
-          "value": 0.3
+          "effect": "ranged_damage",
+          "value": 0.25
         }
       ]
     ],
     "Mage": [
       [
         {
-          "name": "Veil Conduit",
+          "name": "Arcanist",
           "role": "Area damage",
           "stat": "speed",
           "bonus": 0.15,
@@ -138,7 +144,7 @@
           "value": 0.45
         },
         {
-          "name": "Ash Invoker",
+          "name": "Flamecaller",
           "role": "Heavy spell damage",
           "stat": "hp",
           "bonus": 0.2,
@@ -148,7 +154,7 @@
       ],
       [
         {
-          "name": "Rift Weaver",
+          "name": "Archmage",
           "role": "Area damage",
           "stat": "speed",
           "bonus": 0.15,
@@ -156,7 +162,7 @@
           "value": 0.45
         },
         {
-          "name": "Pyre Sage",
+          "name": "Inferno Archmage",
           "role": "Heavy spell damage",
           "stat": "hp",
           "bonus": 0.2,
@@ -168,7 +174,7 @@
     "Assassin": [
       [
         {
-          "name": "Hollow Strider",
+          "name": "Shadowblade",
           "role": "Mobile skirmisher",
           "stat": "speed",
           "bonus": 0.15,
@@ -176,7 +182,7 @@
           "value": 65
         },
         {
-          "name": "Gloam Fang",
+          "name": "Phantom",
           "role": "Burst striker",
           "stat": "attack",
           "bonus": 0.15,
@@ -186,7 +192,7 @@
       ],
       [
         {
-          "name": "Shadow Courier",
+          "name": "Shadow Reaper",
           "role": "Mobile skirmisher",
           "stat": "speed",
           "bonus": 0.15,
@@ -194,7 +200,7 @@
           "value": 65
         },
         {
-          "name": "Umbral Talon",
+          "name": "Night Phantom",
           "role": "Burst striker",
           "stat": "attack",
           "bonus": 0.15,
@@ -206,7 +212,7 @@
     "Healer": [
       [
         {
-          "name": "Dawn Mender",
+          "name": "Priestess",
           "role": "Focused healing",
           "stat": "hp",
           "bonus": 0.2,
@@ -214,17 +220,17 @@
           "value": 0.3
         },
         {
-          "name": "Lantern Keeper",
+          "name": "Oracle",
           "role": "Long-range support",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "healing_range",
           "value": 140
         }
       ],
       [
         {
-          "name": "Aurora Shepherd",
+          "name": "High Priestess",
           "role": "Focused healing",
           "stat": "hp",
           "bonus": 0.2,
@@ -232,11 +238,11 @@
           "value": 0.3
         },
         {
-          "name": "Beacon Warden",
+          "name": "Divine Oracle",
           "role": "Long-range support",
           "stat": "speed",
           "bonus": 0.15,
-          "effect": "range",
+          "effect": "healing_range",
           "value": 140
         }
       ]
@@ -244,7 +250,7 @@
     "Tank": [
       [
         {
-          "name": "Rune Bulwark",
+          "name": "Iron Guardian",
           "role": "Damage mitigation",
           "stat": "defense",
           "bonus": 0.25,
@@ -252,7 +258,7 @@
           "value": 0.15
         },
         {
-          "name": "Iron Rampart",
+          "name": "Rune Sentinel",
           "role": "Frontline disruption",
           "stat": "hp",
           "bonus": 0.25,
@@ -262,7 +268,7 @@
       ],
       [
         {
-          "name": "Citadel Keeper",
+          "name": "Iron Fortress",
           "role": "Damage mitigation",
           "stat": "defense",
           "bonus": 0.25,
@@ -270,7 +276,7 @@
           "value": 0.15
         },
         {
-          "name": "Briar Colossus",
+          "name": "Titan Sentinel",
           "role": "Frontline disruption",
           "stat": "hp",
           "bonus": 0.25,

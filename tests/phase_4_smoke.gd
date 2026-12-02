@@ -46,29 +46,26 @@ func _run() -> void:
 	check(run.nudged and run.gold == 350 and run.nudge(1).is_empty(), "One free nudge per wave")
 	run.spin(ALL_KNIGHTS)
 	screen.refresh()
-	check(run.overflow() >= 3 and screen.spin_button.disabled and screen.wave_button.disabled, "Eight lines overflow and gate actions")
+	check(run.overflow() >= 3 and screen.spin_button.disabled and not screen.wave_button.disabled, "Overflow blocks paid spins and allows battle")
 	await capture("01-rune-reels.png")
 	var source := run.army.size() - 1
 	screen._pick(source)
 	screen.lock_button.pressed.emit()
 	check(run.absorb_value(source, 0) == 0, "Locked heroes protected")
 	screen.lock_button.pressed.emit()
-	screen._pick(0)
-	screen.absorb_button.pressed.emit()
-	screen._pick(source)
-	check(screen.overlay != null and screen.source_key == run.unit_key(source), "Absorption confirmation includes the chosen source")
-	screen._commit_absorption(screen.absorb_target, screen.source_key, "", -1, run.absorb_value(source, 0))
-	await process_frame
-	check(run.army[0].xp >= 4, "Confirmed absorption grants XP")
+	var target_key := run.unit_key(0)
+	screen._drop_absorption(run.unit_key(source), target_key)
+	var preview := run.preview_absorption(target_key, run.unit_key(source))
+	check(not screen.absorb_target.is_empty(), "Absorption opens a preview for the deployed donor")
+	screen.imprint_convert.pressed.emit()
+	check(run.army[0].absorb_lv == 1 + int(preview.get("conversion_gain", 0)), "Confirmed absorption applies the previewed Absorb LV")
 	for slot in range(run.army.size() - 1, run.capacity - 1, -1):
-		run.confirm_absorption(run.unit_key(0), run.unit_key(slot))
-	check(run.overflow() == 0, "Absorbed reserves resolve overflow")
+		resolve_promotions(run)
+		run.confirm_absorption(target_key, run.unit_key(slot))
+	check(run.overflow() == 0, "Absorbing deployed allies resolves overflow")
 	var hero_id: int = run.army[0].id
-	screen.selected = -1
-	screen._pick(0)
-	screen.move_button.pressed.emit()
-	screen._pick(2)
-	check(run.army[2].id == hero_id and run.army[2].xp >= 4, "Formation click swaps heroes")
+	run.arrange(0, 2)
+	check(run.army[2].id == hero_id and run.army[2].absorb_lv > 1, "Formation rearrangement preserves progression")
 	for slot in [1, 3, 4]:
 		run.confirm_absorption(run.unit_key(2), run.unit_key(slot))
 		resolve_promotions(run)
@@ -212,10 +209,10 @@ func role_checks(profile: Profile) -> void:
 	run.spin(ROLES)
 	var tank := run.hero_at(0)
 	check(run.promotion(tank) == "Tank", "Starting class has no promotion")
-	run.army[0].xp = Run.Growth.xp_at(12)
+	run.army[0].absorb_lv = Run.Growth.milestone(tank.rarity, 1)
 	for tier in 2:
 		var options := run.promotion_options(0)
-		check(options.size() == 2 and run.choose_promotion(run.unit_key(0), tier, 1),
+		check(options.size() == (2 if tier == 0 else 1) and run.choose_promotion(run.unit_key(0), tier, 1),
 			"Data-driven promotion choice at tier %d" % (tier + 1))
 	var battle := Battle.new(run)
 	battle.units[0].hp *= 0.5

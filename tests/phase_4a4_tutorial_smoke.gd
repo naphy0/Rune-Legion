@@ -217,24 +217,21 @@ func _growth_lessons() -> void:
 	for id in ["welcome", "summon", "formation", "battle", "shop"]:
 		screen.tutorial.resolve(id, true)
 	screen.refresh()
-	check(screen.guide.current.id == "capacity", "Live reserve overflow takes priority")
+	check(screen.forced_absorption and not screen.wave_button.disabled, "Deployed overflow activates absorption while Fight stays available")
+	var donor := run.unit_key(run.capacity)
+	var target := run.unit_key(0)
+	screen.guide.absorption_pair = Vector2i(-1, -1)
+	screen._drop_absorption(donor, target)
+	check(screen.imprint_cancel.is_visible_in_tree() and run.overflow() == 1, "Native imprint preview allows cancellation")
+	screen.imprint_transfer_buttons[0].pressed.emit()
+	check(run.overflow() == 0 and "capacity" in player.tutorial.completed
+		and "imprint" in player.tutorial.completed, "A confirmed transfer advances capacity and imprint lessons")
+	run.army[0].absorb_lv = run.promotion_threshold(0)
 	screen._pick(0)
-	screen._choose_absorption()
-	screen._pick(run.capacity)
-	check(not screen.guide.visible and "imprint" in player.tutorial.encountered and run.overflow() == 1,
-		"An eligible imprint is remembered without covering its confirmation")
-	var confirm := button(screen.overlay, "Absorb source")
-	check(confirm != null, "Absorption controls remain actionable")
-	if confirm != null:
-		confirm.pressed.emit()
-	check(run.overflow() == 0 and "capacity" in player.tutorial.completed and "absorb" in player.tutorial.completed
-		and "imprint" in player.tutorial.completed, "A confirmed absorption advances capacity, absorption, and imprint lessons")
-	run.army[0].xp = Run.Growth.xp_at(5)
-	screen._pick(0)
-	check(not screen.guide.visible and "promotion" in player.tutorial.encountered
-		and is_instance_valid(screen.overlay), "Eligible promotion shows its ordinary choice dialog first")
+	screen._show_promotion()
+	check(is_instance_valid(screen.overlay), "Eligible evolution opens its ordinary choice dialog")
 	if is_instance_valid(screen.overlay):
-		screen._commit_promotion(run.unit_key(0), 0, 0)
+		screen._commit_promotion(target, 0, 0)
 	check("promotion" in player.tutorial.completed and run.army[0].promotions == [0], "Choosing a promotion completes its lesson")
 	screen.queue_free()
 	await process_frame

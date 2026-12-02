@@ -3,6 +3,7 @@ extends RefCounted
 const Profile := preload("res://game/progression/profile.gd")
 const CONFIG := Profile.CONFIG
 const CATALOG := preload("res://game/data/legion.json").data
+const BASE_ARMY_CAPACITY := int(preload("res://game/data/phase_4_balance.json").data.capacity)
 const LINES := [[0,1,2], [3,4,5], [6,7,8], [0,3,6], [1,4,7], [2,5,8], [0,4,8], [2,4,6]]
 
 var profile: Profile
@@ -42,7 +43,7 @@ func start(next_stage := 1, mode := "Normal") -> bool:
 	return true
 
 func sync_capacity() -> void:
-	while army.size() < 3 + profile.level("capacity"):
+	while army.size() < BASE_ARMY_CAPACITY + profile.level("capacity"):
 		army.append({})
 
 func spin_cost() -> int:

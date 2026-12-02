@@ -122,8 +122,9 @@ func _guarantees() -> void:
 	var run := fresh(["blood", "thunder", "magnet", "royal"])
 	run.army[0] = Run.new_recruit(_hero("Mage"))
 	run.army[1] = Run.new_recruit(_hero("Archer"))
-	run.army[1].xp = Run.Growth.xp_at(5)
+	run.army[1].absorb_lv = run.promotion_threshold(1)
 	run.army[1].promotions.append(0)
+	run.army[0].absorb_lv = 2
 	var target := run.unit_key(0)
 	var donor := run.unit_key(1)
 	run.army[1].locked = true

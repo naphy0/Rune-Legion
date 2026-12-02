@@ -10,6 +10,8 @@ const CLASSES := ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank"]
 const RARITIES := ["N", "R", "SR", "SSR", "UR"]
 
 static var icons := {}
+static var evolution_textures := {}
+const EVOLUTION_CACHE_LIMIT := 12
 
 static func region(kind: String, role: String, rarity: String) -> Rect2:
 	var column := maxi(0, CLASSES.find(kind))
@@ -21,23 +23,32 @@ static func region(kind: String, role: String, rarity: String) -> Rect2:
 	return Rect2(Vector2(column, row) * CELL, CELL)
 
 static func icon(hero: Dictionary) -> Texture2D:
+	var variant := evolution_texture(hero)
+	if variant != null:
+		return variant
 	var kind: String = hero["class"]
-	var stage: int = hero.get("visual_stage", 0)
-	if stage > 0:
-		var variant := Art.texture("chibi", progression_art_id(hero))
-		if variant != null:
-			return variant
 	return Art.texture("chibi", kind.to_lower(), fallback(kind))
 
 static func character_portrait(hero: Dictionary) -> Texture2D:
-	if hero.get("visual_stage", 0) > 0:
-		var variant := Art.texture("portraits", progression_art_id(hero))
-		if variant != null:
-			return variant
-	return portrait(hero["class"])
+	var variant := evolution_texture(hero)
+	return variant if variant != null else icon(hero)
 
-static func progression_art_id(hero: Dictionary) -> String:
-	return "%s_t%d_%s" % [String(hero["class"]).to_lower(), hero.visual_stage, String(hero.subclass).to_snake_case()]
+static func evolution_id(kind: String, subclass: String, stage: int) -> String:
+	return "%s/%s_%d" % [kind.to_lower(), subclass.to_snake_case(), stage + 1]
+
+static func evolution_texture(hero: Dictionary) -> Texture2D:
+	var stage: int = hero.get("visual_stage", 0)
+	if stage <= 0:
+		return null
+	var id := evolution_id(hero["class"], hero.subclass, stage)
+	if not evolution_textures.has(id):
+		var path := "res://assets/visuals/evolution/" + id + ".png"
+		if not ResourceLoader.exists(path):
+			return null
+		if evolution_textures.size() >= EVOLUTION_CACHE_LIMIT:
+			evolution_textures.erase(evolution_textures.keys()[0])
+		evolution_textures[id] = load(path)
+	return evolution_textures[id]
 
 static func portrait(kind: String) -> Texture2D:
 	return Art.texture("portraits", kind.to_lower(), fallback(kind))

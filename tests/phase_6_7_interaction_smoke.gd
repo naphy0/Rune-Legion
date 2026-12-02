@@ -77,12 +77,7 @@ func _check_outline_colors(image: Image) -> void:
 		check(counts[rarity] >= 35, "%s outline renders in reduced-effects mode (%d matching pixels)" % [palette[rarity][0], counts[rarity]])
 
 func confirm_absorption(screen: Control) -> Button:
-	if not is_instance_valid(screen.overlay):
-		return null
-	for item: Button in screen.overlay.find_children("*", "Button", true, false):
-		if item.text == "Confirm Absorption":
-			return item
-	return null
+	return screen.imprint_convert if screen.imprint_panel.is_visible_in_tree() else null
 
 func _tutorial_migration() -> void:
 	var player := Run.Profile.new("")
@@ -129,8 +124,12 @@ func _run() -> void:
 	await press(transform * screen.field.ground_point(origin), true, false)
 	await move(transform * screen.field.ground_point((origin + Vector2(3, 2))), false)
 	await press(transform * screen.field.ground_point((origin + Vector2(3, 2))), false, false)
-	check(screen.selected == 0 and screen.hero_panel.visible and not screen.machine.visible and screen.detail.text.contains("Attack"), "Short mouse motion remains a tap and opens the sidebar")
+	check(screen.selected == 0 and screen.hero_panel.visible and not screen.machine.visible and not screen.character_stats.visible, "Short mouse motion remains a tap and opens the sidebar")
 	check(run.deployment_position(0).is_equal_approx(origin), "Tap leaves deployment intact")
+	check(screen.inspection_cards.size() == 5 and screen.inspection_cards[4].title.text.contains("Locked")
+		and screen.inspection_absorb_button.visible, "Inspection includes five vertical Imprint cards")
+	screen._toggle_character_stats()
+	check(screen.character_stats.visible and screen.detail.text.contains("Attack"), "Info reveals detailed stats")
 	await click(screen.return_button)
 	check(screen.machine.visible and not screen.hero_panel.visible, "Returning restores the slot machine")
 	var deployed := Vector2(153.25, 592.75)
@@ -141,10 +140,12 @@ func _run() -> void:
 	var outside := Vector2(610, 329)
 	await press(transform * screen.field.ground_point(deployed), true, false)
 	await move(transform * screen.field.ground_point(outside), false)
+	var clamped := outside.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
+	check(screen.field.drag_point.is_equal_approx(clamped), "Mouse preview stays on friendly ground")
 	await press(transform * screen.field.ground_point(outside), false, false)
-	check(run.deployment_position(0).is_equal_approx(deployed), "Enemy territory rejects a drop")
+	check(run.deployment_position(0).is_equal_approx(clamped), "Mouse release outside saves the clamped position")
 	var touch_place := Vector2(212.5, 595.0)
-	await press(transform * screen.field.ground_point(deployed), true, true)
+	await press(transform * screen.field.ground_point(clamped), true, true)
 	await move(transform * screen.field.ground_point(touch_place), true)
 	await press(transform * screen.field.ground_point(touch_place), false, true)
 	check(run.deployment_position(0).is_equal_approx(touch_place), "Touch reaches the expanded bottom edge")
@@ -152,7 +153,8 @@ func _run() -> void:
 	await press(transform * screen.field.ground_point(touch_place), true, true)
 	await move(transform * screen.field.ground_point(below), true)
 	await press(transform * screen.field.ground_point(below), false, true)
-	check(run.deployment_position(0).is_equal_approx(touch_place), "Touch cannot move a sprite into the HUD margin")
+	touch_place = below.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
+	check(run.deployment_position(0).is_equal_approx(touch_place), "Touch release outside saves the clamped position")
 	await press(transform * screen.field.ground_point(touch_place), true, true)
 	await move(transform * screen.field.ground_point(outside), true)
 	var canceled := InputEventScreenTouch.new()
@@ -192,7 +194,7 @@ func _run() -> void:
 	screen._process(0.1)
 	check(combat.elapsed == 0.0, "Paused combat has no simulation steps")
 	await click(screen.pause_button)
-	screen._process(0.1)
+	screen._process(0.15)
 	check(not screen.paused and is_equal_approx(combat.elapsed, 0.2), "Resuming immediately uses the prepared ×2 speed")
 	var outcomes := []
 	var checkpoint := run.snapshot().duplicate(true)
@@ -203,6 +205,7 @@ func _run() -> void:
 		screen.run = trial_run
 		screen.field.run = trial_run
 		screen.speed = speed
+		check(is_equal_approx(screen._combat_delta(0.12), 0.08 * speed), "Combat clock uses the corrected speed")
 		screen.battle = trial
 		screen.field.battle = trial
 		screen.accumulator = 0.0
@@ -240,9 +243,12 @@ func _run() -> void:
 	await capture("phase-6-8-preparation.png")
 	await press(prep_source, false, false)
 	await click(screen.absorb_button)
-	check(screen.absorption_mode and screen.absorb_button.button_pressed and screen.absorb_button.scale.x >= 1.3
+	check(screen.absorption_mode and screen.absorb_button.button_pressed and screen.absorb_button.get_theme_constant("icon_max_width") == 82 and screen.absorb_halo.visible
 		and screen.absorb_indicator.visible and screen.absorb_instruction.is_visible_in_tree(), "Active absorption icon is larger and has a visible caption")
 	check(screen.guide.absorption_pair.x >= 0 and screen.guide.absorption_pair.y >= 0 and screen.guide.current.id == Tutorial.ABSORPTION_LESSON, "Mode activation shows a valid drag demonstration")
+	var phase: float = screen.absorb_clock
+	screen._process(0.1)
+	check(not is_equal_approx(phase, screen.absorb_clock), "Active portal rotates")
 	var donor_point := run.deployment_position(1)
 	var protected_point := run.deployment_position(2)
 	await press(transform * screen.field.ground_point(protected_point), true, false)
@@ -265,11 +271,12 @@ func _run() -> void:
 	await move(transform * screen.field.ground_point(touch_place), false)
 	var xp := run.absorb_value(1, 0)
 	check(xp > 0 and screen.field.drop_preview.get("gain") == xp, "Drag onto another character shows correct XP")
+	check(screen.imprint_panel.visible and screen.imprint_convert.disabled and screen.character_name.text.begins_with("Knight"), "Hover previews the recipient and source inline")
 	await capture("phase-6-8-absorption.png")
 	await press(transform * screen.field.ground_point(touch_place), false, false)
 	check(run.slot_for(donor) == 1 and not screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Release opens review with the source intact")
 	var confirm := confirm_absorption(screen)
-	check(confirm != null, "Valid guided drop opens confirmation")
+	check(confirm != null and screen.overlay == null and confirm.text.ends_with("+%d XP" % xp), "Valid guided drop shows inline conversion and exact XP")
 	if confirm != null:
 		await click(confirm)
 	check(run.slot_for(donor) == -1 and run.army[0].xp == xp and run.unit_key(0) == target, "Confirmation consumes only the source and transfers XP")

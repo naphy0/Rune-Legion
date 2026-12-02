@@ -1,0 +1,22 @@
+{
+  "starting_slots": 6,
+  "max_slots": 8,
+  "offer_count": 3,
+  "refresh_interval": 2,
+  "rarity_weights": {"Common": 50, "Uncommon": 30, "Rare": 15, "Legendary": 5},
+  "rank_limits": {"Common": 3, "Uncommon": 2, "Rare": 1, "Legendary": 1},
+  "relics": {
+    "longbow_string": {"name": "Longbow String", "rarity": "Common", "price": 3, "icon": "archers_feather", "values": [0.20, 0.24, 0.28], "description": "Ranged damage +%d%%. Ranged attack speed −10%%."},
+    "piercing_arrow": {"name": "Piercing Arrow", "rarity": "Common", "price": 3, "icon": "execution_blade", "values": [0.55, 0.65, 0.75], "description": "Archer arrows penetrate one enemy behind the target for %d%% damage."},
+    "shield_wall": {"name": "Shield Wall", "rarity": "Common", "price": 3, "icon": "guardian_shield", "values": [0.10, 0.13, 0.16], "description": "Knights and Tanks take %d%% less damage."},
+    "decoy_dummy": {"name": "Decoy Dummy", "rarity": "Uncommon", "price": 4, "icon": "war_drum", "values": [320, 400], "structure": true, "description": "Place a %d HP decoy that draws enemy attacks. Restored each battle."},
+    "reinforced_barricade": {"name": "Reinforced Barricade", "rarity": "Uncommon", "price": 5, "icon": "divine_barrier", "values": [450, 565], "structure": true, "description": "Place a %d HP obstacle. Enemies break it when it blocks their approach."},
+    "first_aid": {"name": "First Aid", "rarity": "Uncommon", "price": 4, "icon": "healing_spring", "values": [0.15, 0.18], "description": "Heal %d%% max HP once per ally per battle when they fall below 25%% HP."},
+    "hunters_mark": {"name": "Hunter’s Mark", "rarity": "Uncommon", "price": 4, "icon": "ricochet_crystal", "values": [0, 0.04], "description": "Ranged attacks prioritize high-HP enemies. Bonus ranged damage: %d%%."},
+    "command_banner": {"name": "Command Banner", "rarity": "Uncommon", "price": 5, "icon": "war_drum", "values": [0.08, 0.11], "structure": true, "description": "Place a banner. Nearby allies deal +%d%% damage."},
+    "wooden_watchtower": {"name": "Wooden Watchtower", "rarity": "Rare", "price": 7, "icon": "meteor_stone", "values": [0.50], "structure": true, "description": "Deploy one ranged hero on the tower for +%d%% range and lower enemy targeting priority."},
+    "healing_fountain": {"name": "Healing Fountain", "rarity": "Rare", "price": 7, "icon": "healing_spring", "values": [0.02], "structure": true, "description": "Place a fountain that heals nearby allies for %d%% max HP every 3 seconds."},
+    "necklace_of_unity": {"name": "Necklace of Unity", "rarity": "Rare", "price": 7, "icon": "lightning_stone", "values": [0.03], "description": "Army damage +%d%% per distinct deployed class."},
+    "phoenix_egg": {"name": "Phoenix Egg", "rarity": "Legendary", "price": 10, "icon": "phoenix_feather", "values": [0.30], "description": "Revive the first fallen hero at %d%% HP once per battle."}
+  }
+}

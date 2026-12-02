@@ -3,7 +3,7 @@ extends RefCounted
 const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
-const VERSION := 2
+const VERSION := 6
 const Campaign := preload("res://game/progression/campaign_rules.gd")
 const Store := preload("res://game/progression/checkpoint_store.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
@@ -11,11 +11,24 @@ const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
 
+# Nodes with identical effects in the temporary 130-node build.
+const RANKED_BUILD_COMPATIBLE_NODES := [
+	"rare_fortune", "nudges_1", "sr_discovery", "spin_discount_1", "sr_fortune",
+	"ssr_discovery", "nudges_2", "ssr_fortune", "ur_discovery", "ur_fortune",
+	"summoning_master", "spin_discount_2", "army_attack_1", "capacity_1", "capacity_2",
+	"capacity_3", "capacity_4", "capacity_5", "army_speed_1", "absorb_xp_1",
+	"imprint_power_1", "promoted_hp_1", "promoted_attack_1", "absorb_xp_2", "imprint_power_2",
+	"relic_slot_1", "starting_lives_1", "gold_reward_2", "relic_slot_2", "starting_gold_3",
+	"core_rarity_1", "unlock_core_wild", "core_socket_1", "core_milestone_1", "unlock_core_memory",
+	"core_choices_1", "core_rarity_2", "core_socket_2", "unlock_core_ascension", "core_milestone_2",
+	"unlock_core_echo_crystal", "core_socket_3", "core_rarity_3", "core_socket_4", "core_choices_2",
+]
+
 var core_unlocks: Array = []
 var tutorial := {}
 var research_ledger := {}
 var campaign_active := false
-var crystals := 0
+var crystals := 1
 var stage := 1
 var levels: Dictionary = {}
 var milestones: Array = []
@@ -110,8 +123,8 @@ func grant(amount: int, unlocked_stage := 1, milestone := "") -> bool:
 func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 		milestone: String, first_clear: int, chapter := "", difficulty := "", cleared := false, repeat_clear := 0, clear_bonus := 0) -> Dictionary:
 	var receipt: Dictionary = wave_receipts.get(run_id, {})
-	if int(receipt.get("wave", 0)) >= wave:
-		return receipt if int(receipt.wave) == wave else {"amount": 0, "bonus": 0}
+	if receipt.get("terminal", false) or int(receipt.get("wave", 0)) >= wave:
+		return receipt if int(receipt.wave) == wave and not receipt.get("defeat", false) else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
 	var bonus := 0
 	if not chapter.is_empty():
@@ -121,7 +134,10 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 			amount = 0
 		if chapter == Campaign.ENDLESS and amount > 0:
 			record.paid_wave = wave
-		record.highest = maxi(wave, int(record.highest))
+		var reached := wave
+		if not cleared and chapter in Campaign.CHAPTERS:
+			reached = mini(wave + 1, int(Campaign.DATA.chapters[chapter].waves))
+		record.highest = maxi(reached, int(record.highest))
 		if cleared:
 			if int(record.clears) == 0:
 				bonus = clear_bonus
@@ -129,8 +145,8 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 				amount += repeat_clear
 			record.clears = int(record.clears) + 1
 		campaign_records[key] = record
-		if cleared and difficulty == "Hard" and clear_bonus == 0:
-			var normal_key := Campaign.key(chapter, "Normal")
+		if cleared and difficulty == "Normal" and clear_bonus == 0:
+			var normal_key := Campaign.key(chapter, "Easy")
 			var normal: Dictionary = campaign_records.get(normal_key, {"highest": 0, "clears": 0})
 			normal.clears = maxi(1, int(normal.clears))
 			campaign_records[normal_key] = normal
@@ -139,7 +155,7 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 		bonus += first_clear
 	crystals += amount + bonus
 	stage = maxi(stage, unlocked_stage)
-	receipt = {"wave": wave, "amount": amount, "bonus": bonus}
+	receipt = {"wave": wave, "amount": amount, "bonus": bonus, "terminal": cleared}
 	wave_receipts[run_id] = receipt
 	return receipt if _commit(previous) else {}
 
@@ -153,6 +169,24 @@ func record_attempt(chapter: String, difficulty: String, wave: int) -> bool:
 	campaign_records[key] = record
 	return _commit(previous)
 
+func credit_defeat(run_id: String, chapter: String, difficulty: String, wave: int, progress := 0, milestone := "", reach_bonus := 0) -> Dictionary:
+	var prior: Dictionary = wave_receipts.get(run_id, {})
+	if prior.get("terminal", false) or int(prior.get("wave", 0)) >= wave:
+		return prior if int(prior.wave) == wave and prior.get("defeat", false) else {"amount": 0, "bonus": 0}
+	var previous := _snapshot()
+	var key := Campaign.key(chapter, difficulty)
+	var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+	var bonus := 0
+	if not milestone.is_empty() and not milestones.has(milestone):
+		milestones.append(milestone)
+		bonus = reach_bonus
+	record.highest = maxi(wave, int(record.highest))
+	campaign_records[key] = record
+	crystals += progress + bonus
+	var receipt := {"wave": wave, "amount": progress, "bonus": bonus, "defeat": true, "terminal": true}
+	wave_receipts[run_id] = receipt
+	return receipt if _commit(previous) else {}
+
 func unlock_core(id: String) -> bool:
 	if not CORE_DATA.cores.has(id):
 		return false
@@ -165,19 +199,37 @@ func unlock_core(id: String) -> bool:
 func research_level(id: String) -> int:
 	return research_ledger.get(id, []).size()
 
+func research_requirements(id: String) -> PackedStringArray:
+	var missing := PackedStringArray()
+	var node: Dictionary = Research.DATA.nodes[id]
+	for parent: String in node.requires:
+		if research_level(parent) == 0 and Research.discovered(parent, research_ledger):
+			missing.append("Purchase %s." % Research.DATA.nodes[parent].name)
+	var undiscovered: Array = node.requires.filter(func(parent): return not Research.discovered(parent, research_ledger))
+	if not undiscovered.is_empty():
+		missing.append("Discover and purchase %d connected prerequisite%s." % [
+			undiscovered.size(), "" if undiscovered.size() == 1 else "s"])
+	if node.has("clear") and not Campaign.cleared(campaign_records, node.clear.chapter, node.clear.difficulty):
+		missing.append("Clear %s on %s." % [Campaign.DATA.chapters[node.clear.chapter].name, node.clear.difficulty])
+	if node.has("branch_requirement"):
+		var requirement: Dictionary = node.branch_requirement
+		var count := Research.branch_count(requirement.branch, research_ledger)
+		if count < int(requirement.count):
+			missing.append("%s research · %d/%d purchased." % [Research.DATA.branches[requirement.branch].name, count, int(requirement.count)])
+	return missing
+
 func research_blocker(id: String) -> String:
-	if not Research.DATA.nodes.has(id):
-		return "Unknown research"
+	if not Research.DATA.nodes.has(id) or not Research.discovered(id, research_ledger):
+		return "Undiscovered research."
+	if research_level(id) > 0:
+		return "Already purchased."
+	var requirements := research_requirements(id)
+	if not requirements.is_empty():
+		return "\n".join(requirements)
 	if campaign_active:
 		return "Purchases unlock when the active campaign ends."
-	var node: Dictionary = Research.DATA.nodes[id]
-	if research_level(id) >= int(node.levels):
-		return "All ranks already purchased."
-	for parent: String in node.requires:
-		if research_level(parent) == 0:
-			return "Requires %s." % Research.DATA.nodes[parent].name
-	if crystals < Research.cost(id, research_level(id)):
-		return "Need %d more Rune Crystals for this rank." % (Research.cost(id, research_level(id)) - crystals)
+	if crystals < Research.cost(id):
+		return "Need %d more Rune Crystals." % (Research.cost(id) - crystals)
 	return ""
 
 func buy_research(id: String) -> bool:
@@ -215,7 +267,7 @@ func reset() -> bool:
 	if campaign_active:
 		return false
 	var previous := _snapshot()
-	_apply({"crystals": 0, "stage": 1, "levels": {}, "milestones": []})
+	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
 func _snapshot() -> Dictionary:
@@ -239,27 +291,28 @@ func _read(file_path: String) -> Dictionary:
 	return _validate(Store.read(file_path))
 
 func _validate(data: Dictionary) -> Dictionary:
-	if not _integer(data.get("version")) or int(data.version) not in [1, VERSION]:
+	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, VERSION]:
 		return {}
+	var modes := Campaign.LEGACY_MODES if data.version < 3 else Campaign.MODES
 	var records: Variant = data.get("campaign_records", {})
 	if not records is Dictionary:
 		return {}
 	for key: String in records:
 		var parts := key.split(":")
-		if parts.size() != 2 or parts[1] not in Campaign.MODES:
+		if parts.size() != 2 or parts[1] not in modes:
 			return {}
 		var chapter: String = parts[0]
 		if chapter not in Campaign.CHAPTERS and chapter != Campaign.ENDLESS:
 			return {}
 		var record: Variant = records[key]
-		if not record is Dictionary:
+		if not record is Dictionary or not record.get("discovered", false) is bool or not record.get("defeat_paid", false) is bool:
 			return {}
 		for field in ["highest", "clears", "paid_wave"]:
 			var value: Variant = record.get(field, 0 if field == "paid_wave" else null)
 			if not _integer(value) or value < 0:
 				return {}
 		if chapter == Campaign.ENDLESS:
-			if parts[1] != "Normal" or record.clears != 0 or record.get("paid_wave", 0) > record.highest:
+			if parts[1] != modes[0] or record.clears != 0 or record.get("paid_wave", 0) > record.highest:
 				return {}
 		elif record.highest > Campaign.DATA.chapters[chapter].waves:
 			return {}
@@ -273,8 +326,11 @@ func _validate(data: Dictionary) -> Dictionary:
 	if not ledger is Dictionary:
 		return {}
 	var spent := 0.0
-	for payments in ledger.values():
+	for id: String in ledger:
+		var payments: Variant = ledger[id]
 		if not payments is Array or payments.is_empty():
+			return {}
+		if data.version in [4, VERSION] and (not Research.DATA.nodes.has(id) or payments.size() != 1):
 			return {}
 		for payment in payments:
 			if not _integer(payment) or payment <= 0:
@@ -298,13 +354,13 @@ func _validate(data: Dictionary) -> Dictionary:
 	if not receipts is Dictionary:
 		return {}
 	for receipt: Variant in receipts.values():
-		if not receipt is Dictionary:
+		if not receipt is Dictionary or not receipt.get("defeat", false) is bool or not receipt.get("terminal", false) is bool:
 			return {}
 		for field in ["wave", "amount", "bonus"]:
 			if not _integer(receipt.get(field)) or receipt[field] < 0:
 				return {}
 	var seen := {}
-	var valid_milestones := _valid_milestones()
+	var valid_milestones := _valid_milestones(modes)
 	for milestone: Variant in data.milestones:
 		if not milestone is String or not milestone in valid_milestones or seen.has(milestone):
 			return {}
@@ -320,7 +376,7 @@ func _validate(data: Dictionary) -> Dictionary:
 				return {}
 	return data
 
-static func _valid_milestones() -> Array:
+static func _valid_milestones(modes := Campaign.MODES) -> Array:
 	var keys := []
 	for index in range(1, CONFIG.stages.size() + 1):
 		keys.append("stage_%d" % index)
@@ -328,7 +384,7 @@ static func _valid_milestones() -> Array:
 			for wave in range(5, 31, 5):
 				keys.append("phase4_%d_%s_%d" % [index, mode, wave])
 	for chapter: String in Campaign.CHAPTERS:
-		for mode: String in Campaign.MODES:
+		for mode: String in modes:
 			for wave in range(5, int(Campaign.DATA.chapters[chapter].waves) + 1, 5):
 				keys.append("phase5_%s_%s_%d" % [chapter, mode, wave])
 	return keys
@@ -343,13 +399,35 @@ func _load_profile() -> void:
 		if candidate.path != path:
 			notice = "Recovered permanent progress from a backup."
 		if data.version == 1:
-			_migrate_campaign_records()
+			_migrate_legacy_stage_records()
+		if data.version < 3:
+			_migrate_campaign_difficulties()
+		if data.version == 5:
+			var refund := 0
+			for id: String in research_ledger.keys():
+				var payments: Array = research_ledger[id]
+				var kept := 1 if id in RANKED_BUILD_COMPATIBLE_NODES else 0
+				for index in range(kept, payments.size()):
+					refund += int(payments[index])
+				if kept == 0:
+					research_ledger.erase(id)
+				else:
+					research_ledger[id] = [payments[0]]
+			crystals += refund
+			if refund > 0:
+				notice = (notice + " Research restored. %d Rune Crystals refunded." % refund).strip_edges()
+		elif data.version < 4 and not research_ledger.is_empty():
+			var migration := Research.migrate(research_ledger)
+			research_ledger = migration.ledger
+			crystals += int(migration.refund)
+			var message := "Research updated. %d purchases carried over and %d Rune Crystals refunded." % [research_ledger.size(), migration.refund]
+			notice = (notice + " " + message).strip_edges()
 		return
 	if Store.exists(path):
 		unreadable = true
 		notice = "Permanent progress could not be read. Existing saves have been preserved."
 
-func _migrate_campaign_records() -> void:
+func _migrate_legacy_stage_records() -> void:
 	for index in range(1, CONFIG.stages.size() + 1):
 		var chapter: String = Campaign.CHAPTERS[index - 1]
 		for legacy in ["Easy", "Normal", "Hard"]:
@@ -367,6 +445,26 @@ func _migrate_campaign_records() -> void:
 			var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
 			record.clears = maxi(int(record.clears), 1)
 			campaign_records[key] = record
+
+func _migrate_campaign_difficulties() -> void:
+	var old_records := campaign_records
+	campaign_records = {}
+	for key: String in old_records:
+		var parts := key.split(":")
+		campaign_records[Campaign.key(parts[0], Campaign.migrate_difficulty(parts[1]))] = old_records[key]
+	# Preserve maps made available by the former Normal-clear rule.
+	for index in range(1, Campaign.CHAPTERS.size()):
+		if Campaign.cleared(old_records, Campaign.CHAPTERS[index - 1], "Normal"):
+			var key := Campaign.key(Campaign.CHAPTERS[index], "Easy")
+			var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
+			record.discovered = true
+			campaign_records[key] = record
+	for index in milestones.size():
+		var parts := String(milestones[index]).split("_")
+		if parts[0] == "phase5":
+			var mode_index := parts.size() - 2
+			parts[mode_index] = Campaign.migrate_difficulty(parts[mode_index])
+			milestones[index] = "_".join(parts)
 
 func _write_snapshot(target: String, data: Dictionary) -> bool:
 	return Store.write(target, data)

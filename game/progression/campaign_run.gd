@@ -5,7 +5,7 @@ const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 8
+const SAVE_VERSION := 12
 const Campaign := Profile.Campaign
 const Store := Profile.Store
 
@@ -33,9 +33,14 @@ var defeated := 0
 var bosses := 0
 var earned := 0
 var crystal_fraction := 0.0
+var conversion_carry := 0 # Hundredths of an Absorb LV.
 var bonuses := 0
 var result := ""
 var capacity := 0
+var campaign_length := 0
+var rewarded_stages := 0
+var stage_misses := 0
+var losing_streak := 0
 var preparation_locked := false
 var save_failed := false
 var unreadable_checkpoint := false
@@ -73,7 +78,7 @@ func start(next_stage := 1, mode := "Easy") -> bool:
 	_reset_campaign()
 	return true
 
-func start_campaign(chapter: String, mode: String) -> bool:
+func start_campaign(chapter: String, mode: String, tutorial_opening := false) -> bool:
 	if unreadable_checkpoint or profile.unreadable or not Campaign.available(profile.campaign_records, chapter, mode):
 		return false
 	var before := snapshot().duplicate(true)
@@ -86,6 +91,12 @@ func start_campaign(chapter: String, mode: String) -> bool:
 	army = []
 	active = true
 	_reset_campaign()
+	if tutorial_opening and chapter == Campaign.CHAPTERS[0] and mode == "Easy":
+		for slot in 2:
+			var kind: String = ["Knight", "Archer"][slot]
+			var id: int = pools[kind + ":N"][0]
+			army[slot] = new_recruit(id)
+			army[slot].deployment = [0.72 if slot == 0 else 0.24, 0.58]
 	if save():
 		return true
 	_restore_snapshot(before)
@@ -102,9 +113,13 @@ func _reset_campaign() -> void:
 	profile.campaign_active = true
 	_configure_research(_snapshot_research(true))
 	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
+	campaign_length = 0 if chapter_id.is_empty() else Campaign.stage_limit(chapter_id, difficulty)
+	rewarded_stages = 0
+	stage_misses = 0
+	losing_streak = 0
 	gold = economy_value("starting_gold")
 	lives = economy_value("starting_lives")
-	capacity = economy_value("capacity")
+	capacity = mini(12, economy_value("capacity"))
 	army.resize(capacity)
 	army.fill({})
 	highest = 0
@@ -112,13 +127,14 @@ func _reset_campaign() -> void:
 	bosses = 0
 	earned = 0
 	crystal_fraction = 0.0
+	conversion_carry = 0
 	bonuses = 0
 	result = ""
 	pending = {}
 	cores.reset()
 	cores.state.unlocked = int(Cores.DATA.starting_sockets) + int(bonus("core_socket"))
 	shop.reset(true)
-	shop.state.unlocked = int(Shop.DATA.starting_slots) + int(bonus("relic_slot"))
+	shop.state.unlocked = mini(int(Shop.DATA.max_slots), int(Shop.DATA.starting_slots) + int(bonus("relic_slot")))
 	shop.state.essence += int(bonus("starting_essence") + bonus("economic_master"))
 	shop.refresh(wave, run_id)
 	reset_reels()
@@ -131,6 +147,12 @@ func _snapshot_research(include_new: bool) -> Dictionary:
 
 func _configure_research(snapshot_data: Dictionary) -> void:
 	research_snapshot = snapshot_data
+	var effects: Dictionary = snapshot_data.bonuses
+	for legacy: String in Profile.Research.LEGACY_ABSORPTION_EFFECTS:
+		if effects.has(legacy):
+			var current: String = Profile.Research.LEGACY_ABSORPTION_EFFECTS[legacy]
+			effects[current] = float(effects.get(current, 0)) + float(effects[legacy])
+			effects.erase(legacy)
 	campaign_profile = Profile.new("")
 	campaign_profile.stage = int(snapshot_data.stage)
 	campaign_profile.levels = snapshot_data.levels.duplicate()
@@ -145,9 +167,8 @@ func _configure_research(snapshot_data: Dictionary) -> void:
 	cores.rules.milestones.sort()
 	cores.rules.offer_size = int(Cores.DATA.offer_size) + int(bonus("core_choices"))
 	cores.base_nudges = 1 + int(bonus("nudges"))
-	shop.offer_count = int(Shop.DATA.offer_count) + int(bonus("shop_offers"))
 	shop.rarity_weights = _tier_weights(Shop.DATA.rarity_weights, bonus("shop_rarity"))
-	shop.discount = bonus("shop_discount")
+	shop.price_discount = int(bonus("shop_discount_essence"))
 
 func _tier_weights(base: Dictionary, higher: float) -> Dictionary:
 	var weights := base.duplicate()
@@ -185,6 +206,7 @@ func class_weights() -> PackedFloat32Array:
 
 func reset_reels() -> void:
 	spins = 0
+	stage_misses = 0
 	nudged = false
 	grid = []
 	credited_lines = {}
@@ -192,7 +214,11 @@ func reset_reels() -> void:
 	cores.clear_memory()
 
 func economy_value(setting: String) -> int:
-	var value := int(Campaign.DATA.starting_lives if setting == "starting_lives" and not chapter_id.is_empty() else BALANCE[setting])
+	var value := int(BALANCE[setting])
+	if chapter_id == Campaign.ENDLESS:
+		value = int(Campaign.DATA.endless_economy.get(setting, value))
+	elif not chapter_id.is_empty():
+		value = int(Campaign.DATA.starting_lives if setting == "starting_lives" else Campaign.DATA.economy.get(setting, value))
 	var modifiers: Dictionary = BALANCE.economy_research[setting]
 	for id: String in modifiers:
 		value += int(modifiers[id]) * stat_profile().level(id)
@@ -205,7 +231,17 @@ func spins_remaining() -> int:
 	return maxi(0, economy_value("spins") - spins) + cores.allowance("spin")
 
 func base_spin_cost() -> int:
-	return maxi(1, roundi((economy_value("spin_cost") + spins * economy_value("spin_step")) * (1.0 - bonus("spin_discount"))))
+	return _spin_cost_at(spins)
+
+func _spin_cost_at(paid_spins: int) -> int:
+	return maxi(1, roundi((economy_value("spin_cost") + paid_spins * economy_value("spin_step")) * (1.0 - bonus("spin_discount"))))
+
+func _stage_gold_floor() -> int:
+	var budget := 0
+	for paid_spins in mini(economy_value("spins"), int(Campaign.DATA.economy.funded_spins)):
+		budget += cores.adjusted_cost(_spin_cost_at(paid_spins))
+	return budget
+
 
 func spin_cost() -> int:
 	return cores.adjusted_cost(base_spin_cost())
@@ -218,6 +254,29 @@ func can_manage_cores() -> bool:
 
 func has_core_offer() -> bool:
 	return not cores.state.offer.is_empty()
+
+func core_reroll_cost() -> int:
+	return 5 * (1 + int(cores.state.get("offer_rerolls", 0)))
+
+func reroll_core_offer() -> bool:
+	var cost := core_reroll_cost()
+	if not can_manage_cores() or not has_core_offer() or cores.state.declining or not cores.state.incoming.is_empty() or shop.state.essence < cost:
+		return false
+	var previous_random := rng.state
+	var offer := cores.roll_offer(stat_profile(), rng)
+	if offer.is_empty():
+		rng.state = previous_random
+		return false
+	var before := cores.state.duplicate(true)
+	var previous_essence: int = shop.state.essence
+	cores.state.offer = offer
+	cores.state.offer_rerolls = int(cores.state.get("offer_rerolls", 0)) + 1
+	shop.state.essence = previous_essence - cost
+	if _save_core_change(before):
+		return true
+	shop.state.essence = previous_essence
+	rng.state = previous_random
+	return false
 
 func choose_core(id: String) -> bool:
 	if not can_manage_cores() or id not in cores.state.offer or not cores.eligible(id, stat_profile()):
@@ -405,6 +464,15 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		}
 		cores.dispatch(Cores.Event.FAILED_SPIN, failure)
 		wins = failure.lines
+	if wins.is_empty() and chapter_id in Campaign.CHAPTERS and _summon_protection():
+		var eligible := LINES.filter(func(line): return context.memory_cell not in line)
+		var line: Array = eligible[rng.randi_range(0, eligible.size() - 1)]
+		var symbol := _pick_symbol()
+		for cell: int in line:
+			grid[cell] = symbol
+		# Resolve exactly one protection line even if the adjustment produced other matches.
+		wins = [line]
+		frames.append({"kind": "protection", "board": grid.duplicate()})
 
 	var summons: Array[Dictionary] = []
 	var refills := 0
@@ -432,6 +500,11 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		refill.merge({"kind": "fall", "refills": refills, "lines": wins})
 		frames.append(refill)
 		cores.dispatch(Cores.Event.CASCADE_COMPLETED, refill)
+	if summons.is_empty():
+		stage_misses += 1
+		losing_streak += 1
+	else:
+		losing_streak = 0
 	var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
 	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
 	gold += int(settlement.refund)
@@ -453,6 +526,13 @@ static func natural_class(symbols: Array, line: Array) -> String:
 			return ""
 		matched = symbol
 	return Cores.WILD if matched.is_empty() else matched
+
+func _summon_protection() -> bool:
+	var policy: Dictionary = Campaign.DATA.summon_protection
+	if losing_streak + 1 >= int(policy.streak_limit):
+		return true
+	var chance := float(policy.chance.get(str(wave), 0.0))
+	return stage_misses + 1 >= int(policy.stage_misses) and chance > 0.0 and rng.randf() < chance
 
 static func board_lines(symbols: Array) -> Array:
 	if Cores.WILD not in symbols:
@@ -542,12 +622,12 @@ func call_starter() -> bool:
 static func new_recruit(id: int) -> Dictionary:
 	return {
 		"id": id, "uid": Crypto.new().generate_random_bytes(16).hex_encode(),
-		"xp": 0, "locked": false, "hp_ratio": 1.0, "stars": 0,
+		"absorb_lv": 1, "locked": false, "hp_ratio": 1.0, "stars": 0,
 		"imprints": [], "imprint_ranks": {}, "promotions": []
 	}
 
 func nudge(reel: int, reverse := false) -> Dictionary:
-	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
+	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or reel < 0 or reel > 2:
 		return {}
 	if reverse and not cores.equipped("reverse"):
 		return {}
@@ -625,14 +705,17 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 	var pool: Array = pools["%s:%s" % [symbol, final_rarity]].filter(
 		func(id: int): return stat_profile().faction_unlocked(CATALOG.heroes[id].faction))
 	var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
+	var imprint := Growth.roll_imprint(final_rarity, rng, bonus("imprint_chance"))
+	if not imprint.is_empty():
+		entry.imprints.append(imprint)
+		entry.imprint_ranks[imprint] = 1
 	var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
 	if slot < 0:
 		slot = army.size()
 		army.append(entry)
 	else:
 		army[slot] = entry
-	if slot < capacity:
-		_place_new_recruit(entry, slot)
+	_place_new_recruit(entry, slot)
 	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
 		"original_rarity": rarity, "basis_points": roundi(float(distribution[index]) * 10000), "extra": extra}
 	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
@@ -668,19 +751,34 @@ const DEPLOYMENT := Rect2(60, 105, 400, 491)
 const LEGACY_DEPLOYMENT_HEIGHT := 475.0
 
 static func default_deployment(slot: int) -> Vector2:
-	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105).clamp(DEPLOYMENT.position, DEPLOYMENT.end)
+	var column := slot % 5
+	@warning_ignore("integer_division")
+	var row := (slot / 5) % 6
+	const ROWS := [0.66, 0.25, 0.87, 0.46, 0.08, 0.98]
+	return DEPLOYMENT.position + Vector2(0.14 + 0.18 * column, ROWS[row]) * DEPLOYMENT.size
 
 func _place_new_recruit(entry: Dictionary, slot: int) -> void:
-	var column := slot % 5
-	var row := floori(slot / 5.0)
-	var height_ratio := LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
-	entry.deployment = [0.14 + 0.18 * column, (0.68 - 0.43 * row) * height_ratio]
-	# A free default may already be occupied after a drag. Prefer nearby empty ground.
-	var position := DEPLOYMENT.position + Vector2(entry.deployment[0], entry.deployment[1]) * DEPLOYMENT.size
-	for other in capacity:
-		if other != slot and not unit_key(other).is_empty() and deployment_position(other).distance_to(position) < 25.0:
-			entry.deployment[1] += 0.14 * height_ratio
-			return
+	var occupied: Array[Vector2] = []
+	for other in army.size():
+		if other != slot and not army[other].is_empty() and valid_deployment(army[other].get("deployment")):
+			occupied.append(deployment_position(other))
+	var position := default_deployment(slot)
+	var best_clearance := -1.0
+	for column in [0.08, 0.25, 0.42, 0.59, 0.76, 0.93]:
+		for row in [0.50, 0.34, 0.66, 0.18, 0.82, 0.02, 0.98]:
+			var candidate := DEPLOYMENT.position + Vector2(column, row) * DEPLOYMENT.size
+			var clearance := INF
+			for other: Vector2 in occupied:
+				clearance = minf(clearance, candidate.distance_squared_to(other))
+			if clearance > best_clearance:
+				position = candidate
+				best_clearance = clearance
+			if clearance >= 64.0 * 64.0:
+				break
+		if best_clearance >= 64.0 * 64.0:
+			break
+	var normalized := (position - DEPLOYMENT.position) / DEPLOYMENT.size
+	entry.deployment = [normalized.x, normalized.y]
 
 static func valid_deployment(value: Variant) -> bool:
 	if not value is Array or value.size() != 2:
@@ -699,7 +797,7 @@ func deployment_position(slot: int) -> Vector2:
 
 func deploy(key: String, point: Vector2) -> bool:
 	var slot := slot_for(key)
-	if not can_manage_cores() or has_core_offer() or slot < 0 or slot >= capacity:
+	if not can_manage_cores() or has_core_offer() or slot < 0:
 		return false
 	if not point.is_finite() or point != point.clamp(DEPLOYMENT.position, DEPLOYMENT.end):
 		return false
@@ -722,23 +820,13 @@ func arrange(source: int, target: int) -> void:
 	var entry := army[source]
 	army[source] = army[target]
 	army[target] = entry
-	compact_reserves()
+	_trim_empty_slots()
 	if not save():
 		army.assign(before)
 
-func compact_reserves() -> void:
-	for index in range(capacity, army.size()):
-		if army[index].is_empty():
-			continue
-		var free_slot := army.find({})
-		if free_slot >= 0 and free_slot < capacity:
-			army[free_slot] = army[index]
-			if not valid_deployment(army[free_slot].get("deployment")):
-				_place_new_recruit(army[free_slot], free_slot)
-			army[index] = {}
-	for index in range(army.size() - 1, capacity - 1, -1):
-		if army[index].is_empty():
-			army.remove_at(index)
+func _trim_empty_slots() -> void:
+	while army.size() > capacity and army.back().is_empty():
+		army.pop_back()
 
 func unit_key(slot: int) -> String:
 	return army[slot].get("uid", "") if _valid_slot(slot) else ""
@@ -749,16 +837,23 @@ func slot_for(key: String) -> int:
 	return army.find_custom(func(entry): return entry.get("uid", "") == key)
 
 func native_imprint(entry: Dictionary) -> String:
-	return Growth.DATA.native_imprints.get(CATALOG.heroes[entry.id]["class"], "")
+	var hero: Dictionary = CATALOG.heroes[entry.id]
+	return Growth.DATA.native_imprints[hero["class"]][hero.rarity]
+
+func promotion_threshold(slot: int) -> int:
+	var entry := army[slot]
+	return Growth.milestone(CATALOG.heroes[entry.id].rarity, entry.promotions.size())
 
 func promotion_options(slot: int) -> Array:
 	if unit_key(slot).is_empty():
 		return []
 	var entry := army[slot]
-	var threshold := Growth.milestone(entry)
-	if threshold == 0 or entry.xp < Growth.xp_at(threshold):
+	var threshold := promotion_threshold(slot)
+	if threshold == 0 or entry.absorb_lv < threshold:
 		return []
-	return Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][entry.promotions.size()]
+	var tier: int = entry.promotions.size()
+	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][tier]
+	return options if tier == 0 else [options[entry.promotions[0]]]
 
 func next_promotion() -> int:
 	for slot in army.size():
@@ -768,10 +863,10 @@ func next_promotion() -> int:
 
 func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	var slot := slot_for(target_key)
-	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option >= promotion_options(slot).size():
+	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option > 1 or promotion_options(slot).is_empty():
 		return false
 	var entry := army[slot]
-	if entry.promotions.size() != tier:
+	if entry.promotions.size() != tier or (tier > 0 and option != entry.promotions[0]):
 		return false
 	entry.promotions.append(option)
 	if save():
@@ -780,68 +875,56 @@ func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	return false
 
 func absorb_value(source: int, target: int) -> int:
-	return int(_absorption_experience(source, target).get("total", 0))
-
-func _absorption_experience(source: int, target: int) -> Dictionary:
 	if not can_manage_cores() or has_core_offer() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
-		return {}
+		return 0
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
-		return {}
+		return 0
 	var donor := army[source]
-	var rarity: String = CATALOG.heroes[donor.id].rarity
-	var balance: Dictionary = Growth.DATA.experience
-	var base := int(balance.source_base_by_rarity[rarity])
 	@warning_ignore("integer_division")
-	var transferred := int(donor.xp) * int(balance.source_transfer_percent) / 100
-	var awakening := int(balance.awakening_bonus) * stat_profile().level("awakening")
-	# Only fresh XP receives research multipliers. Stored donor XP transfers exactly once.
-	var awakening_bonus := float(awakening if awakening > 0 else Profile.Research.DATA.awakening_reference_xp) * bonus("awakening_xp")
-	var new_xp := roundi((base * (1.0 + bonus("training_xp")) + awakening + awakening_bonus) * (1.0 + bonus("absorb_xp")))
-	var experience := {"rarity": rarity, "base": base, "accumulated": transferred,
-		"awakening": awakening, "total": new_xp + transferred}
-	if new_xp > base + awakening:
-		experience.research = new_xp - base - awakening
-	return experience
+	var gain := 1 + int(donor.absorb_lv) / 3
+	for id: String in donor.imprints:
+		gain += Growth.unlocked_slots(Growth.DATA.imprints[id].rarity) + int(donor.imprint_ranks.get(id, 1)) - 1
+	return gain
 
-# The UI and scripted tutorial both use stable instance keys and this preview/commit pair.
+# The offered native imprint is separate from the donor's equipped imprints.
 func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var target := slot_for(target_key)
 	var source := slot_for(source_key)
-	var experience := _absorption_experience(source, target)
-	if experience.is_empty() or experience.total <= 0:
+	var gain := absorb_value(source, target)
+	if gain == 0:
 		return {}
 	var recipient := army[target]
 	var donor := army[source]
-	var projected := recipient.duplicate()
-	projected.xp += experience.total
-	var skills := unit_skill_ranks(donor)
-	var known := unit_skill_ranks(recipient)
-	var slots := Growth.unlocked_slots(Growth.level(projected))
+	var offered := native_imprint(donor)
+	var conversion := gain + int(Growth.DATA.conversion_levels[CATALOG.heroes[donor.id].rarity])
+	var flat_bonus := int(bonus("absorb_levels")) + stat_profile().level("awakening")
+	var conversion_rate := roundi(bonus("conversion_levels_rate") * 100.0)
+	var accrued := conversion_carry + conversion * conversion_rate
+	@warning_ignore("integer_division")
+	var conversion_bonus := accrued / 100
+	gain += flat_bonus
+	conversion += flat_bonus + conversion_bonus
+	var slots := Growth.unlocked_slots(CATALOG.heroes[recipient.id].rarity)
+	var matching: int = recipient.imprints.find(offered)
+	var rank: int = recipient.imprint_ranks.get(offered, 1) if matching >= 0 else 0
 	var options: Array[Dictionary] = []
-	for id: String in skills:
-		var current: int = known.get(id, 0)
-		if current >= Growth.MAX_SKILL_RANK:
-			continue
-		if current > 0:
-			options.append({"id": id, "replace": -1, "rank": current + 1, "upgrade": true})
-		elif recipient.imprints.size() < slots:
-			options.append({"id": id, "replace": -1, "rank": skills[id], "upgrade": false})
-		else:
-			for index in recipient.imprints.size():
-				options.append({"id": id, "replace": index, "rank": skills[id], "upgrade": false})
-	var candidates: Array = []
-	for option in options:
-		if option.id not in candidates:
-			candidates.append(option.id)
-	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected),
-		"imprints": candidates, "slots": slots, "skill_options": options}
+	if matching >= 0 and rank < Growth.MAX_SKILL_RANK:
+		options.append({"id": offered, "replace": -1, "rank": rank + 1, "upgrade": true})
+	elif matching < 0 and recipient.imprints.size() < slots:
+		options.append({"id": offered, "replace": -1, "rank": 1, "upgrade": false})
+	elif matching < 0:
+		for index in recipient.imprints.size():
+			options.append({"id": offered, "replace": index, "rank": 1, "upgrade": false})
+	# Replacing a different slot at max rank would introduce a duplicate; conversion stays available.
+	return {"gain": gain, "conversion_gain": conversion, "level": recipient.absorb_lv + gain,
+		"conversion_level": recipient.absorb_lv + conversion, "offered": offered,
+		"research_flat": flat_bonus, "conversion_rate": conversion_rate, "conversion_bonus": conversion_bonus,
+		"conversion_carry": accrued % 100,
+		"slots": slots, "skill_options": options}
 
 func unit_skill_ranks(entry: Dictionary) -> Dictionary:
 	var ranks := {}
-	var native := native_imprint(entry)
 	var stored: Dictionary = entry.get("imprint_ranks", {})
-	if not native.is_empty():
-		ranks[native] = int(stored.get(native, 1))
 	for id: String in entry.imprints:
 		ranks[id] = int(stored.get(id, 1))
 	return ranks
@@ -865,8 +948,11 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 		return false
 	var previous := army.duplicate(true)
 	var core_previous := cores.state.duplicate(true)
+	var previous_carry := conversion_carry
 	var donor_class: String = CATALOG.heroes[army[source].id]["class"]
-	recipient.xp += preview.gain
+	recipient.absorb_lv += preview.conversion_gain if imprint.is_empty() else preview.gain
+	if imprint.is_empty():
+		conversion_carry = preview.conversion_carry
 	if not choice.is_empty():
 		var ranks: Dictionary = recipient.get("imprint_ranks", {})
 		if not choice.upgrade:
@@ -878,7 +964,7 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 		ranks[imprint] = choice.rank
 		recipient.imprint_ranks = ranks
 	army[source] = {}
-	compact_reserves()
+	_trim_empty_slots()
 	cores.begin_action()
 	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class})
 	var random_state := rng.state
@@ -888,18 +974,28 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	if save():
 		return true
 	army.assign(previous)
+	conversion_carry = previous_carry
 	last_harvest = []
 	rng.state = random_state
 	cores.state = core_previous
 	cores.begin_action()
 	return false
 
+func imprint_effect(id: String, rank: int) -> Dictionary:
+	var effect := Growth.skill_definition(id, rank)
+	if effect.effect != "volley":
+		effect.value = float(effect.value) * (1.0 + bonus("imprint_power"))
+	return effect
+
+func imprint_text(id: String, rank: int) -> String:
+	var effect := imprint_effect(id, rank)
+	return "%s %s · %s" % [effect.name, Growth.rank_name(rank), Growth.effect_text(effect)]
+
 func stat_growth(entry: Dictionary) -> Dictionary:
-	var multiplier := {}
-	var level := Growth.level(entry)
-	for stat: String in Growth.DATA.growth_per_level:
-		multiplier[stat] = 1.0 + float(Growth.DATA.growth_per_level[stat]) * (level - 1)
-	multiplier.speed = maxf(multiplier.speed, 1.0 + 0.25 * (int(entry.get("legacy_level", 1)) - 1))
+	var multiplier := Growth.level_growth(entry.absorb_lv)
+	multiplier.defense = 1.0
+	# Attack cadence uses the unrounded growth factor in Battle.attack_period.
+	multiplier.speed = 1.0
 	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]]
 	for tier in entry.promotions.size():
 		var choice: Dictionary = options[tier][entry.promotions[tier]]
@@ -911,24 +1007,37 @@ func hero_at(slot: int) -> Dictionary:
 	if hero.is_empty():
 		return hero
 	var entry := army[slot]
-	hero.level = Growth.level(entry)
+	hero.level = entry.absorb_lv
+	hero.absorb_haste = Growth.level_growth(entry.absorb_lv).speed
 	hero.native_imprint = native_imprint(entry)
 	hero.subclass = hero["class"]
 	hero.visual_stage = entry.promotions.size()
+	hero.stars = hero.visual_stage + 1
+	var subclasses: Array = Growth.DATA.subclasses[hero["class"]]
+	if hero.visual_stage > 0:
+		hero.subclass = subclasses[hero.visual_stage - 1][entry.promotions[0]].name
 	hero.combat_effects = {}
-	hero.unit_skills = unit_skill_ranks(entry)
-	for id: String in hero.unit_skills:
-		_add_effect(hero.combat_effects, Growth.skill_definition(id, hero.unit_skills[id]), 1.0 + bonus("imprint_power"))
+	hero.imprint_skills = unit_skill_ranks(entry)
+	hero.native_rank = int(entry.get("native_rank", 1))
+	hero.unit_skills = hero.imprint_skills.duplicate()
+	for id: String in hero.imprint_skills:
+		_add_effect(hero.combat_effects, imprint_effect(id, hero.imprint_skills[id]))
+	_add_effect(hero.combat_effects, imprint_effect(hero.native_imprint, hero.native_rank))
+	if not hero.unit_skills.has(hero.native_imprint):
+		hero.unit_skills[hero.native_imprint] = hero.native_rank
 	for tier in entry.promotions.size():
-		var choice: Dictionary = Growth.DATA.subclasses[hero["class"]][tier][entry.promotions[tier]]
-		hero.subclass = choice.name
+		var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
 		_add_effect(hero.combat_effects, choice)
-	hero.hp = roundi(hero.hp * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
+	hero.hp = roundi(hero.hp * (1.0 + hero.combat_effects.get("fortitude", 0.0)) * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
 	hero.attack = roundi(hero.attack * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))
+	hero.defense = roundi(hero.defense * (1.0 + bonus("army_defense")) * (1.0 + bonus("promoted_defense") if not entry.promotions.is_empty() else 1.0))
+	hero.critical += bonus("army_crit")
+	if not entry.promotions.is_empty():
+		hero.speed = roundi(hero.speed * (1.0 + bonus("promoted_speed")))
 	return hero
 
-static func _add_effect(effects: Dictionary, definition: Dictionary, scale := 1.0) -> void:
-	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value) * scale
+static func _add_effect(effects: Dictionary, definition: Dictionary) -> void:
+	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value)
 
 func promotion(hero: Dictionary) -> String:
 	return hero.get("subclass", hero["class"])
@@ -942,7 +1051,7 @@ func chapter_name() -> String:
 
 func boss_definition() -> Dictionary:
 	var id := "judgment"
-	if not chapter_id.is_empty() and chapter_id != Campaign.ENDLESS and wave == wave_limit():
+	if chapter_id in Campaign.CHAPTERS and wave_kind() in ["Boss", "Final Boss"]:
 		id = Campaign.DATA.chapters[chapter_id].boss
 	return Campaign.DATA.bosses[id]
 
@@ -950,24 +1059,29 @@ func wave_limit() -> int:
 	if chapter_id == Campaign.ENDLESS:
 		return 0
 	if not chapter_id.is_empty():
-		return int(Campaign.DATA.chapters[chapter_id].waves)
+		return campaign_length if campaign_length > 0 else Campaign.stage_limit(chapter_id, difficulty)
 	return int(BALANCE.waves[difficulty])
 
 func wave_kind() -> String:
 	if not chapter_id.is_empty():
 		if wave == wave_limit():
 			return "Final Boss"
+		if chapter_id == Campaign.ENDLESS:
+			return "Judgment" if wave % 10 == 0 else ("Elite" if wave % 5 == 0 else "Wave")
 		if wave % 10 == 0:
-			return "Judgment"
-		return "Elite" if wave % 5 == 0 else "Wave"
+			return "Boss"
+		return "Judgment" if wave % 10 == 5 else "Wave"
 	if wave % 10 == 0:
 		return "Boss"
 	return "Judgment" if wave % 10 == 5 else "Wave"
 
+func _reach_milestone(stage_reached: int) -> String:
+	return "phase5_%s_%s_%d" % [chapter_id, difficulty, stage_reached] if stage_reached % 5 == 0 else ""
+
 func _select_modifier() -> void:
 	modifier_id = ""
-	if chapter_id == Campaign.ENDLESS or chapter_id in Campaign.CHAPTERS.slice(2) or difficulty == "Nightmare":
-		var options: Array = Campaign.DATA.modifiers.keys()
+	if chapter_id == Campaign.ENDLESS or chapter_id in Campaign.CHAPTERS.slice(2) or (not chapter_id.is_empty() and difficulty == "Hard"):
+		var options: Array = Campaign.DATA.modifiers.keys().filter(func(id): return id != "essence_surge")
 		modifier_id = options[posmod(hash("%s:%d" % [run_id, wave]), options.size())]
 
 func modifier(effect: String) -> float:
@@ -975,7 +1089,7 @@ func modifier(effect: String) -> float:
 	return float(definition.value) if definition.get("effect") == effect else 0.0
 
 func begin_battle() -> bool:
-	if not active or not pending.is_empty() or has_core_offer() or overflow() > 0 or next_promotion() >= 0:
+	if not active or not pending.is_empty() or has_core_offer() or next_promotion() >= 0:
 		return false
 	if not battle_id.is_empty():
 		return true
@@ -1000,8 +1114,32 @@ func buy_relic(offer: int, replacement := -1) -> bool:
 	if not can_manage_cores() or has_core_offer():
 		return false
 	var before := shop.state.duplicate(true)
-	if not shop.purchase(offer, replacement):
+	return _save_shop_change(before) if shop.purchase(offer, replacement) else false
+
+func reroll_tactical_shop() -> bool:
+	if not can_manage_cores() or has_core_offer():
 		return false
+	var before := shop.state.duplicate(true)
+	return _save_shop_change(before) if shop.reroll(run_id) else false
+
+func recycle_tactical_skill(slot: int) -> bool:
+	if not can_manage_cores() or has_core_offer():
+		return false
+	var before := shop.state.duplicate(true)
+	return _save_shop_change(before) if shop.recycle(slot) else false
+
+func place_tactical_structure(id: String, point: Vector2) -> bool:
+	var slot := shop.slot_of(id)
+	if not can_manage_cores() or has_core_offer() or slot < 0 or not shop.definition(id).get("structure", false) or not point.is_finite():
+		return false
+	if not Rect2(DEPLOYMENT.position, DEPLOYMENT.size).grow(0.01).has_point(point):
+		return false
+	var normalized := (point.clamp(DEPLOYMENT.position, DEPLOYMENT.end) - DEPLOYMENT.position) / DEPLOYMENT.size
+	var before := shop.state.duplicate(true)
+	shop.state.slots[slot].position = [normalized.x, normalized.y]
+	return _save_shop_change(before)
+
+func _save_shop_change(before: Dictionary) -> bool:
 	if save():
 		return true
 	shop.state = before
@@ -1022,10 +1160,10 @@ func complete_battle(victory: bool, survivors: Dictionary, kills: int, essence_k
 			ratios[str(slot)] = survivors[slot]
 		var reward := essence_kills
 		if reward < 0:
-			reward = kills * int(Shop.DATA.rewards.normal)
+			reward = kills * int(Shop.LEGACY.rewards.normal)
 			if victory and kills > 0 and wave_kind() != "Wave":
 				var elite := wave_kind() == "Elite"
-				reward += enemy_essence(not elite, elite) - int(Shop.DATA.rewards.normal)
+				reward += enemy_essence(not elite, elite) - int(Shop.LEGACY.rewards.normal)
 		pending = {"victory": victory, "survivors": ratios, "kills": kills,
 			"essence_kills": reward, "attempt_id": attempt_id}
 	if not save():
@@ -1035,10 +1173,10 @@ func complete_battle(victory: bool, survivors: Dictionary, kills: int, essence_k
 func enemy_essence(leader: bool, elite: bool) -> int:
 	var reward := "normal"
 	if leader:
-		reward = "final_boss" if wave == wave_limit() else "judgment"
+		reward = "final_boss" if wave_kind() in ["Boss", "Final Boss"] else "judgment"
 	elif elite:
 		reward = "elite"
-	return int(Shop.DATA.rewards[reward])
+	return int(Shop.LEGACY.rewards[reward])
 
 func settle_pending() -> bool:
 	if pending.is_empty():
@@ -1047,84 +1185,84 @@ func settle_pending() -> bool:
 	var before := snapshot().duplicate(true)
 	var kills: int = int(pending.kills)
 	var kind := wave_kind()
-	var bonus := 0
-	var amount := 0
+	var chapter_campaign := chapter_id in Campaign.CHAPTERS
+	var terminal := lives <= 1 or (kind in ["Judgment", "Boss", "Final Boss"] and chapter_id != Campaign.ENDLESS)
 	if victory:
 		var last := wave == wave_limit()
 		var unlock := mini(stage + 1, CONFIG.stages.size()) if last else stage
-		var milestone := "phase4_%d_%s_%d" % [stage, difficulty, wave] if chapter_id.is_empty() and kind != "Wave" else ""
-		if not chapter_id.is_empty() and chapter_id != Campaign.ENDLESS and kind != "Wave":
-			milestone = "phase5_%s_%s_%d" % [chapter_id, difficulty, wave]
-		var base_reward := int(BALANCE.crystals.get(str(wave), BALANCE.participation)) + stat_profile().level("crystals")
-		if not chapter_id.is_empty() and chapter_id != Campaign.ENDLESS and wave > 30 and kind != "Wave":
-			base_reward = int(BALANCE.crystals["30"]) + stat_profile().level("crystals")
-		var multiplier := 1.0 + self.bonus("crystal_reward")
-		var repeat := 0
-		if not chapter_id.is_empty():
-			multiplier *= float(Campaign.DATA.difficulties[difficulty].crystals)
-			if last:
-				repeat = Campaign.clear_reward(chapter_id, difficulty, false)
-			if chapter_id == Campaign.ENDLESS:
-				var rule: Dictionary = Campaign.DATA.endless_reward
-				base_reward = mini(int(rule.cap), int(rule.base) + int(rule.growth) * floori(float(wave) / rule.interval)) if wave % int(rule.interval) == 0 else 0
-		var first_bonus := int(BALANCE.first_clear) * multiplier
-		var prior_receipt: Dictionary = profile.wave_receipts.get(run_id, {})
-		var first_clear: bool = not milestone.is_empty() and (not profile.milestones.has(milestone)
-			or (int(prior_receipt.get("wave", 0)) == wave and int(prior_receipt.get("bonus", 0)) > 0))
-		var accrued := base_reward * multiplier + crystal_fraction
-		if first_clear:
-			accrued += first_bonus - floorf(first_bonus)
-		var reward := floori(accrued + 0.00001)
 		var record_chapter := chapter_id
 		var record_mode := difficulty
-		var clear_bonus := 0
-		if last:
-			if chapter_id.is_empty():
-				record_chapter = Campaign.CHAPTERS[stage - 1]
-				record_mode = "Hard" if difficulty == "Hard" else "Normal"
-			else:
-				clear_bonus = roundi(Campaign.clear_reward(chapter_id, difficulty, true) * (1.0 + self.bonus("crystal_reward")))
-				repeat = roundi(repeat * (1.0 + self.bonus("crystal_reward")))
+		if last and chapter_id.is_empty():
+			record_chapter = Campaign.CHAPTERS[stage - 1]
+			record_mode = "Normal" if difficulty == "Hard" else "Easy"
+		var first_clear := Campaign.clear_reward(record_chapter, difficulty, true) if last else 0
+		var repeat := Campaign.clear_reward(record_chapter, difficulty, false) if last else 0
 		if chapter_id == Campaign.ENDLESS:
 			unlock = profile.stage
-		var receipt := profile.credit_wave(run_id, wave, reward, unlock, milestone, floori(first_bonus),
-			record_chapter, record_mode, last, repeat, clear_bonus)
+		var progress := 0
+		var milestone := ""
+		var reach := 0
+		if chapter_campaign:
+			progress = Campaign.progress_crystals(chapter_id, difficulty, wave) - Campaign.progress_crystals(chapter_id, difficulty, rewarded_stages)
+			var reached := wave if last else wave + 1
+			milestone = _reach_milestone(reached)
+			if not milestone.is_empty():
+				reach = Campaign.reach_bonus(chapter_id, difficulty, reached)
+		var receipt := profile.credit_wave(run_id, wave, progress, unlock, milestone, reach,
+			record_chapter, record_mode, last, repeat, first_clear)
 		if receipt.is_empty():
 			return false
-		crystal_fraction = maxf(0.0, accrued - reward)
-		amount = int(receipt.amount)
-		bonus = int(receipt.bonus)
-		var payout := float(BALANCE.wave_gold if kind == "Wave" else BALANCE.milestone_gold)
-		gold += roundi(payout * (1.0 + 0.20 * stat_profile().level("reward") + self.bonus("gold_reward")) * (1.0 + modifier("gold")))
-		earned += amount
-		bonuses += bonus
+		if chapter_campaign:
+			rewarded_stages = wave
+		earned += int(receipt.amount)
+		bonuses += int(receipt.bonus)
 		bosses += int(kind in ["Boss", "Final Boss", "Judgment"] if not chapter_id.is_empty() else kind == "Boss")
 		if last:
 			result = "Victory"
 	else:
-		if not chapter_id.is_empty() and not profile.record_attempt(chapter_id, difficulty, wave):
-			return false
+		if not chapter_id.is_empty():
+			if terminal:
+				var partial := 0
+				var milestone := ""
+				var reach := 0
+				if chapter_campaign:
+					partial = Campaign.progress_crystals(chapter_id, difficulty, wave - 1) - Campaign.progress_crystals(chapter_id, difficulty, rewarded_stages)
+					milestone = _reach_milestone(wave)
+					if not milestone.is_empty():
+						reach = Campaign.reach_bonus(chapter_id, difficulty, wave)
+				var defeat := profile.credit_defeat(run_id, chapter_id, difficulty, wave, partial, milestone, reach)
+				if defeat.is_empty():
+					return false
+				earned += int(defeat.amount)
+				bonuses += int(defeat.bonus)
+			elif not profile.record_attempt(chapter_id, difficulty, wave):
+				return false
 		lives = maxi(0, lives - 1)
-		if lives == 0 or (chapter_id.is_empty() and kind != "Wave"):
+		if terminal:
 			result = "Defeat"
-		elif army.count({}) == army.size():
+		elif not chapter_campaign and army.count({}) == army.size():
 			gold = maxi(gold, maxi(1, economy_value("spin_cost")))
+	if chapter_campaign or victory:
+		var gold_rule := "wave_gold" if kind == "Wave" else "milestone_gold"
+		var payout: float
+		if chapter_campaign:
+			var economy: Dictionary = Campaign.DATA.economy
+			payout = float(economy.battle_gold) + (float(economy.victory_gold) if victory else 0.0)
+		else:
+			var rules: Dictionary = BALANCE if chapter_id.is_empty() else Campaign.DATA.endless_economy
+			payout = float(rules[gold_rule])
+		gold += roundi(payout * (1.0 + 0.20 * stat_profile().level("reward") + self.bonus("gold_reward")) * (1.0 + modifier("gold")))
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
-	if active:
-		var kill_reward := int(pending.get("essence_kills", 0))
-		var total := kill_reward
-		if not chapter_id.is_empty():
-			total = maxi(0, kill_reward - wave_essence)
-			wave_essence = maxi(wave_essence, kill_reward)
-		if victory:
-			total += int(Shop.DATA.rewards.victory)
-		shop.state.essence += roundi(total * (1.0 + self.bonus("essence_reward")) * (1.0 + modifier("essence")))
-	else:
+	if victory:
+		shop.state.essence += 6 if kind in ["Boss", "Final Boss"] else (4 if kind == "Judgment" else 1)
+	if not active:
 		var receipts: Dictionary = shop.state.attempt_receipts
+		var essence: int = shop.state.essence
 		shop.reset(false)
 		shop.state.attempt_receipts = receipts
+		shop.state.essence = essence
 	var settled_attempt: String = pending.get("attempt_id", "")
 	if not settled_attempt.is_empty():
 		if not chapter_id.is_empty():
@@ -1145,6 +1283,8 @@ func settle_pending() -> bool:
 		cores.begin_action()
 		cores.state.base_nudges_spent = 0
 	reset_reels()
+	if active and chapter_campaign:
+		gold = maxi(gold, _stage_gold_floor())
 	pending = {}
 	battle_id = ""
 	battle_seed = ""
@@ -1156,7 +1296,7 @@ func settle_pending() -> bool:
 
 func snapshot() -> Dictionary:
 	var saved_army := army.duplicate(true)
-	for slot in mini(capacity, saved_army.size()):
+	for slot in saved_army.size():
 		var entry: Dictionary = saved_army[slot]
 		if not entry.is_empty() and not valid_deployment(entry.get("deployment")):
 			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
@@ -1165,9 +1305,10 @@ func snapshot() -> Dictionary:
 		"version": SAVE_VERSION, "rng_state": str(rng.state), "chapter_id": chapter_id,
 		"modifier_id": modifier_id, "wave_essence": wave_essence, "battle_id": battle_id, "battle_seed": battle_seed, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": saved_army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
-		"wave": wave, "capacity": capacity, "gold": gold, "lives": lives,
+		"wave": wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages,
+		"stage_misses": stage_misses, "losing_streak": losing_streak, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
-		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "bonuses": bonuses, "result": result, "pending": pending
+		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "bonuses": bonuses, "result": result, "pending": pending
 	}
 
 func abandon_campaign() -> bool:
@@ -1215,21 +1356,19 @@ func load_run() -> bool:
 		recovered_checkpoint = candidate.path != save_path
 		_restore_snapshot(data)
 		profile.campaign_active = active
+		if data.version < SAVE_VERSION:
+			for slot in army.size():
+				if not army[slot].is_empty() and not valid_deployment(army[slot].get("deployment")):
+					_place_new_recruit(army[slot], slot)
 		if pending.is_empty():
-			compact_reserves()
-		var missing := shop.missing_stock_tail(run_id) if active and pending.is_empty() else []
-		if not missing.is_empty():
-			var saved_count: int = shop.state.stock.size()
-			shop.state.stock.append_array(missing)
-			if not save():
-				shop.state.stock.resize(saved_count)
-		elif data.version < SAVE_VERSION:
+			_trim_empty_slots()
+		if data.version < SAVE_VERSION:
 			save()
 		return true
 	return false
 
 func _validate_run(data: Dictionary) -> bool:
-	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, SAVE_VERSION]:
+	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, SAVE_VERSION]:
 		return false
 	if data.version < 7:
 		data.merge({"chapter_id": "", "modifier_id": "", "wave_essence": 0, "battle_id": "", "battle_seed": "", "rng_state": str(hash(data.get("run_id", "")))})
@@ -1245,8 +1384,15 @@ func _validate_run(data: Dictionary) -> bool:
 		return false
 	if data.modifier_id != "" and not Campaign.DATA.modifiers.has(data.modifier_id):
 		return false
+	if data.version < 11 and data.modifier_id == "essence_surge":
+		data.modifier_id = ""
 	var chapter: String = data.chapter_id
 	var mode: Variant = data.get("difficulty")
+	if not mode is String:
+		return false
+	if not chapter.is_empty() and data.version < 9:
+		mode = Campaign.migrate_difficulty(mode)
+		data.difficulty = mode
 	var limit := 0
 	if chapter == "":
 		limit = int(BALANCE.waves.get(mode, 0))
@@ -1255,9 +1401,19 @@ func _validate_run(data: Dictionary) -> bool:
 	elif mode not in Campaign.MODES:
 		return false
 	elif chapter in Campaign.CHAPTERS:
-		limit = int(Campaign.DATA.chapters[chapter].waves)
-	elif chapter != Campaign.ENDLESS or mode != "Normal":
+		var old_limit := int(Campaign.DATA.chapters[chapter].waves)
+		var new_limit := Campaign.stage_limit(chapter, mode)
+		var stored: Variant = data.get("campaign_length", old_limit)
+		if not Profile._integer(stored) or int(stored) not in [old_limit, new_limit]:
+			return false
+		limit = int(stored)
+	elif chapter != Campaign.ENDLESS or mode != "Easy":
 		return false
+	data.campaign_length = limit if chapter in Campaign.CHAPTERS else 0
+	data.merge({"rewarded_stages": 0, "stage_misses": 0, "losing_streak": 0})
+	for field in ["rewarded_stages", "stage_misses", "losing_streak"]:
+		if not Profile._integer(data[field]) or data[field] < 0:
+			return false
 	if not data.get("run_id") is String or data.run_id.length() != 32:
 		return false
 	if not data.get("result") in ["", "Victory", "Defeat"]:
@@ -1268,6 +1424,8 @@ func _validate_run(data: Dictionary) -> bool:
 	if data.stage < 1 or data.stage > CONFIG.stages.size() or data.wave < 1 or (limit > 0 and data.wave > limit):
 		return false
 	if not chapter.is_empty() and ((data.result == "" and data.lives < 1) or (data.result == "Victory" and (limit == 0 or data.wave != limit))):
+		return false
+	if data.rewarded_stages > data.wave - int(data.result != "Victory") or data.stage_misses > data.spins:
 		return false
 	if not data.get("army") is Array or data.capacity < 5 or data.army.size() < data.capacity:
 		return false
@@ -1280,56 +1438,73 @@ func _validate_run(data: Dictionary) -> bool:
 			continue
 		if not Profile._integer(entry.get("id")) or entry.id < 0 or entry.id >= CATALOG.heroes.size():
 			return false
-		if not Profile._integer(entry.get("xp")) or entry.xp < 0 or not entry.get("locked") is bool:
+		if not entry.get("locked") is bool:
 			return false
 		if not (entry.get("hp_ratio") is float or entry.get("hp_ratio") is int) or entry.hp_ratio <= 0 or entry.hp_ratio > 1:
 			return false
 		entry.id = int(entry.id)
-		entry.xp = int(entry.xp)
-		if data.version == 1:
-			if not Profile._integer(entry.get("rank")) or entry.rank < 1:
+		if data.version < SAVE_VERSION:
+			if not Profile._integer(entry.get("xp", 0)) or entry.get("xp", 0) < 0:
 				return false
-			var migrated := new_recruit(entry.id)
-			migrated.merge(entry, true)
-			migrated.legacy_level = int(entry.rank)
-			migrated.erase("rank")
-			entry = migrated
-			data.army[slot] = entry
+			var previous_level: Variant = entry.get("rank" if data.version == 1 else "legacy_level", 1)
+			if not Profile._integer(previous_level) or previous_level < 1:
+				return false
+			var legacy_lv := maxi(int(previous_level), Growth.legacy_level(int(entry.get("xp", 0))))
+			if data.version == 1:
+				var migrated := new_recruit(entry.id)
+				migrated.merge(entry, true)
+				entry = migrated
+				data.army[slot] = entry
+			entry.absorb_lv = legacy_lv
+			entry.erase("xp")
+			entry.erase("legacy_level")
+			entry.erase("rank")
+		if not Profile._integer(entry.get("absorb_lv")) or entry.absorb_lv < 1:
+			return false
+		entry.absorb_lv = int(entry.absorb_lv)
 		if not entry.get("uid") is String or entry.uid.length() != 32 or keys.has(entry.uid):
 			return false
 		keys[entry.uid] = true
 		if valid_deployment(entry.get("deployment")):
 			if data.version < 8:
 				entry.deployment[1] = float(entry.deployment[1]) * LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
-		elif slot < int(data.capacity):
-			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
-			entry.deployment = [normalized.x, normalized.y]
+		elif data.version >= SAVE_VERSION:
+			return false
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
 			return false
 		entry.stars = int(entry.stars)
-		if not Profile._integer(entry.get("legacy_level", 1)) or entry.get("legacy_level", 1) < 1:
+		if not entry.get("promotions") is Array or entry.promotions.size() > 2:
 			return false
-		if not entry.get("promotions") is Array or entry.promotions.size() > Growth.DATA.promotion_levels.size():
-			return false
+		var hero: Dictionary = CATALOG.heroes[entry.id]
 		for tier in entry.promotions.size():
 			var option: Variant = entry.promotions[tier]
-			if not Profile._integer(option) or option < 0 or option >= Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][tier].size():
+			if not Profile._integer(option) or option < 0 or option >= Growth.DATA.subclasses[hero["class"]][tier].size():
 				return false
-			if entry.xp < Growth.xp_at(int(Growth.DATA.promotion_levels[tier])):
+			var threshold := Growth.milestone(hero.rarity, tier)
+			if data.version < SAVE_VERSION:
+				entry.absorb_lv = maxi(entry.absorb_lv, threshold)
+			elif entry.absorb_lv < threshold:
 				return false
 			entry.promotions[tier] = int(option)
-		if not entry.get("imprints") is Array or entry.imprints.size() > Growth.unlocked_slots(Growth.level(entry)):
+		if not entry.get("imprints") is Array or entry.imprints.size() > 5:
 			return false
 		var seen := {}
 		for id: Variant in entry.imprints:
-			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id) or id == native_imprint(entry):
+			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id):
 				return false
 			seen[id] = true
 		var ranks: Variant = entry.get("imprint_ranks", {})
 		if not ranks is Dictionary:
 			return false
+		if data.version < SAVE_VERSION:
+			var old_native: String = Growth.DATA.native_imprints[hero["class"]]["N"]
+			entry.native_rank = ranks.get(old_native, 1)
+			if not seen.has(old_native):
+				ranks.erase(old_native)
+		if not Profile._integer(entry.get("native_rank", 1)) or not int(entry.get("native_rank", 1)) in range(1, Growth.MAX_SKILL_RANK + 1):
+			return false
 		for id: Variant in ranks:
-			if (id != native_imprint(entry) and not seen.has(id)) or not Profile._integer(ranks[id]) or not (1 <= ranks[id] and ranks[id] <= Growth.MAX_SKILL_RANK):
+			if not seen.has(id) or not Profile._integer(ranks[id]) or not (1 <= ranks[id] and ranks[id] <= Growth.MAX_SKILL_RANK):
 				return false
 			ranks[id] = int(ranks[id])
 		entry.imprint_ranks = ranks
@@ -1349,14 +1524,16 @@ func _validate_run(data: Dictionary) -> bool:
 			return false
 		for slot: String in outcome.survivors:
 			var ratio: Variant = outcome.survivors[slot]
-			if not slot.is_valid_int() or int(slot) < 0 or int(slot) >= data.capacity or data.army[int(slot)].is_empty():
+			if not slot.is_valid_int() or int(slot) < 0 or int(slot) >= data.army.size() or data.army[int(slot)].is_empty():
 				return false
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false
 		if data.battle_id != "" and outcome.get("attempt_id", "") != data.battle_id:
 			return false
 	data.pending = outcome
-	data.merge({"crystal_fraction": 0.0})
+	data.merge({"crystal_fraction": 0.0, "conversion_carry": 0})
+	if not Profile._integer(data.conversion_carry) or data.conversion_carry < 0 or data.conversion_carry >= 100:
+		return false
 	if not (data.crystal_fraction is float or data.crystal_fraction is int) or data.crystal_fraction < 0.0 or data.crystal_fraction >= 1.0:
 		return false
 	if not data.has("research_snapshot") and data.version < 7:
@@ -1375,13 +1552,13 @@ func _validate_run(data: Dictionary) -> bool:
 	if not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
 		return false
 	var ongoing: bool = data.result.is_empty()
-	if not data.has("relic_shop") and data.version < 7:
+	if data.version < 11:
+		var old: Variant = data.get("relic_shop", {})
+		if not old is Dictionary:
+			return false
 		var migrated_shop := Shop.new()
-		migrated_shop.offer_count = shop.offer_count
 		migrated_shop.rarity_weights = shop.rarity_weights
-		migrated_shop.reset(ongoing)
-		if ongoing:
-			migrated_shop.refresh(int(data.wave), data.run_id)
+		migrated_shop.migrate(old, ongoing, int(data.wave), data.run_id, bonus("shop_discount"))
 		data.relic_shop = migrated_shop.state
 	if not shop.valid(data.get("relic_shop"), int(data.wave), ongoing):
 		return false
