@@ -140,7 +140,7 @@ func refresh_preview() -> void:
 	queue_redraw()
 
 func celebrate(slot: int, tint: Color) -> void:
-	if not Settings.decorative() or slot < 0 or slot >= run.capacity:
+	if not Settings.decorative() or slot < 0 or slot >= run.army.size():
 		return
 	celebration = {"position": run.deployment_position(slot), "tint": tint}
 	pulse = 0.0
@@ -168,7 +168,7 @@ func _begin_pointer(index: int, point: Vector2) -> void:
 		accept_event()
 		return
 	dragged_slot = _hit(point, -1, false, true)
-	if dragged_slot >= 0 and selected >= 0 and selected < run.capacity and not run.unit_key(selected).is_empty():
+	if dragged_slot >= 0 and selected >= 0 and selected < run.army.size() and not run.unit_key(selected).is_empty():
 		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
 			dragged_slot = selected
@@ -198,7 +198,7 @@ func _input(event: InputEvent) -> void:
 func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false) -> int:
 	var best := -1
 	var distance := 40.0
-	for slot in run.capacity:
+	for slot in run.army.size():
 		if slot == exclude or run.unit_key(slot).is_empty():
 			continue
 		var gap := ground_point(run.deployment_position(slot)).distance_to(point)
@@ -207,15 +207,15 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			distance = gap
 	if cycle and best >= 0 and selected >= 0 and not run.unit_key(selected).is_empty():
 		if ground_point(run.deployment_position(selected)).distance_to(point) <= distance + 7.0:
-			for offset in range(1, run.capacity + 1):
-				var slot := (selected + offset) % run.capacity
+			for offset in range(1, run.army.size() + 1):
+				var slot := (selected + offset) % run.army.size()
 				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
 					return slot
 	if best < 0 and include_sprite:
 		# Keep the existing ground hit priority. A tap higher on the art
 		# selects the frontmost character whose enlarged sprite it touches.
 		var front := -INF
-		for slot in run.capacity:
+		for slot in run.army.size():
 			if slot == exclude or run.unit_key(slot).is_empty():
 				continue
 			var anchor := ground_point(run.deployment_position(slot))
@@ -279,18 +279,18 @@ func _release_pointer(point: Vector2) -> void:
 	var key := drag_key
 	var target := run.unit_key(drop_slot)
 	var valid_drop := not drop_preview.is_empty()
+	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
-		if absorbing:
-			if valid_drop:
-				absorption_dropped.emit(key, target)
-		else:
+		if absorbing and valid_drop:
+			absorption_dropped.emit(key, target)
+		elif not absorbing or empty_ground:
 			deployed.emit(key, destination)
 	elif point.distance_to(press_point) < DRAG_DISTANCE:
-		picked.emit(_hit(point, -1, not absorbing or source < run.capacity, true))
+		picked.emit(_hit(point, -1, not absorbing, true))
 
 func cancel_pointer() -> void:
 	var had_preview := not drop_preview.is_empty()
@@ -473,7 +473,7 @@ func _draw() -> void:
 		var badge := Rect2(point + Vector2(-56, -108), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
-		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d XP" % drop_preview.gain, HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
+		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d / +%d LV" % [drop_preview.gain, drop_preview.conversion_gain], HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
 	var illustrated_relics: Array[int] = []
 	if battle != null:
 		illustrated_relics = _draw_premium_effects()

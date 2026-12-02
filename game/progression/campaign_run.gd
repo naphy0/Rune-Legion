@@ -5,7 +5,7 @@ const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 11
+const SAVE_VERSION := 12
 const Campaign := Profile.Campaign
 const Store := Profile.Store
 
@@ -577,12 +577,12 @@ func call_starter() -> bool:
 static func new_recruit(id: int) -> Dictionary:
 	return {
 		"id": id, "uid": Crypto.new().generate_random_bytes(16).hex_encode(),
-		"xp": 0, "locked": false, "hp_ratio": 1.0, "stars": 0,
+		"absorb_lv": 1, "locked": false, "hp_ratio": 1.0, "stars": 0,
 		"imprints": [], "imprint_ranks": {}, "promotions": []
 	}
 
 func nudge(reel: int, reverse := false) -> Dictionary:
-	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or overflow() > 0 or reel < 0 or reel > 2:
+	if not can_manage_cores() or has_core_offer() or nudges_remaining() == 0 or grid.size() != 9 or reel < 0 or reel > 2:
 		return {}
 	if reverse and not cores.equipped("reverse"):
 		return {}
@@ -670,8 +670,7 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 		army.append(entry)
 	else:
 		army[slot] = entry
-	if slot < capacity:
-		_place_new_recruit(entry, slot)
+	_place_new_recruit(entry, slot)
 	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
 		"original_rarity": rarity, "basis_points": roundi(float(distribution[index]) * 10000), "extra": extra}
 	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
@@ -707,19 +706,26 @@ const DEPLOYMENT := Rect2(60, 105, 400, 491)
 const LEGACY_DEPLOYMENT_HEIGHT := 475.0
 
 static func default_deployment(slot: int) -> Vector2:
-	return Vector2(310 - floori(slot / 5.0) * 105 - (slot % 2) * 23, 123 + (slot % 5) * 105).clamp(DEPLOYMENT.position, DEPLOYMENT.end)
+	var column := slot % 5
+	@warning_ignore("integer_division")
+	var row := (slot / 5) % 6
+	const ROWS := [0.66, 0.25, 0.87, 0.46, 0.08, 0.98]
+	return DEPLOYMENT.position + Vector2(0.14 + 0.18 * column, ROWS[row]) * DEPLOYMENT.size
 
 func _place_new_recruit(entry: Dictionary, slot: int) -> void:
-	var column := slot % 5
-	var row := floori(slot / 5.0)
-	var height_ratio := LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
-	entry.deployment = [0.14 + 0.18 * column, (0.68 - 0.43 * row) * height_ratio]
-	# A free default may already be occupied after a drag. Prefer nearby empty ground.
-	var position := DEPLOYMENT.position + Vector2(entry.deployment[0], entry.deployment[1]) * DEPLOYMENT.size
-	for other in capacity:
-		if other != slot and not unit_key(other).is_empty() and deployment_position(other).distance_to(position) < 25.0:
-			entry.deployment[1] += 0.14 * height_ratio
-			return
+	var position := default_deployment(slot)
+	for offset in 30:
+		var candidate := default_deployment(slot + offset)
+		var occupied := false
+		for other in army.size():
+			if other != slot and not army[other].is_empty() and valid_deployment(army[other].get("deployment")) and deployment_position(other).distance_to(candidate) < 25.0:
+				occupied = true
+				break
+		if not occupied:
+			position = candidate
+			break
+	var normalized := (position - DEPLOYMENT.position) / DEPLOYMENT.size
+	entry.deployment = [normalized.x, normalized.y]
 
 static func valid_deployment(value: Variant) -> bool:
 	if not value is Array or value.size() != 2:
@@ -738,7 +744,7 @@ func deployment_position(slot: int) -> Vector2:
 
 func deploy(key: String, point: Vector2) -> bool:
 	var slot := slot_for(key)
-	if not can_manage_cores() or has_core_offer() or slot < 0 or slot >= capacity:
+	if not can_manage_cores() or has_core_offer() or slot < 0:
 		return false
 	if not point.is_finite() or point != point.clamp(DEPLOYMENT.position, DEPLOYMENT.end):
 		return false
@@ -761,23 +767,13 @@ func arrange(source: int, target: int) -> void:
 	var entry := army[source]
 	army[source] = army[target]
 	army[target] = entry
-	compact_reserves()
+	_trim_empty_slots()
 	if not save():
 		army.assign(before)
 
-func compact_reserves() -> void:
-	for index in range(capacity, army.size()):
-		if army[index].is_empty():
-			continue
-		var free_slot := army.find({})
-		if free_slot >= 0 and free_slot < capacity:
-			army[free_slot] = army[index]
-			if not valid_deployment(army[free_slot].get("deployment")):
-				_place_new_recruit(army[free_slot], free_slot)
-			army[index] = {}
-	for index in range(army.size() - 1, capacity - 1, -1):
-		if army[index].is_empty():
-			army.remove_at(index)
+func _trim_empty_slots() -> void:
+	while army.size() > capacity and army.back().is_empty():
+		army.pop_back()
 
 func unit_key(slot: int) -> String:
 	return army[slot].get("uid", "") if _valid_slot(slot) else ""
@@ -788,14 +784,19 @@ func slot_for(key: String) -> int:
 	return army.find_custom(func(entry): return entry.get("uid", "") == key)
 
 func native_imprint(entry: Dictionary) -> String:
-	return Growth.DATA.native_imprints.get(CATALOG.heroes[entry.id]["class"], "")
+	var hero: Dictionary = CATALOG.heroes[entry.id]
+	return Growth.DATA.native_imprints[hero["class"]][hero.rarity]
+
+func promotion_threshold(slot: int) -> int:
+	var entry := army[slot]
+	return Growth.milestone(CATALOG.heroes[entry.id].rarity, entry.promotions.size())
 
 func promotion_options(slot: int) -> Array:
 	if unit_key(slot).is_empty():
 		return []
 	var entry := army[slot]
-	var threshold := Growth.milestone(entry)
-	if threshold == 0 or entry.xp < Growth.xp_at(threshold):
+	var threshold := promotion_threshold(slot)
+	if threshold == 0 or entry.absorb_lv < threshold:
 		return []
 	var tier: int = entry.promotions.size()
 	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][tier]
@@ -821,63 +822,43 @@ func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	return false
 
 func absorb_value(source: int, target: int) -> int:
-	return int(_absorption_experience(source, target).get("total", 0))
-
-func _absorption_experience(source: int, target: int) -> Dictionary:
 	if not can_manage_cores() or has_core_offer() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
-		return {}
+		return 0
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
-		return {}
+		return 0
 	var donor := army[source]
-	var rarity: String = CATALOG.heroes[donor.id].rarity
-	var balance: Dictionary = Growth.DATA.experience
-	var base := int(balance.source_base_by_rarity[rarity])
 	@warning_ignore("integer_division")
-	var transferred := int(donor.xp) * int(balance.source_transfer_percent) / 100
-	var awakening := int(balance.awakening_bonus) * stat_profile().level("awakening")
-	# Only fresh XP receives research multipliers. Stored donor XP transfers exactly once.
-	var awakening_bonus := float(awakening if awakening > 0 else Profile.Research.DATA.awakening_reference_xp) * bonus("awakening_xp")
-	var new_xp := roundi((base * (1.0 + bonus("training_xp")) + awakening + awakening_bonus) * (1.0 + bonus("absorb_xp")))
-	new_xp += int(bonus("absorb_flat"))
-	var experience := {"rarity": rarity, "base": base, "accumulated": transferred,
-		"awakening": awakening, "total": new_xp + transferred}
-	if new_xp > base + awakening:
-		experience.research = new_xp - base - awakening
-	return experience
+	var gain := 1 + int(donor.absorb_lv) / 3
+	for id: String in donor.imprints:
+		gain += Growth.unlocked_slots(Growth.DATA.imprints[id].rarity) + int(donor.imprint_ranks.get(id, 1)) - 1
+	return gain
 
-# The UI and scripted tutorial both use stable instance keys and this preview/commit pair.
+# The offered native imprint is separate from the donor's equipped imprints.
 func preview_absorption(target_key: String, source_key: String) -> Dictionary:
 	var target := slot_for(target_key)
 	var source := slot_for(source_key)
-	var experience := _absorption_experience(source, target)
-	if experience.is_empty() or experience.total <= 0:
+	var gain := absorb_value(source, target)
+	if gain == 0:
 		return {}
 	var recipient := army[target]
 	var donor := army[source]
-	var projected := recipient.duplicate()
-	projected.xp += experience.total
-	var skills := unit_skill_ranks(donor)
-	var known := unit_skill_ranks(recipient)
-	var slots := Growth.unlocked_slots(Growth.level(projected))
+	var offered := native_imprint(donor)
+	var conversion := int(Growth.DATA.conversion_levels[CATALOG.heroes[donor.id].rarity])
+	var slots := Growth.unlocked_slots(CATALOG.heroes[recipient.id].rarity)
+	var matching: int = recipient.imprints.find(offered)
+	var rank: int = recipient.imprint_ranks.get(offered, 1) if matching >= 0 else 0
 	var options: Array[Dictionary] = []
-	for id: String in skills:
-		var current: int = known.get(id, 0)
-		if id == native_imprint(recipient):
-			continue
-		if current > 0:
-			if current == skills[id] and current < Growth.MAX_SKILL_RANK:
-				options.append({"id": id, "replace": -1, "rank": current + 1, "upgrade": true})
-			continue
-		if recipient.imprints.size() < slots:
-			options.append({"id": id, "replace": -1, "rank": skills[id], "upgrade": false})
+	if matching >= 0 and rank < Growth.MAX_SKILL_RANK:
+		options.append({"id": offered, "replace": -1, "rank": rank + 1, "upgrade": true})
+	elif matching < 0 and recipient.imprints.size() < slots:
+		options.append({"id": offered, "replace": -1, "rank": 1, "upgrade": false})
+	elif matching < 0:
 		for index in recipient.imprints.size():
-			options.append({"id": id, "replace": index, "rank": skills[id], "upgrade": false})
-	var candidates: Array = []
-	for option in options:
-		if option.id not in candidates:
-			candidates.append(option.id)
-	return {"gain": experience.total, "experience": experience, "level": Growth.level(projected),
-		"imprints": candidates, "slots": slots, "skill_options": options}
+			options.append({"id": offered, "replace": index, "rank": 1, "upgrade": false})
+	# Replacing a different slot at max rank would introduce a duplicate; conversion stays available.
+	return {"gain": gain, "conversion_gain": gain + conversion, "level": recipient.absorb_lv + gain,
+		"conversion_level": recipient.absorb_lv + gain + conversion, "offered": offered,
+		"slots": slots, "skill_options": options}
 
 func unit_skill_ranks(entry: Dictionary) -> Dictionary:
 	var ranks := {}
@@ -906,7 +887,7 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	var previous := army.duplicate(true)
 	var core_previous := cores.state.duplicate(true)
 	var donor_class: String = CATALOG.heroes[army[source].id]["class"]
-	recipient.xp += preview.gain
+	recipient.absorb_lv += preview.conversion_gain if imprint.is_empty() else preview.gain
 	if not choice.is_empty():
 		var ranks: Dictionary = recipient.get("imprint_ranks", {})
 		if not choice.upgrade:
@@ -918,7 +899,7 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 		ranks[imprint] = choice.rank
 		recipient.imprint_ranks = ranks
 	army[source] = {}
-	compact_reserves()
+	_trim_empty_slots()
 	cores.begin_action()
 	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class})
 	var random_state := rng.state
@@ -934,12 +915,21 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	cores.begin_action()
 	return false
 
+func imprint_effect(id: String, rank: int) -> Dictionary:
+	var effect := Growth.skill_definition(id, rank)
+	if effect.effect != "volley":
+		effect.value = float(effect.value) * (1.0 + bonus("imprint_power"))
+	return effect
+
+func imprint_text(id: String, rank: int) -> String:
+	var effect := imprint_effect(id, rank)
+	return "%s %s · %s" % [effect.name, Growth.rank_name(rank), Growth.effect_text(effect)]
+
 func stat_growth(entry: Dictionary) -> Dictionary:
-	var multiplier := {}
-	var level := Growth.level(entry)
-	for stat: String in Growth.DATA.growth_per_level:
-		multiplier[stat] = 1.0 + float(Growth.DATA.growth_per_level[stat]) * (level - 1)
-	multiplier.speed = maxf(multiplier.speed, 1.0 + 0.25 * (int(entry.get("legacy_level", 1)) - 1))
+	var multiplier := Growth.level_growth(entry.absorb_lv)
+	multiplier.defense = 1.0
+	# Attack cadence uses the unrounded growth factor in Battle.attack_period.
+	multiplier.speed = 1.0
 	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]]
 	for tier in entry.promotions.size():
 		var choice: Dictionary = options[tier][entry.promotions[tier]]
@@ -951,7 +941,8 @@ func hero_at(slot: int) -> Dictionary:
 	if hero.is_empty():
 		return hero
 	var entry := army[slot]
-	hero.level = Growth.level(entry)
+	hero.level = entry.absorb_lv
+	hero.absorb_haste = Growth.level_growth(entry.absorb_lv).speed
 	hero.native_imprint = native_imprint(entry)
 	hero.subclass = hero["class"]
 	hero.visual_stage = entry.promotions.size()
@@ -961,12 +952,13 @@ func hero_at(slot: int) -> Dictionary:
 		hero.subclass = subclasses[hero.visual_stage - 1][entry.promotions[0]].name
 	hero.combat_effects = {}
 	hero.imprint_skills = unit_skill_ranks(entry)
+	hero.native_rank = int(entry.get("native_rank", 1))
 	hero.unit_skills = hero.imprint_skills.duplicate()
-	if not hero.native_imprint.is_empty():
-		hero.unit_skills[hero.native_imprint] = int(entry.imprint_ranks.get(hero.native_imprint, 1))
-	for id: String in hero.unit_skills:
-		var skill := Growth.skill_definition(id, hero.unit_skills[id])
-		_add_effect(hero.combat_effects, skill, 1.0 if skill.effect == "volley" else 1.0 + bonus("imprint_power"))
+	for id: String in hero.imprint_skills:
+		_add_effect(hero.combat_effects, imprint_effect(id, hero.imprint_skills[id]))
+	_add_effect(hero.combat_effects, imprint_effect(hero.native_imprint, hero.native_rank))
+	if not hero.unit_skills.has(hero.native_imprint):
+		hero.unit_skills[hero.native_imprint] = hero.native_rank
 	for tier in entry.promotions.size():
 		var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
 		_add_effect(hero.combat_effects, choice)
@@ -978,8 +970,8 @@ func hero_at(slot: int) -> Dictionary:
 		hero.speed = roundi(hero.speed * (1.0 + bonus("promoted_speed")))
 	return hero
 
-static func _add_effect(effects: Dictionary, definition: Dictionary, scale := 1.0) -> void:
-	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value) * scale
+static func _add_effect(effects: Dictionary, definition: Dictionary) -> void:
+	effects[definition.effect] = effects.get(definition.effect, 0.0) + float(definition.value)
 
 func promotion(hero: Dictionary) -> String:
 	return hero.get("subclass", hero["class"])
@@ -1026,7 +1018,7 @@ func modifier(effect: String) -> float:
 	return float(definition.value) if definition.get("effect") == effect else 0.0
 
 func begin_battle() -> bool:
-	if not active or not pending.is_empty() or has_core_offer() or overflow() > 0 or next_promotion() >= 0:
+	if not active or not pending.is_empty() or has_core_offer() or next_promotion() >= 0:
 		return false
 	if not battle_id.is_empty():
 		return true
@@ -1212,7 +1204,7 @@ func settle_pending() -> bool:
 
 func snapshot() -> Dictionary:
 	var saved_army := army.duplicate(true)
-	for slot in mini(capacity, saved_army.size()):
+	for slot in saved_army.size():
 		var entry: Dictionary = saved_army[slot]
 		if not entry.is_empty() and not valid_deployment(entry.get("deployment")):
 			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
@@ -1271,15 +1263,19 @@ func load_run() -> bool:
 		recovered_checkpoint = candidate.path != save_path
 		_restore_snapshot(data)
 		profile.campaign_active = active
+		if data.version < SAVE_VERSION:
+			for slot in army.size():
+				if not army[slot].is_empty() and not valid_deployment(army[slot].get("deployment")):
+					_place_new_recruit(army[slot], slot)
 		if pending.is_empty():
-			compact_reserves()
+			_trim_empty_slots()
 		if data.version < SAVE_VERSION:
 			save()
 		return true
 	return false
 
 func _validate_run(data: Dictionary) -> bool:
-	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, SAVE_VERSION]:
+	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, SAVE_VERSION]:
 		return false
 	if data.version < 7:
 		data.merge({"chapter_id": "", "modifier_id": "", "wave_essence": 0, "battle_id": "", "battle_seed": "", "rng_state": str(hash(data.get("run_id", "")))})
@@ -1337,60 +1333,75 @@ func _validate_run(data: Dictionary) -> bool:
 			continue
 		if not Profile._integer(entry.get("id")) or entry.id < 0 or entry.id >= CATALOG.heroes.size():
 			return false
-		if not Profile._integer(entry.get("xp")) or entry.xp < 0 or not entry.get("locked") is bool:
+		if not entry.get("locked") is bool:
 			return false
 		if not (entry.get("hp_ratio") is float or entry.get("hp_ratio") is int) or entry.hp_ratio <= 0 or entry.hp_ratio > 1:
 			return false
 		entry.id = int(entry.id)
-		entry.xp = int(entry.xp)
-		if data.version == 1:
-			if not Profile._integer(entry.get("rank")) or entry.rank < 1:
+		if data.version < SAVE_VERSION:
+			if not Profile._integer(entry.get("xp", 0)) or entry.get("xp", 0) < 0:
 				return false
-			var migrated := new_recruit(entry.id)
-			migrated.merge(entry, true)
-			migrated.legacy_level = int(entry.rank)
-			migrated.erase("rank")
-			entry = migrated
-			data.army[slot] = entry
+			var previous_level: Variant = entry.get("rank" if data.version == 1 else "legacy_level", 1)
+			if not Profile._integer(previous_level) or previous_level < 1:
+				return false
+			var legacy_lv := maxi(int(previous_level), Growth.legacy_level(int(entry.get("xp", 0))))
+			if data.version == 1:
+				var migrated := new_recruit(entry.id)
+				migrated.merge(entry, true)
+				entry = migrated
+				data.army[slot] = entry
+			entry.absorb_lv = legacy_lv
+			entry.erase("xp")
+			entry.erase("legacy_level")
+			entry.erase("rank")
+		if not Profile._integer(entry.get("absorb_lv")) or entry.absorb_lv < 1:
+			return false
+		entry.absorb_lv = int(entry.absorb_lv)
 		if not entry.get("uid") is String or entry.uid.length() != 32 or keys.has(entry.uid):
 			return false
 		keys[entry.uid] = true
 		if valid_deployment(entry.get("deployment")):
 			if data.version < 8:
 				entry.deployment[1] = float(entry.deployment[1]) * LEGACY_DEPLOYMENT_HEIGHT / DEPLOYMENT.size.y
-		elif slot < int(data.capacity):
-			var normalized := (default_deployment(slot) - DEPLOYMENT.position) / DEPLOYMENT.size
-			entry.deployment = [normalized.x, normalized.y]
+		elif data.version >= SAVE_VERSION:
+			return false
 		if not Profile._integer(entry.get("stars")) or entry.stars < 0:
 			return false
 		entry.stars = int(entry.stars)
-		if not Profile._integer(entry.get("legacy_level", 1)) or entry.get("legacy_level", 1) < 1:
+		if not entry.get("promotions") is Array or entry.promotions.size() > 2:
 			return false
-		if not entry.get("promotions") is Array or entry.promotions.size() > Growth.DATA.promotion_levels.size():
-			return false
+		var hero: Dictionary = CATALOG.heroes[entry.id]
 		for tier in entry.promotions.size():
 			var option: Variant = entry.promotions[tier]
-			if not Profile._integer(option) or option < 0 or option >= Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]][tier].size():
+			if not Profile._integer(option) or option < 0 or option >= Growth.DATA.subclasses[hero["class"]][tier].size():
 				return false
-			if entry.xp < Growth.xp_at(int(Growth.DATA.promotion_levels[tier])):
+			var threshold := Growth.milestone(hero.rarity, tier)
+			if data.version < SAVE_VERSION:
+				entry.absorb_lv = maxi(entry.absorb_lv, threshold)
+			elif entry.absorb_lv < threshold:
 				return false
 			entry.promotions[tier] = int(option)
-		if not entry.get("imprints") is Array or entry.imprints.size() > Growth.unlocked_slots(Growth.level(entry)):
+		if not entry.get("imprints") is Array or entry.imprints.size() > 5:
 			return false
 		var seen := {}
 		for id: Variant in entry.imprints:
-			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id) or id == native_imprint(entry):
+			if not id is String or not Growth.DATA.imprints.has(id) or seen.has(id):
 				return false
 			seen[id] = true
 		var ranks: Variant = entry.get("imprint_ranks", {})
 		if not ranks is Dictionary:
 			return false
+		if data.version < SAVE_VERSION:
+			var old_native: String = Growth.DATA.native_imprints[hero["class"]]["N"]
+			entry.native_rank = ranks.get(old_native, 1)
+			if not seen.has(old_native):
+				ranks.erase(old_native)
+		if not Profile._integer(entry.get("native_rank", 1)) or not int(entry.get("native_rank", 1)) in range(1, Growth.MAX_SKILL_RANK + 1):
+			return false
 		for id: Variant in ranks:
-			var native: bool = id == native_imprint(entry)
-			var max_rank := Growth.LEGACY_NATIVE_MAX_RANK if native or data.version < 10 else Growth.MAX_SKILL_RANK
-			if (not native and not seen.has(id)) or not Profile._integer(ranks[id]) or not (1 <= ranks[id] and ranks[id] <= max_rank):
+			if not seen.has(id) or not Profile._integer(ranks[id]) or not (1 <= ranks[id] and ranks[id] <= Growth.MAX_SKILL_RANK):
 				return false
-			ranks[id] = int(ranks[id]) if native else mini(int(ranks[id]), Growth.MAX_SKILL_RANK)
+			ranks[id] = int(ranks[id])
 		entry.imprint_ranks = ranks
 	if not data.get("grid") is Array or not data.grid.size() in [0, 9] or data.grid.any(func(symbol): return symbol not in CATALOG.classes and symbol != Cores.WILD):
 		return false
@@ -1408,7 +1419,7 @@ func _validate_run(data: Dictionary) -> bool:
 			return false
 		for slot: String in outcome.survivors:
 			var ratio: Variant = outcome.survivors[slot]
-			if not slot.is_valid_int() or int(slot) < 0 or int(slot) >= data.capacity or data.army[int(slot)].is_empty():
+			if not slot.is_valid_int() or int(slot) < 0 or int(slot) >= data.army.size() or data.army[int(slot)].is_empty():
 				return false
 			if not (ratio is float or ratio is int) or ratio <= 0 or ratio > 1:
 				return false

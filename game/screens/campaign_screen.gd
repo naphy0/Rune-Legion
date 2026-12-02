@@ -64,18 +64,16 @@ var detail: Label
 var character_stats: Panel
 var character_name: Label
 var character_rarity: Label
-var character_xp: ProgressBar
-var character_xp_text: Label
+var character_level_text: Label
+var character_native_text: Label
 var inspection_cards: Array[Dictionary] = []
 var imprint_panel: Panel
 var imprint_source: Label
 var imprint_effect: Label
-var imprint_choices: Array[Button] = []
 var imprint_convert: Button
 var imprint_cancel: Button
 var preview_source := ""
 var preview_target := ""
-var selected_imprint := ""
 var machine: Control
 var odds_panel: Control
 var hero_panel: Control
@@ -88,7 +86,6 @@ var odds_return_button: Button
 var animation_rng := RandomNumberGenerator.new()
 var grid: Grid
 var field: Field
-var formation_row: HFlowContainer
 var spin_button: Button
 var wave_button: Button
 var pause_button: Button
@@ -111,9 +108,10 @@ var absorb_indicator: Label
 var absorb_instruction: Label
 var absorb_caption: Label
 var absorb_clock := 0.0
-var tutorial_absorption_gain := 0
-var reserve_scroll: ScrollContainer
+var tutorial_absorption_levels := 0
 var absorption_mode := false
+var manual_absorption := false
+var forced_absorption := false
 var promotion_button: Button
 var growth_dialog := false
 var covered_focus: Array[Control] = []
@@ -294,15 +292,12 @@ func _ready() -> void:
 	lock_button = prep_button(hero_panel, "", _lock, Rect2(282, 46, 39, 33), "secondary", "lock")
 	character_rarity = UI.label("", 17, UI.GOLD)
 	place(hero_panel, character_rarity, 16, 81, 305, 27)
-	character_xp = ProgressBar.new()
-	character_xp.show_percentage = false
-	character_xp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	character_xp.add_theme_stylebox_override("background", UI.surface(Color("#100b1b"), Color("#59406c"), 5))
-	character_xp.add_theme_stylebox_override("fill", UI.surface(Color("#9854da"), Color("#dda5ff"), 5))
-	place(hero_panel, character_xp, 16, 112, 305, 12)
-	character_xp_text = UI.label("", 16, UI.IVORY)
-	place(hero_panel, character_xp_text, 16, 125, 305, 24)
-	place(hero_panel, UI.label("Imprints", 21, UI.GOLD, true), 16, 157, 305, 26)
+	character_level_text = UI.label("", 16, UI.IVORY)
+	place(hero_panel, character_level_text, 16, 109, 305, 24)
+	character_native_text = UI.label("", 15, UI.MUTED)
+	character_native_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	place(hero_panel, character_native_text, 16, 134, 305, 20)
+	place(hero_panel, UI.label("Inherited Imprints", 21, UI.GOLD, true), 16, 157, 305, 26)
 	for index in 5:
 		var card := panel(hero_panel, 16, 185 + index * 83, 305, 76)
 		var icon := Art.image(null)
@@ -403,14 +398,6 @@ func _ready() -> void:
 	summon_scroll.add_child(summon_rows)
 	place(summon_panel, summon_scroll, 19, 66, 354, 54)
 	core_panel = CorePanel.new(self, machine, stage_panel)
-	formation_row = HFlowContainer.new()
-	formation_row.add_theme_constant_override("h_separation", 7)
-	formation_row.add_theme_constant_override("v_separation", 5)
-	reserve_scroll = ScrollContainer.new()
-	reserve_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	formation_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reserve_scroll.add_child(formation_row)
-	place(stage_panel, reserve_scroll, 690, 533, 430, 100)
 	overflow_label = UI.label("", 20, Color("#ffadb6"))
 	place(stage_panel, overflow_label, 690, 493, 696, 34)
 	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -509,7 +496,10 @@ func status(message: String) -> void:
 func refresh() -> void:
 	var preparing := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
 	var overflow := run.overflow()
+	forced_absorption = run.active and battle == null and overflow > 0
+	absorption_mode = forced_absorption or manual_absorption
 	var absorbing := absorption_mode or not absorb_target.is_empty()
+	var reviewing := not absorb_target.is_empty()
 	var promotion_slot := run.next_promotion()
 	var pending_promotion := promotion_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
@@ -531,8 +521,7 @@ func refresh() -> void:
 	cascade_label.visible = not starter_button.visible
 	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
-	reserve_scroll.visible = overflow > 0 and battle == null
-	overflow_label.text = "%d in reserve · Absorb an ally to free space" % overflow if overflow > 0 else ""
+	overflow_label.text = "%d over capacity · Absorb an ally or fight" % overflow if overflow > 0 and battle == null else ""
 	if pending_promotion and overflow == 0:
 		overflow_label.text = "Promotion ready · Select the highlighted character"
 	if odds_panel.visible:
@@ -540,19 +529,19 @@ func refresh() -> void:
 	spin_button.text = "Spin  ·  %d Gold" % run.spin_cost()
 	spin_button.disabled = not preparing or absorbing or not run.can_spin()
 	info_button.disabled = not preparing or absorbing
-	wave_button.disabled = not preparing or absorbing or pending_promotion or overflow > 0 or run.army_count() == 0
+	wave_button.disabled = not preparing or reviewing or pending_promotion or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
 	wave_button.tooltip_text = "Recruit a hero before fighting." if run.army_count() == 0 else "Start battle · %s" % run.wave_kind()
-	campaign_button.disabled = absorbing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
+	campaign_button.disabled = reviewing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
 	research_button.disabled = campaign_button.disabled
-	shop_button.disabled = not preparing or absorbing
+	shop_button.disabled = not preparing or reviewing
 	help_button.disabled = battle != null or rolling or absorbing or not _tutorial_enabled()
 	relic_shop_panel.refresh_bar()
 	_refresh_battle_controls()
 	var reverse := run.cores.equipped("reverse")
 	for reel in 3:
 		var item := nudge_buttons[reel]
-		item.disabled = not preparing or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty() or overflow > 0
+		item.disabled = not preparing or reviewing or run.nudges_remaining() == 0 or run.grid.is_empty()
 		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "Nudge down"
 		item.size.x = 50 if reverse else 102
@@ -560,43 +549,18 @@ func refresh() -> void:
 		reverse_buttons[reel].disabled = item.disabled
 	absorb_button.disabled = not preparing
 	absorb_button.set_pressed_no_signal(absorption_mode)
-	absorb_halo.visible = absorption_mode
-	absorb_banner.visible = absorption_mode
+	absorb_halo.visible = absorption_mode and battle == null
+	absorb_banner.visible = absorption_mode and battle == null
 	core_panel.banner.position.y = 176 if absorption_mode else 112
-	absorb_caption.text = "Absorption On" if absorption_mode else "Absorption Off"
-	absorb_button.tooltip_text = "Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient"
-	absorb_button.modulate = Color("#eed4ff") if absorption_mode else Color.WHITE
+	absorb_caption.text = "Overflow Absorb" if forced_absorption else ("Absorption On" if absorption_mode else "Absorption Off")
+	absorb_button.tooltip_text = "Overflow activates absorption. Drag onto open ground to reposition." if forced_absorption else ("Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient")
+	absorb_button.modulate = Color(1.36, 0.93, 1.65) if forced_absorption else (Color("#eed4ff") if absorption_mode else Color.WHITE)
 	_refresh_character_panel(preparing)
-	for child in formation_row.get_children():
-		formation_row.remove_child(child)
-		child.queue_free()
-	for slot in range(run.capacity, run.army.size()):
-		var member := run.hero_at(slot)
-		var reserve_label := "Reserve %d" % (slot - run.capacity + 1)
-		if not member.is_empty():
-			reserve_label = "%s · %s%s" % [reserve_label, Display.unit_name(member), " 🔒" if member.locked else ""]
-		var style := "gold" if selected == slot else "secondary"
-		if not source_key.is_empty() and run.unit_key(slot) == source_key:
-			style = "battle"
-		var item := UI.button(reserve_label, style)
-		item.custom_minimum_size = Vector2(101, 47)
-		if not member.is_empty():
-			item.icon = Sprites.icon(member)
-			if style == "secondary":
-				var border := item.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-				border.border_color = Color(Display.RARITIES[member.rarity][1]).darkened(0.2)
-				item.add_theme_stylebox_override("normal", border)
-			item.add_theme_constant_override("icon_max_width", 38)
-			item.tooltip_text = "%s · %s" % [Display.unit_name(member), Display.rarity_label(member.rarity)]
-		item.add_theme_font_size_override("font_size", 16)
-		item.disabled = not preparing or not absorb_target.is_empty()
-		item.pressed.connect(_pick_reserve.bind(slot))
-		formation_row.add_child(item)
-	core_panel.refresh(preparing and not absorbing)
+	core_panel.refresh(preparing and not reviewing)
 	field.selected = promotion_slot if selected < 0 else selected
 	field.source = run.slot_for(source_key)
 	field.absorbing = absorption_mode
-	if not preparing or absorption_mode:
+	if not preparing or reviewing:
 		field.structure_to_place = ""
 	field.interactive = preparing and not growth_dialog and absorb_target.is_empty()
 	if not field.interactive:
@@ -667,8 +631,8 @@ func _update_tutorial() -> void:
 		"victory": run.wave > 1, "reinforce": run.wave > 1 and run.can_spin(),
 		"essence": _has_tutorial_offer(false), "judgment": run.wave_kind() != "Wave",
 		"resume": run.highest > 0,
-		"nudge": not run.grid.is_empty() and run.nudges_remaining() > 0 and run.overflow() == 0,
-		"battle": run.army_count() > 0 and run.overflow() == 0 and not promotion_ready,
+		"nudge": not run.grid.is_empty() and run.nudges_remaining() > 0,
+		"battle": run.army_count() > 0 and not promotion_ready,
 		"absorb_drag_v2": pair.x >= 0,
 		"overflow": run.overflow() > 0 and _can_teach_capacity(), "core": core_panel.sockets.any(func(socket): return not socket.disabled),
 		"duplicate": has_upgrade, "relic": owned, "promotion": promotion_ready,
@@ -678,14 +642,14 @@ func _update_tutorial() -> void:
 	var lesson := tutorial.next_lesson(facts)
 	guide.absorption_pair = Vector2i(-1, -1)
 	var lesson_id: String = lesson.get("id", "")
-	if safe and absorption_mode and tutorial_absorption_gain > 0 and not tutorial.profile.tutorial.get("skip_all", false):
-		lesson = {"title": "%d XP gained" % tutorial_absorption_gain, "text": "Tap the absorption icon again to return to normal placement.",
+	if safe and manual_absorption and not forced_absorption and tutorial_absorption_levels > 0 and not tutorial.profile.tutorial.get("skip_all", false):
+		lesson = {"title": "+%d Absorb LV" % tutorial_absorption_levels, "text": "Tap the absorption icon again to return to normal placement.",
 			"target": "absorb", "required": true, "feedback": true}
 	elif lesson_id == Tutorial.ABSORPTION_LESSON:
 		lesson = lesson.duplicate()
 		if absorption_mode:
 			lesson.title = "Drag, then release"
-			lesson.text = "Drag the highlighted source onto the target. Release to choose a skill transfer or convert to XP."
+			lesson.text = "Drag the highlighted source onto the target. Release to transfer the native imprint or convert it to Absorb LV."
 			lesson.target = "absorb_drag"
 			guide.absorption_pair = pair
 		else:
@@ -694,7 +658,7 @@ func _update_tutorial() -> void:
 		lesson = {}
 	var reels_return := odds_return_button if odds_panel.visible else return_button
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else reels_return,
-		"formation": field, "wave": wave_button, "reserves": reserve_scroll, "nudge": nudge_buttons[1], "battle": wave_button,
+		"formation": field, "wave": wave_button, "overflow_field": field, "nudge": nudge_buttons[1], "battle": wave_button,
 		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
 		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() and not promotion_button.disabled else field}
 	for socket in core_panel.sockets:
@@ -706,6 +670,8 @@ func _update_tutorial() -> void:
 			anchors.relics = socket
 			break
 	var allowed: Array[Control] = []
+	if forced_absorption and not wave_button.disabled:
+		allowed.append(wave_button)
 	match lesson_id:
 		"promotion":
 			allowed.append(field)
@@ -716,9 +682,9 @@ func _update_tutorial() -> void:
 			if allowed.is_empty():
 				anchors.nudge = reels_return
 		"capacity":
-			anchors.reserves = reserve_scroll if absorption_mode else absorb_button
+			anchors.overflow_field = field
 			if absorption_mode:
-				allowed.append_array([absorb_button, field])
+				allowed.append_array([absorb_button, field, wave_button])
 		"relic":
 			for socket in relic_shop_panel.relic_buttons:
 				if not socket.disabled:
@@ -732,8 +698,8 @@ func _update_tutorial() -> void:
 	guide.show_lesson(lesson, anchors.get(lesson.get("target", "")), allowed)
 
 func _can_teach_capacity() -> bool:
-	for slot in range(run.capacity, run.army.size()):
-		for recipient in run.capacity:
+	for slot in run.army.size():
+		for recipient in run.army.size():
 			if run.absorb_value(slot, recipient) > 0:
 				return true
 	return false
@@ -755,11 +721,11 @@ func _guide_action(id: String, anchor: Control, allowed: Array[Control] = [], re
 func _absorption_pair() -> Vector2i:
 	var closest := INF
 	var pair := Vector2i(-1, -1)
-	for donor in run.capacity:
+	for donor in run.army.size():
 		if run.unit_key(donor).is_empty() or run.army[donor].locked:
 			continue
 		var from := Field.ground_point(run.deployment_position(donor))
-		for recipient in run.capacity:
+		for recipient in run.army.size():
 			if run.absorb_value(donor, recipient) <= 0:
 				continue
 			var distance := from.distance_to(Field.ground_point(run.deployment_position(recipient)))
@@ -822,15 +788,10 @@ func _call_starter() -> void:
 		refresh()
 
 func _character_text(hero: Dictionary) -> String:
-	var current := Growth.xp_at(hero.level)
-	var next := Growth.xp_at(int(hero.level) + 1)
-	var xp := "XP  %d / %d" % [hero.xp - current, next - current] if hero.xp >= current else "Total XP  %d / %d" % [hero.xp, next]
-	if not run.promotion_options(selected).is_empty():
-		xp = "%d XP · Promotion ready" % hero.xp
 	return "\n".join([
 		Display.unit_name(hero),
-		"%s · Level %d" % [Display.RARITIES[hero.rarity][0], hero.level],
-		"%s · Stars %d" % [xp, hero.stars],
+		"%s · Absorb LV %d" % [Display.RARITIES[hero.rarity][0], hero.level],
+		"Stars %d  ·  %d inherited slots" % [hero.stars, Growth.unlocked_slots(hero.rarity)],
 		"Health  %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
 		"Attack  %d     Defense  %d" % [hero.attack, hero.defense],
 		"Attack speed  %.2f attacks/s" % (1.0 / Battle.attack_period(hero)),
@@ -840,28 +801,21 @@ func _toggle_character_stats() -> void:
 	character_stats.visible = not character_stats.visible and not run.hero_at(selected).is_empty()
 
 func _build_imprint_panel() -> void:
-	character_stats = panel(stage_panel, 12, 54, 304, 270)
+	character_stats = panel(stage_panel, 12, 54, 304, 345)
 	character_stats.hide()
 	detail = UI.label("", 18, UI.IVORY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(character_stats, detail, 14, 10, 276, 250)
+	place(character_stats, detail, 14, 10, 276, 325)
 	imprint_panel = panel(stage_panel, 12, 150, 300, 355)
 	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	imprint_panel.hide()
-	place(imprint_panel, UI.label("Source Imprint", 25, UI.GOLD, true), 14, 9, 272, 36)
+	place(imprint_panel, UI.label("Absorption Preview", 25, UI.GOLD, true), 14, 9, 272, 36)
 	imprint_source = UI.label("", 16, UI.IVORY)
 	imprint_source.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_source, 14, 45, 272, 53)
-	for index in 5:
-		var choice := prep_button(imprint_panel, "", _choose_source_imprint.bind(index), Rect2(14, 94 + index * 43, 272, 39), "magic")
-		choice.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		choice.toggle_mode = true
-		choice.add_theme_font_size_override("font_size", 17)
-		choice.add_theme_constant_override("icon_max_width", 29)
-		imprint_choices.append(choice)
+	place(imprint_panel, imprint_source, 14, 49, 272, 102)
 	imprint_effect = UI.label("", 16, UI.IVORY)
 	imprint_effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(imprint_panel, imprint_effect, 14, 277, 272, 42)
+	place(imprint_panel, imprint_effect, 14, 155, 272, 112)
 	imprint_convert = prep_button(imprint_panel, "", _convert_to_absorb, Rect2(14, 285, 272, 40), "gold")
 	imprint_convert.add_theme_font_size_override("font_size", 18)
 	imprint_cancel = prep_button(imprint_panel, "Cancel", _cancel_preview, Rect2(14, 333, 272, 36))
@@ -883,26 +837,23 @@ func _refresh_character_panel(preparing: bool) -> void:
 	machine.hide()
 	odds_panel.hide()
 	var pending := not absorb_target.is_empty()
-	lock_button.disabled = not preparing or absorption_mode
+	lock_button.disabled = not preparing or pending
 	lock_button.tooltip_text = "Unlock character" if hero.locked else "Protect character"
 	lock_button.modulate = UI.GOLD if hero.locked else Color.WHITE
 	var can_promote := not run.promotion_options(slot).is_empty()
 	promotion_button.disabled = not preparing or not can_promote or pending
-	inspection_absorb_button.disabled = not preparing or slot >= run.capacity or can_promote or pending
+	inspection_absorb_button.disabled = not preparing or can_promote or pending
 	inspection_absorb_button.text = "Stop" if absorption_mode else "Absorb"
 	return_button.disabled = pending
-	character_name.text = "%s · Lv %d" % [hero["class"], hero.level]
+	character_name.text = Display.unit_name(hero)
 	character_name.tooltip_text = Display.unit_name(hero)
-	character_rarity.text = "%s  %s" % [Display.rarity_label(hero.rarity), "★".repeat(Run.CONFIG.rarities.find(hero.rarity) + 1)]
+	character_rarity.text = "%s  %s" % [Display.rarity_label(hero.rarity), "★".repeat(hero.stars)]
 	character_rarity.modulate = Color(Display.RARITIES[hero.rarity][1])
-	var xp_floor := Growth.xp_at(hero.level)
-	character_xp.max_value = Growth.xp_at(hero.level + 1) - xp_floor
-	character_xp.value = clampi(hero.xp - xp_floor, 0, int(character_xp.max_value))
-	character_xp_text.text = "%d XP · Promotion ready" % hero.xp if can_promote else (
-		"XP %d / %d" % [int(character_xp.value), int(character_xp.max_value)])
-	detail.text = _character_text(hero) + "
-
-" + "%s · %s" % [hero.ability, BASE_SKILLS[hero["class"]]]
+	character_level_text.text = "Absorb LV %d%s" % [hero.level, " · Evolution ready" if can_promote else ""]
+	var native_text := run.imprint_text(hero.native_imprint, hero.native_rank)
+	detail.text = _character_text(hero) + "\n\nNative · " + native_text
+	character_native_text.text = "Native · " + Growth.DATA.imprints[hero.native_imprint].name
+	character_native_text.tooltip_text = native_text
 	if imprint_panel.visible:
 		character_stats.hide()
 		_refresh_source_imprints(run.hero_at(run.slot_for(donor)), review, pending)
@@ -910,29 +861,15 @@ func _refresh_character_panel(preparing: bool) -> void:
 		_refresh_imprint_card(index, hero, review, pending)
 
 func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bool) -> void:
-	var ranks: Dictionary = donor.imprint_skills
-	if selected_imprint not in review.imprints:
-		selected_imprint = review.imprints[0] if not review.imprints.is_empty() else ""
-	imprint_source.text = "%s will be consumed." % Display.unit_name(donor)
-	for index in imprint_choices.size():
-		var choice := imprint_choices[index]
-		choice.visible = index < ranks.size()
-		if not choice.visible:
-			continue
-		var id: String = ranks.keys()[index]
-		var rank: int = ranks[id]
-		choice.text = "%s %s" % [Growth.DATA.imprints[id].name, Growth.rank_name(rank)]
-		choice.icon = Art.texture("relics", UNIT_SKILL_ICONS.get(id, "guardian_shield"))
-		choice.tooltip_text = Growth.skill_text(id, rank)
-		choice.disabled = not pending or id not in review.imprints
-		choice.set_pressed_no_signal(id == selected_imprint)
-	var next_y := 97.0 + ranks.size() * 43.0
-	imprint_effect.position.y = next_y
-	imprint_effect.text = _compact_imprint_effect(Growth.skill_definition(selected_imprint, ranks[selected_imprint])) if selected_imprint in ranks else "No eligible skill transfer"
-	imprint_convert.position.y = next_y + 54.0
-	imprint_cancel.position.y = next_y + 100.0
-	imprint_panel.size.y = next_y + 150.0
-	imprint_convert.text = "Convert to Absorb · +%d XP" % review.gain
+	var offered: String = review.offered
+	var options: Array = review.skill_options
+	var transfer := "Transfer unavailable" if options.is_empty() else "Transfer: +%d LV → LV %d" % [review.gain, review.level]
+	imprint_source.text = "%s is consumed.\n%s\nConvert: +%d LV → LV %d" % [
+		Display.unit_name(donor), transfer, review.conversion_gain, review.conversion_level]
+	var rank: int = options[0].rank if not options.is_empty() else 1
+	imprint_effect.text = "Native offer · %s%s" % [run.imprint_text(offered, rank),
+		"\nNo eligible slot. Convert or cancel." if options.is_empty() else ""]
+	imprint_convert.text = "Convert · +%d LV" % review.conversion_gain
 	imprint_convert.disabled = not pending
 	imprint_cancel.disabled = not pending
 
@@ -940,19 +877,19 @@ func _refresh_imprint_card(index: int, hero: Dictionary, review: Dictionary, pen
 	var row := inspection_cards[index]
 	var slot := index
 	var id: String = hero.imprints[slot] if slot < hero.imprints.size() else ""
-	var slots: int = review.get("slots", Growth.unlocked_slots(hero.level))
+	var slots: int = review.get("slots", Growth.unlocked_slots(hero.rarity))
 	var locked := id.is_empty() and slot >= slots
 	if id.is_empty():
 		row.icon.texture = Premium.art("lock") if locked else Art.premium_reward_icon("promotion")
 		row.title.text = "Locked Imprint" if locked else "Empty Imprint"
-		row.effect.text = "Unlocks at level %d" % Growth.DATA.imprint_slots[slot] if locked else "Ready to inherit a skill"
+		row.effect.text = "Requires higher rarity" if locked else "Ready to inherit a skill"
 	else:
 		var rank: int = hero.unit_skills[id]
 		row.icon.texture = Art.texture("relics", UNIT_SKILL_ICONS.get(id, "guardian_shield"))
 		row.title.text = "%s %s" % [Growth.DATA.imprints[id].name, Growth.rank_name(rank)]
-		var skill := Growth.skill_definition(id, rank)
-		row.effect.text = _compact_imprint_effect(skill)
-	row.card.tooltip_text = row.effect.text if id.is_empty() else Growth.skill_text(id, hero.unit_skills[id])
+		var skill := run.imprint_effect(id, rank)
+		row.effect.text = Growth.effect_text(skill)
+	row.card.tooltip_text = row.effect.text if id.is_empty() else run.imprint_text(id, hero.unit_skills[id])
 	row.card.modulate = Color("#bdaec7") if locked else Color.WHITE
 	var option := _imprint_action(index, hero, review)
 	var action: Button = row.action
@@ -961,36 +898,17 @@ func _refresh_imprint_card(index: int, hero: Dictionary, review: Dictionary, pen
 	if action.visible:
 		action.text = "✓" if id.is_empty() else "↻"
 		action.modulate = Color("#86f0a3") if id.is_empty() else Color("#d7adff")
-		action.tooltip_text = "Inherit Imprint" if id.is_empty() else ("Combine equal ranks" if option.upgrade else "Replace Imprint")
-
-func _compact_imprint_effect(skill: Dictionary) -> String:
-	var percent := roundi(float(skill.value) * 100.0)
-	match skill.effect:
-		"chain":
-			return "Echoes %d%% damage\nto one foe within %d" % [percent, Growth.DATA.chain_radius]
-		"mending":
-			return "+%d%% cast healing\n%d%% damage as healing" % [percent, percent]
-		"opening_strike":
-			return "+%d%% damage vs foes\nabove 75%% health" % percent
-	return Growth.effect_text(skill)
+		action.tooltip_text = "%s · +%d LV → LV %d" % ["Upgrade Imprint" if option.upgrade else ("Inherit Imprint" if id.is_empty() else "Replace Imprint"), review.gain, review.level]
 
 func _imprint_action(index: int, hero: Dictionary, review: Dictionary) -> Dictionary:
 	var slot := index
 	for option: Dictionary in review.get("skill_options", []):
-		if option.id != selected_imprint:
-			continue
 		if option.upgrade:
 			if slot < hero.imprints.size() and hero.imprints[slot] == option.id:
 				return option
 		elif slot == option.replace or (option.replace == -1 and slot == hero.imprints.size()):
 			return option
 	return {}
-
-func _choose_source_imprint(index: int) -> void:
-	var donor := run.hero_at(run.slot_for(source_key))
-	if not absorb_target.is_empty() and index < donor.get("imprint_skills", {}).size():
-		selected_imprint = donor.imprint_skills.keys()[index]
-		_refresh_character_panel(true)
 
 func _apply_imprint(index: int) -> void:
 	var review := run.preview_absorption(absorb_target, source_key)
@@ -1001,34 +919,19 @@ func _apply_imprint(index: int) -> void:
 func _convert_to_absorb() -> void:
 	var review := run.preview_absorption(absorb_target, source_key)
 	if not review.is_empty():
-		_commit_absorption(absorb_target, source_key, "", -1, review.gain)
+		_commit_absorption(absorb_target, source_key, "", -1, review.conversion_gain)
 
 func _hover_absorption(donor: String, recipient: String) -> void:
 	if not absorption_mode or not absorb_target.is_empty():
 		return
 	preview_source = donor
 	preview_target = recipient
-	selected_imprint = ""
 	_refresh_character_panel(true)
 
 func _pick_battlefield(slot: int) -> void:
-	if absorption_mode and not source_key.is_empty() and run.slot_for(source_key) >= run.capacity:
-		_drop_absorption(source_key, run.unit_key(slot))
-		return
-	if guide.visible and guide.current.get("id", "") in ["formation", "capacity", Tutorial.ABSORPTION_LESSON]:
+	if guide.visible and guide.current.get("id", "") in ["formation", Tutorial.ABSORPTION_LESSON]:
 		return
 	_pick(slot)
-
-func _pick_reserve(slot: int) -> void:
-	if not absorption_mode:
-		_pick(slot)
-		return
-	if run.army[slot].locked or not run.promotion_options(slot).is_empty():
-		status("That reserve is protected.")
-		return
-	source_key = run.unit_key(slot)
-	status("Tap a battlefield recipient for this reserve.")
-	refresh()
 
 func _pick(slot: int) -> void:
 	character_stats.hide()
@@ -1043,7 +946,7 @@ func _pick(slot: int) -> void:
 	refresh()
 
 func _deploy_hero(key: String, point: Vector2) -> void:
-	if absorption_mode or is_instance_valid(overlay):
+	if not absorb_target.is_empty() or is_instance_valid(overlay):
 		return
 	if guide.visible and guide.current.get("id", "") in ["select_hero", "promotion"]:
 		return
@@ -1058,8 +961,6 @@ func _deploy_hero(key: String, point: Vector2) -> void:
 func _drop_absorption(donor: String, target: String) -> void:
 	if not absorption_mode or is_instance_valid(overlay):
 		return
-	if guide.visible and guide.current.get("id", "") == "capacity" and run.slot_for(donor) < run.capacity:
-		return
 	if guide.visible and guide.absorption_pair.x >= 0:
 		if run.slot_for(donor) != guide.absorption_pair.x or run.slot_for(target) != guide.absorption_pair.y:
 			return
@@ -1073,9 +974,14 @@ func _drop_absorption(donor: String, target: String) -> void:
 func _choose_absorption() -> void:
 	if absorb_button.disabled or is_instance_valid(overlay):
 		return
+	if forced_absorption:
+		manual_absorption = false
+		refresh()
+		return
 	if absorption_mode:
 		_stop_absorption()
 		return
+	manual_absorption = true
 	absorption_mode = true
 	field.cancel_pointer()
 	_show_summons([])
@@ -1087,18 +993,12 @@ func _show_harvest(summons: Array) -> void:
 		_show_summons(summons)
 		core_panel.notify(run.cores.notices)
 
-func _focus_reserves() -> void:
-	for item: Button in formation_row.get_children():
-		if not item.disabled:
-			item.grab_focus()
-			return
-
 func _stop_absorption() -> void:
 	preview_source = ""
 	preview_target = ""
-	selected_imprint = ""
+	manual_absorption = false
 	absorption_mode = false
-	tutorial_absorption_gain = 0
+	tutorial_absorption_levels = 0
 	field.cancel_pointer()
 	if growth_dialog:
 		_close()
@@ -1187,37 +1087,35 @@ func _show_absorb_preview(key: String) -> void:
 	source_key = key
 	preview_source = ""
 	preview_target = ""
-	if _tutorial_enabled() and not review.imprints.is_empty() and not tutorial.is_done("imprint"):
+	if _tutorial_enabled() and not review.skill_options.is_empty() and not tutorial.is_done("imprint"):
 		tutorial.observe({"imprint": true})
 	refresh()
 	imprint_cancel.grab_focus()
 	var actions: Array[Control] = [imprint_cancel, absorb_button]
-	actions.append_array(imprint_choices)
 	for card in inspection_cards:
 		actions.append(card.action)
-	var lesson := Tutorial.ABSORPTION_LESSON if run.slot_for(key) < run.capacity else "capacity"
-	_guide_action(lesson, imprint_convert, actions, [hero_panel, imprint_panel])
+	var lesson := "capacity" if forced_absorption and not tutorial.is_done("capacity") else Tutorial.ABSORPTION_LESSON
+	var readable: Array[Control] = [hero_panel, imprint_panel]
+	_guide_action(lesson, imprint_convert, actions, readable)
 	if guide.visible and guide.current.get("id", "") == lesson:
 		guide.title.text = "Choose an absorption action"
-		guide.body.text = "Transfer a skill beside its destination, or convert the source to XP."
+		guide.body.text = "Transfer the native imprint, or convert it for more Absorb LV."
 
 func _cancel_preview() -> void:
 	source_key = ""
 	absorb_target = ""
 	preview_source = ""
 	preview_target = ""
-	selected_imprint = ""
 	status("Drag an unlocked source onto its recipient.")
 	refresh()
-	_focus_reserves()
 
 func _commit_absorption(target: String, donor: String, imprint: String, replace: int, gain: int) -> void:
 	if target != absorb_target or donor != source_key:
 		return
 	var had_overflow := run.overflow() > 0
 	var preview := run.preview_absorption(target, donor)
-	var battlefield_drag := run.slot_for(donor) < run.capacity
-	if preview.get("gain", -1) != gain or not run.confirm_absorption(target, donor, imprint, replace):
+	var gain_key := "conversion_gain" if imprint.is_empty() else "gain"
+	if preview.get(gain_key, -1) != gain or not run.confirm_absorption(target, donor, imprint, replace):
 		status("Absorption is unavailable. Check the units and try again.")
 		if not growth_dialog:
 			absorb_target = ""
@@ -1228,19 +1126,18 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	growth_dialog = false
 	source_key = ""
 	selected = run.slot_for(target)
-	selected_imprint = ""
 	absorb_target = ""
 	field.celebrate(selected, UI.PURPLE)
-	if battlefield_drag and _tutorial_enabled() and not tutorial.is_done(Tutorial.ABSORPTION_LESSON):
-		tutorial_absorption_gain = gain
+	if _tutorial_enabled() and not tutorial.is_done(Tutorial.ABSORPTION_LESSON):
+		tutorial_absorption_levels = gain
 		_tutorial_event("absorb_drag_v2")
-	if preview.get("slots", 0) > 0 and not preview.get("imprints", []).is_empty():
+	if not imprint.is_empty():
 		_tutorial_event("imprint")
 	if had_overflow and run.overflow() == 0:
 		_tutorial_event("clear_overflow")
 	core_panel.notify(run.cores.notices)
 	_show_harvest(run.last_harvest)
-	status("Source absorbed. %d XP gained." % gain)
+	status("Source absorbed. +%d Absorb LV." % gain)
 	refresh()
 	if not run.promotion_options(selected).is_empty():
 		_show_promotion()
@@ -1253,8 +1150,8 @@ func _show_promotion() -> void:
 	var tier: int = run.army[selected].promotions.size()
 	var choices: Array[Control] = []
 	var hero := run.hero_at(selected)
-	var card := _growth_card("Choose a promotion" if tier == 0 else "Final evolution", "%s · %s · Level %d decision" % [
-		Display.unit_name(hero), Display.rarity_label(hero.rarity), Growth.DATA.promotion_levels[tier]], 592)
+	var card := _growth_card("Choose a promotion" if tier == 0 else "Final evolution", "%s · %s · Absorb LV %d decision" % [
+		Display.unit_name(hero), Display.rarity_label(hero.rarity), run.promotion_threshold(selected)], 592)
 	if tier == 0 and _tutorial_enabled() and not tutorial.is_done("promotion"):
 		place(card, UI.label("Compare each path’s role and combat effect before choosing.", 17, UI.GOLD), 25, 121, 740, 24)
 	for index in options.size():
@@ -1378,7 +1275,7 @@ func _nudge_center(reel: int) -> float:
 	return grid.position.x + grid.point(reel).x + grid.cell_size.x * 0.5
 
 func _nudge(reel: int, reverse := false) -> void:
-	if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
+	if not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
 		cascade_label.text = ""
 		var outcome := run.nudge(reel, reverse)
 		if not outcome.is_empty():
@@ -1430,11 +1327,9 @@ func _show_summons(results: Array) -> void:
 	summon_panel.size.y = 74 + summon_scroll.size.y
 
 func _start_battle() -> void:
-	if absorption_mode:
-		return
 	if battle != null:
 		return
-	if not run.active or run.army_count() == 0 or run.overflow() > 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
+	if not run.active or run.army_count() == 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
 		return
 	if not run.begin_battle():
 		status("Resolve the save error before fighting.")
@@ -1528,6 +1423,7 @@ func _confirm_quit(feedback: Label) -> void:
 		return
 	battle = null
 	field.battle = null
+	manual_absorption = false
 	absorption_mode = false
 	absorb_target = ""
 	source_key = ""
@@ -1966,8 +1862,9 @@ func _finish_progress_reset() -> void:
 	field.celebration = {}
 	tutorial = Tutorial.new(profile, false)
 	guide.model = tutorial
+	manual_absorption = false
 	absorption_mode = false
-	tutorial_absorption_gain = 0
+	tutorial_absorption_levels = 0
 	paused = false
 	accumulator = 0.0
 	relic_finish_time = 0.0
@@ -2124,8 +2021,9 @@ func _start_from_map(chapter: String, difficulty: String, with_loading: bool) ->
 		_new_run(chapter, difficulty)
 
 func _new_run(chapter: Variant, difficulty: String) -> void:
+	manual_absorption = false
 	absorption_mode = false
-	tutorial_absorption_gain = 0
+	tutorial_absorption_levels = 0
 	var started := false
 	if chapter is int:
 		started = run.start(chapter, difficulty) and run.save()

@@ -41,7 +41,7 @@ static func formation(slot: int) -> Vector2:
 
 static func attack_period(hero: Dictionary) -> float:
 	var haste: float = hero.get("combat_effects", {}).get("haste", 0.0)
-	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / (maxf(hero.speed, 55) * (1.0 + haste))
+	return float(Run.BALANCE.roles[hero["class"]].period) * 100.0 / (maxf(hero.speed, 55) * hero.get("absorb_haste", 1.0) * (1.0 + haste))
 
 func _init(run: Run, preview := false) -> void:
 	relics = Relics.new([] if preview else run.shop.state.slots, run.research_snapshot.get("bonuses", {}))
@@ -58,7 +58,7 @@ func _init(run: Run, preview := false) -> void:
 		attempt_id = run.battle_id
 		rng.seed = int(run.battle_seed)
 		relic_rng.seed = hash(run.battle_seed + ":relic")
-	for slot in run.capacity:
+	for slot in run.army.size():
 		var hero := run.hero_at(slot)
 		if hero.is_empty():
 			continue
