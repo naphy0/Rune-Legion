@@ -138,7 +138,8 @@ func _draw_lines() -> void:
 		var first := point(line[0]) + Vector2(cell_size.x * 0.5, line_height)
 		var last := point(line[2]) + Vector2(cell_size.x * 0.5, line_height)
 		lines.draw_line(first, last, Color("#f8ba5655"), 13, true)
-		lines.draw_line(first, last, Color("#ffe2a8c0"), 2.5, true)
+		lines.draw_line(first, last, Color("#160d20ed"), 6.0, true)
+		lines.draw_line(first, last, Color("#ffe2a8"), 3.0, true)
 
 func fade_symbols(removed: Array) -> Tween:
 	wins = []

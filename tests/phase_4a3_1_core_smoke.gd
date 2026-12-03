@@ -196,7 +196,7 @@ func _cascades() -> void:
 	for member in run.army:
 		ids[member.uid] = true
 	check(ids.size() == 64, "Every summon is a unique army instance")
-	check(result.summons.all(func(hero): return hero.basis_points in [9383, 617]), "Cascade uses Royal odds for regular and Twin summons")
+	check(result.summons.all(func(hero): return hero.guaranteed_ur or hero.basis_points in [9383, 617]), "Cascade uses Royal odds for regular and Twin summons")
 	check(noticed(result.notices, "cascade") and noticed(result.notices, "twin") and noticed(result.notices, "lucky"), "Cascade and line activations are reported")
 	run.save_path = PATH
 	check(run.save(), "Save completed cascade")
@@ -234,11 +234,11 @@ func _cascades() -> void:
 	run = fresh(["cascade", "lucky", "precision"])
 	run.grid = ALL.duplicate()
 	result = run.nudge(0)
-	check(result.recruited == 8 and run.gold == 100080 and run.cores.state.paid == 0, "Nudge resolves line effects but never cascades or counts toward milestones")
+	check(result.recruited == 6 and run.gold == 100060 and run.cores.state.paid == 0, "Nudge resolves line effects but never cascades or counts toward milestones")
 	run.army.fill({})
 	run.army.resize(run.capacity)
 	result = run.nudge(0)
-	check(result.recruited == 0 and run.gold == 100080, "Second Nudge cannot pay already credited lines")
+	check(result.recruited == 6 and run.gold == 100120, "Each Nudge pays only matches touching its reel")
 
 func _offers() -> void:
 	var run := fresh()

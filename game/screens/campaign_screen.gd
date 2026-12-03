@@ -601,7 +601,7 @@ func refresh() -> void:
 		field.refresh_preview()
 	_refresh_boss_panel()
 	if not rolling:
-		grid.show_symbols(run.grid, Run.board_lines(run.grid), -1, int(run.cores.state.memory_cell))
+		grid.show_symbols(run.grid, grid.wins if grid.symbols == run.grid else [], -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
 
 func _refresh_boss_panel() -> void:
@@ -1318,7 +1318,7 @@ func _play_spin(final_grid: Array) -> void:
 				core_panel.notify(frame.notices)
 				_show_summons(displayed)
 				if not frame.lines.is_empty():
-					status("Heroes summoned so far · %d" % displayed.size())
+					status("%d winning lines · %d heroes so far" % [frame.lines.size(), displayed.size()])
 				spin_visual_stage.emit("resolve", frame)
 				if outcome.refills > 0:
 					await get_tree().create_timer(0.36).timeout
@@ -1357,13 +1357,20 @@ func _nudge(reel: int, reverse := false) -> void:
 		cascade_label.text = ""
 		var outcome := run.nudge(reel, reverse)
 		if not outcome.is_empty():
+			grid.show_symbols(run.grid, outcome.lines, -1, int(run.cores.state.memory_cell))
 			_tutorial_event("nudge")
 		_show_recruits(outcome)
 
 func _show_recruits(outcome: Dictionary, announce := true) -> void:
 	if outcome.is_empty():
 		return
-	status("Heroes summoned · %d" % outcome.recruited if outcome.recruited else "No new winning lines.")
+	var count: int = outcome.winning_line_count
+	var payout := "%d winning %s · %d summoned" % [count, "line" if count == 1 else "lines", outcome.recruited]
+	if outcome.summons.any(func(entry): return entry.guaranteed_ur):
+		payout = "Jackpot · " + payout
+	if outcome.bonus_essence > 0:
+		payout += " · +%d Essence" % outcome.bonus_essence
+	status(payout if count > 0 else "No eligible winning lines.")
 	_show_summons(outcome.summons)
 	refresh()
 	if announce:
@@ -1392,7 +1399,9 @@ func _show_summons(results: Array) -> void:
 		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
 		var rarity_text := Display.rarity_label(result.rarity)
 		var original: String = result.get("original_rarity", result.rarity)
-		if original != result.rarity:
+		if result.get("guaranteed_ur", false):
+			rarity_text += " · Jackpot guarantee"
+		elif original != result.rarity:
 			rarity_text = "%s → %s" % [Display.rarity_label(original), rarity_text]
 		else:
 			rarity_text += "   ·   Chance " + Display.chance(result.basis_points)

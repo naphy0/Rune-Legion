@@ -3,11 +3,21 @@ extends RefCounted
 const Run := preload("res://game/progression/campaign_run.gd")
 const Access := preload("res://game/developer/access.gd")
 const UI := preload("res://game/components/ui_kit.gd")
+const HEALER_LINES := ["Healer", "Assassin", "Tank", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer"]
+const OVERFLOW_FIXTURE := "Overflow · three Healer lines"
+const NUDGE_FIXTURE := "Nudge left · retained and new lines"
 const BOARDS := {
-	"Mixed": ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"],
+	"No winning lines": ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"],
+	"Single horizontal": ["Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Archer", "Archer", "Mage"],
+	"Single vertical": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Healer", "Archer", "Mage"],
+	"Single diagonal": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Archer", "Archer", "Healer"],
+	"Reported three Healer lines": HEALER_LINES,
+	"Five winning lines": ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer"],
+	"Eight-line jackpot": ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"],
+	OVERFLOW_FIXTURE: HEALER_LINES,
+	NUDGE_FIXTURE: ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer", "Healer"],
 	"Near miss": ["Knight", "Knight", "Mage", "Assassin", "Healer", "Knight", "Tank", "Mage", "Archer"],
-	"Cross": ["Mage", "Knight", "Archer", "Knight", "Knight", "Knight", "Healer", "Knight", "Mage"],
-	"All Knights": ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"]
+	"Cross": ["Mage", "Knight", "Archer", "Knight", "Knight", "Knight", "Healer", "Knight", "Mage"]
 }
 
 var screen: Control
@@ -99,7 +109,14 @@ func _apply(pickers: Array[OptionButton], fixture: OptionButton, ordinal: SpinBo
 	run.gold = 100000
 	run.army.resize(run.capacity)
 	run.army.fill({})
-	var board: Array = BOARDS[fixture.get_item_text(fixture.selected)].duplicate()
+	var fixture_name := fixture.get_item_text(fixture.selected)
+	var board: Array = BOARDS[fixture_name].duplicate()
+	run.rng.seed = 7112
+	if fixture_name == OVERFLOW_FIXTURE and action == "spin":
+		var knight: int = run.pools["Knight:N"][0]
+		for slot in run.capacity - 1:
+			run.army[slot] = Run.new_recruit(knight)
+			run._place_new_recruit(run.army[slot], slot)
 	if action == "absorb":
 		run.cores.state.soul_progress = int(run.cores.definition("soul").parameters.threshold) - 1
 		var knight := Run.CATALOG.heroes.find_custom(func(hero): return hero["class"] == "Knight" and hero.rarity == "N")
@@ -116,5 +133,9 @@ func _apply(pickers: Array[OptionButton], fixture: OptionButton, ordinal: SpinBo
 		run.cores.rules = rules_before
 		screen.status("The Rune Core fixture could not be saved.")
 	elif action == "spin":
-		screen.spin_reels(board)
+		screen.manual_absorption = false
+		screen.refresh()
+		await screen.spin_reels(board)
+		if fixture_name == NUDGE_FIXTURE:
+			screen._nudge(0)
 	screen.refresh()

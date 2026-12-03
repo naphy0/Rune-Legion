@@ -178,7 +178,7 @@ func _summons() -> void:
 	check(run.gold == 10600 and run.spins == 1 and run.cores.state.paid == 1, "Seven boards pay Cross and both diagonals once")
 	check(note(result, "endless") and note(result, "resonance") and note(result, "triple") and not note(result, "twin"), "Triple suppresses Twin and Resonance adds one per class")
 	check(result.summons.any(func(member): return member.original_rarity == "N" and member.rarity == "R"), "Ascension upgrades to next unlocked rarity")
-	check(result.summons.all(func(member): return member.rarity == "R"), "Ascension respects the highest unlocked rarity")
+	check(result.summons.all(func(member): return member.guaranteed_ur or member.rarity == "R"), "Ascension respects the highest unlocked rarity")
 	run = fresh(["cascade", "endless"])
 	run.symbol_weights.fill(0)
 	run.symbol_weights[0] = 1
