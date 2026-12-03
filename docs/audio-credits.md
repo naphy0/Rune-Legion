@@ -1,10 +1,10 @@
 # Audio credits and clearance
 
-The game bundles Rune Legion Audio Pack v1. The project owner confirmed clearance of all 11 selected music tracks on December 3, 2026. The archive manifest itself lists the recordings as unverified and provides neither source links nor license records.
+The game bundles Rune Legion Audio Pack v1. The project owner confirmed in Phase 8.2C that all 46 bundled recordings, including the four music tracks previously flagged, have been verified and cleared for use. The original archive manifest provides neither source links nor license records.
 
 For seven music tracks, independent research found a creator upload that lists the exact original filename and CC0. For the 35 sound effects, the original filenames uniquely matched [Kenney pack inventories](https://github.com/iamameme/kenney-data/tree/main/kit_contents), and Kenney's corresponding source pages list CC0. These are filename matches to documented sources. The supplied compressed versions were not compared byte-for-byte to the originals.
 
-Four music tracks still lack independently verified provenance. The owner confirmation is recorded for each, but it does not establish a CC0 license. Resolve those records before public distribution. The Windows and Android export presets include these recordings. The four unresolved tracks still require source and license records before public distribution.
+Independent source documentation for Crimson Desert, Abyssal Realm, Endless, and Defeat remains incomplete. Their clearance is owner-confirmed. No independent source match or CC0 license is claimed for those four recordings.
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 
@@ -15,14 +15,14 @@ Four music tracks still lack independently verified provenance. The owner confir
 | `music/main_menu.ogg` | `FantasyOrchestralTheme.mp3` | [Original upload](https://opengameart.org/content/fantasy-orchestral-theme), CC0. Owner confirmed. |
 | `music/whispering_forest.ogg` | `wandering_woodlands.mp3` | [Original upload](https://opengameart.org/content/fantasy-song-pack-volume-1), CC0. Owner confirmed. |
 | `music/fallen_kingdom.ogg` | `great_labyrinth_bpm160.ogg` | [Original upload](https://opengameart.org/content/great-labyrinthorchestral-dungeon-music), CC0. Owner confirmed. |
-| `music/crimson_desert.ogg` | `Desert Mystic.mp3` | Independent source and license unresolved. Owner confirmed. |
+| `music/crimson_desert.ogg` | `Desert Mystic.mp3` | Owner-confirmed clearance. Independent source and license undocumented. |
 | `music/frozen_citadel.ogg` | `bells_of_winter.mp3` | [Original upload](https://opengameart.org/content/fantasy-song-pack-volume-1), CC0. Owner confirmed. |
-| `music/abyssal_realm.ogg` | `Fantasy Choir 1.wav` | Independent source and license unresolved. Owner confirmed. |
-| `music/endless.ogg` | `Battle.mp3` | Independent source and license unresolved. Owner confirmed. [Battle Theme](https://opengameart.org/content/battle-theme-0) is a CC0 candidate. The filename is ambiguous. |
+| `music/abyssal_realm.ogg` | `Fantasy Choir 1.wav` | Owner-confirmed clearance. Independent source and license undocumented. |
+| `music/endless.ogg` | `Battle.mp3` | Owner-confirmed clearance. Independent source and license undocumented. [Battle Theme](https://opengameart.org/content/battle-theme-0) is a CC0 candidate. The filename is ambiguous. |
 | `music/battle.ogg` (Boss and Final Boss) | `hope_orchestral_battle_music_bpm165.ogg` | [Original upload](https://opengameart.org/content/hopeorchestral-battle-music), CC0. Owner confirmed. |
 | `music/boss.ogg` (Elite and Judgment) | `the_final_battle.ogg` | [Original upload](https://opengameart.org/content/the-final-battle), CC0. Owner confirmed. |
 | `music/victory.ogg` | `fanfare1.ogg` | [Original upload](https://opengameart.org/content/victory-fanfare), CC0. Owner confirmed. |
-| `music/defeat.ogg` | `Piano Loop.wav` | Independent source and license unresolved. Owner confirmed. |
+| `music/defeat.ogg` | `Piano Loop.wav` | Owner-confirmed clearance. Independent source and license undocumented. |
 
 ## Sound effects
 

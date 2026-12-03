@@ -227,7 +227,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 	match cast.ability:
 		"summon", "regrow", "curse":
 			if cast.ability == "regrow":
-				unit.hp = minf(unit.max_hp, unit.hp + unit.max_hp * float(unit.get("definition", {}).get("regrowth", 0.13)))
+				unit.hp = minf(unit.max_hp, unit.hp + unit.max_hp * float(unit.get("definition", {}).get("regrowth", 0.13)) * (1.0 - tactical.value("thorn_buckler")))
 			_summon_enemy(unit)
 		"shield", "sandstorm":
 			_shield_enemy(unit)
@@ -294,10 +294,10 @@ func advance(dt: float) -> void:
 	for index in range(skill_events.size() - 1, -1, -1):
 		if elapsed - float(skill_events[index].time) >= SPECIAL_VFX_TIME:
 			skill_events.remove_at(index)
-	if not relics.equipped.is_empty():
+	if not relics.equipped.is_empty() or not relics.events.is_empty():
 		relics.update(self, dt)
 	if not tactical.levels.is_empty():
-		tactical.update(self)
+		tactical.update(self, dt)
 	if elapsed - dt < LIMIT:
 		for unit in units:
 			if unit.hp <= 0 or elapsed < unit.get("freeze_until", 0.0):
@@ -312,6 +312,8 @@ func advance(dt: float) -> void:
 				if unit.get("definition", {}).get("behavior") == "frenzy" and unit.hp < unit.max_hp * 0.40:
 					attack_speed *= 1.55
 				_enemy_ability(unit)
+			if not unit.friendly:
+				attack_speed *= tactical.slow_factor(unit, elapsed, false)
 			unit.cooldown -= dt * speed * attack_speed
 			_act(unit, dt * speed, speed * attack_speed)
 	units.append_array(reinforcements)
@@ -343,6 +345,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			if elapsed - unit.get("tower_last_attack", 0.0) < 8.0:
 				return
 			tactical.leave_tower()
+		if not unit.friendly:
+			dt *= tactical.slow_factor(unit, elapsed, true)
 		var movement := origin.direction_to(end)
 		for ally in units:
 			if ally == unit or ally.friendly != unit.friendly or ally.hp <= 0:
@@ -386,9 +390,14 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var impact := "magic_impact" if unit.visual_action == "cast" else ("arrow_impact" if shot else "")
 	var visual_duration := CombatAnimation.action_duration(unit)
 	if healing:
-		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
-		if unit.friendly and tactical.levels.has("healer_manual"):
-			amount = minf(target.max_hp - target.hp, amount * (1.0 + tactical.value("healer_manual")))
+		var offered: float = float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0))
+		if unit.friendly:
+			offered *= (1.0 + army_healing) * healing_factor * (1.0 + tactical.value("healer_manual"))
+		else:
+			offered *= 1.0 - tactical.value("thorn_buckler")
+		amount = minf(target.max_hp - target.hp, offered)
+		if unit.friendly:
+			tactical.overheal(self, target, offered - amount)
 		target.hp += amount
 		if amount > 0.0:
 			_audio("heal")
@@ -427,9 +436,12 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		if unit.friendly:
 			var formation_bonus := army_boss_damage if target.boss else 0.0
 			formation_bonus += army_ranged_damage + float(unit.modifiers.get("ranged_damage", 0.0)) if ranged else 0.0
-			amount *= 1.0 + tactical.damage_bonus(unit, ranged) + formation_bonus
+			amount *= 1.0 + tactical.damage_bonus(unit, ranged) + tactical.enemy_damage_bonus(target) + formation_bonus
 		var primary_amount := amount * (1.0 + buildup)
-		var actual := _damage(target, primary_amount, impact_delay, impact)
+		var shield_bonus := tactical.value("shieldbreaker") if unit.friendly else 0.0
+		var actual := _damage(target, primary_amount, impact_delay, impact, shield_bonus)
+		if unit.friendly and actual > 0.0:
+			tactical.on_primary_hit(self, target, float(unit.attack), primary_amount, ranged)
 		relics.on_attack(self, unit, target, primary_amount, actual, ranged)
 		if actual > 0.0:
 			if buildup > 0.0:
@@ -476,7 +488,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		"source": unit, "target": target, "nature_arrow": unit.get("visual_bow_special", false),
 		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0})
 
-func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "") -> float:
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
 	if target.get("structure", false):
@@ -486,8 +498,8 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 	if target.friendly and target.kind in ["Knight", "Tank"]:
 		amount *= (1.0 - tactical.value("shield_wall")) * (1.0 - tactical.value("vanguard_armor"))
 	if elapsed < target.get("enemy_shield_until", 0.0):
-		var absorbed := minf(amount, target.get("enemy_shield", 0.0))
-		amount -= absorbed
+		var absorbed := minf(amount * (1.0 + shield_bonus), target.get("enemy_shield", 0.0))
+		amount -= absorbed / (1.0 + shield_bonus)
 		target.enemy_shield -= absorbed
 	var guarding: bool = target.friendly and target.kind == "Tank" and (
 		target.get("relic_shield", 0.0) > 0.0 or target.get("imprint_shield", 0.0) > 0.0 or relics.equipped.has("damage_reduction")
@@ -498,7 +510,14 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		var absorbed := minf(shield, amount)
 		target.imprint_shield = shield - absorbed
 		amount -= absorbed
-	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
+	amount = relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0))
+	var chalice: float = target.get("chalice_shield", 0.0) if elapsed < target.get("chalice_until", 0.0) else 0.0
+	if chalice > 0.0:
+		var absorbed := minf(amount, chalice)
+		target.chalice_shield -= absorbed
+		amount -= absorbed
+		relics.emit(self, "shield", target.position, target.position, "break" if target.chalice_shield <= 0.0 else "hit", 0.0, 0.0, 0, true)
+	var actual := minf(float(target.hp), amount)
 	if guarding or shield > 0.0:
 		_audio("protection", impact_delay)
 	if guarding:
@@ -511,10 +530,13 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		if elapsed >= target.get("visual_hit_at", -INF):
 			target.visual_hp_before = target.hp
 		target.visual_hit_at = elapsed + impact_delay
+	var previous_hp: float = target.hp
 	target.hp -= actual
 	if target.hp > 0.0 and not tactical.levels.is_empty():
+		tactical.after_damage(self, target, previous_hp)
 		tactical.first_aid(self, target)
 	if target.hp <= 0:
+		target.erase("chalice_shield")
 		target.visual_death_at = elapsed + impact_delay
 		if target.friendly:
 			relics.on_death(self, target)

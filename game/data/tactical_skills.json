@@ -29,6 +29,19 @@
     "healer_manual": {"name": "Healer Manual", "rarity": "Uncommon", "price": 4, "icon": "healing_spring", "values": [0.1, 0.15], "description": "Healer healing +%d%%."},
     "heavy_bowstring": {"name": "Heavy Bowstring", "rarity": "Uncommon", "price": 4, "icon": "archers_feather", "values": [0.25, 0.35], "description": "Ranged damage +%d%%. Ranged attack speed −20%%."},
     "crossfire_emblem": {"name": "Crossfire Emblem", "rarity": "Uncommon", "price": 4, "icon": "war_drum", "values": [0.06, 0.09], "description": "Army damage +%d%% when both melee and ranged heroes are deployed."},
-    "burning_heart": {"name": "Burning Heart", "rarity": "Legendary", "price": 10, "icon": "berserker_heart", "values": [0.35], "description": "Damage +%d%%. Max HP −20%%."}
+    "burning_heart": {"name": "Burning Heart", "rarity": "Legendary", "price": 10, "icon": "berserker_heart", "values": [0.35], "description": "Damage +%d%%. Max HP −20%%."},
+    "venom_fang": {"name": "Venom Fang", "rarity": "Common", "price": 3, "icon": "poison_fang", "values": [0.1, 0.15, 0.2], "description": "Primary hits poison for %d%% attack damage over 4 seconds."},
+    "burning_blade": {"name": "Burning Blade", "rarity": "Common", "price": 3, "icon": "flame_orb", "values": [0.12, 0.18, 0.24], "description": "Primary hits burn for %d%% attack damage over 3 seconds."},
+    "frost_trap": {"name": "Frost Trap", "rarity": "Common", "price": 3, "icon": "frost_crystal", "values": [0.1, 0.15, 0.2], "description": "Primary hits slow enemy movement by %d%% for 2 seconds."},
+    "shieldbreaker": {"name": "Shieldbreaker", "rarity": "Common", "price": 3, "icon": "execution_blade", "values": [0.2, 0.3, 0.4], "description": "Primary attacks deal %d%% extra damage to enemy shields."},
+    "pursuit_rune": {"name": "Pursuit Rune", "rarity": "Common", "price": 3, "icon": "war_drum", "values": [0.1, 0.15, 0.2], "description": "Damage against fast enemy archetypes +%d%%."},
+    "siege_hammer": {"name": "Siege Hammer", "rarity": "Common", "price": 3, "icon": "execution_blade", "values": [0.05, 0.08, 0.11], "description": "Damage against bosses +%d%%."},
+    "ricochet_lens": {"name": "Ricochet Lens", "rarity": "Uncommon", "price": 4, "icon": "ricochet_crystal", "values": [0.2, 0.3], "description": "Ranged primary hits have a %d%% chance to bounce once for 40%% damage."},
+    "glacial_net": {"name": "Glacial Net", "rarity": "Uncommon", "price": 4, "icon": "frost_crystal", "values": [0.2, 0.3], "description": "Primary hits slow movement and attacks by %d%% for 2 seconds."},
+    "thorn_buckler": {"name": "Thorn Buckler", "rarity": "Uncommon", "price": 4, "icon": "guardian_shield", "values": [0.15, 0.25], "description": "Enemy healing and regrowth reduced by %d%%."},
+    "escape_mantle": {"name": "Escape Mantle", "rarity": "Uncommon", "price": 5, "icon": "divine_barrier", "values": [0.1, 0.15], "description": "Shield for %d%% max HP when an ally survives damage below 25%% HP. Once per ally per battle."},
+    "meteor_stone": {"name": "Meteor Stone", "rarity": "Rare", "price": 7, "icon": "meteor_stone", "values": [0.6], "description": "Every 10 seconds, hit the densest enemy cluster for %d%% of average living ally attack. Radius 120."},
+    "overflowing_chalice": {"name": "Overflowing Chalice", "rarity": "Rare", "price": 7, "icon": "healing_spring", "values": [0.3], "description": "Convert %d%% of excess normal Healer healing into a 5-second shield, capped at 10%% max HP."},
+    "frozen_scepter": {"name": "Frozen Scepter", "rarity": "Legendary", "price": 10, "icon": "frost_crystal", "values": [1.0], "description": "Every 12 seconds, freeze enemies near the frontline for 1 second or bosses for 0.25 seconds. Radius 150."}
   }
 }

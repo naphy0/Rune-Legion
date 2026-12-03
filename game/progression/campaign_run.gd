@@ -1587,6 +1587,7 @@ func _validate_run(data: Dictionary) -> bool:
 		migrated_shop.rarity_weights = shop.rarity_weights
 		migrated_shop.migrate(old, ongoing, int(data.wave), data.run_id, bonus("shop_discount"))
 		data.relic_shop = migrated_shop.state
+	Shop.migrate_meteor(data.get("relic_shop"))
 	if not shop.valid(data.get("relic_shop"), int(data.wave), ongoing):
 		return false
 	# A pre-indicator shop already has stock, with no known unread state.
