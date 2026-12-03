@@ -35,7 +35,7 @@ func update_positions() -> void:
 		var node: Dictionary = Research.DATA.nodes[id]
 		if id != Research.ROOT and not branch.is_empty() and branch != node.branch:
 			continue
-		if profile == null or not Research.discovered(id, profile.research_ledger):
+		if profile == null or not profile.research_discovered(id):
 			continue
 		var local := Vector2(float(node.position[0]), float(node.position[1]))
 		positions[id] = local

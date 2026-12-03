@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Audio := preload("res://game/audio/game_audio.gd")
+
 const Map := preload("res://game/screens/permanent_research_map.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
 const Art := preload("res://game/components/visual_assets.gd")
@@ -125,6 +127,7 @@ func _refresh() -> void:
 func _buy() -> void:
 	var success: bool = screen.profile.buy_research(selected)
 	if success:
+		Audio.instance.sfx("progression/research")
 		map.reveal_connections()
 		screen._tutorial_event("research_purchase")
 		if screen.guide.current.get("id", "") == "research_tree":

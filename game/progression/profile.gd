@@ -218,8 +218,11 @@ func research_requirements(id: String) -> PackedStringArray:
 			missing.append("%s research · %d/%d purchased." % [Research.DATA.branches[requirement.branch].name, count, int(requirement.count)])
 	return missing
 
+func research_discovered(id: String) -> bool:
+	return Research.discovered(id, research_ledger)
+
 func research_blocker(id: String) -> String:
-	if not Research.DATA.nodes.has(id) or not Research.discovered(id, research_ledger):
+	if not Research.DATA.nodes.has(id) or not research_discovered(id):
 		return "Undiscovered research."
 	if research_level(id) > 0:
 		return "Already purchased."

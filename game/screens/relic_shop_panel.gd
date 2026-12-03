@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Audio := preload("res://game/audio/game_audio.gd")
+
 const Premium := preload("res://game/components/preparation_theme.gd")
 const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
@@ -212,6 +214,7 @@ func _buy(index: int) -> void:
 	var shop: Run.Shop = screen.run.shop
 	var upgrade := shop.level(shop.state.stock[index].id) > 0
 	if screen.run.buy_relic(index):
+		Audio.instance.sfx("progression/purchase")
 		screen._tutorial_event("buy_relic")
 		if upgrade:
 			screen._tutorial_event("upgrade")
@@ -233,6 +236,7 @@ func _reroll() -> void:
 
 func _recycle() -> void:
 	if screen.run.recycle_tactical_skill(selected_shop_slot):
+		Audio.instance.sfx("progression/recycle")
 		selected_shop_slot = -1
 		screen.refresh()
 		show_shop()

@@ -243,8 +243,11 @@ func _stage_gold_floor() -> int:
 	return budget
 
 
+func free_spin() -> bool:
+	return false
+
 func spin_cost() -> int:
-	return cores.adjusted_cost(base_spin_cost())
+	return 0 if free_spin() else cores.adjusted_cost(base_spin_cost())
 
 func nudges_remaining() -> int:
 	return maxi(0, cores.base_nudges - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
@@ -374,7 +377,7 @@ func _save_core_change(before: Dictionary) -> bool:
 	return false
 
 func can_spin() -> bool:
-	return can_manage_cores() and not has_core_offer() and overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0
+	return can_manage_cores() and not has_core_offer() and (free_spin() or (overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0))
 
 func army_count() -> int:
 	return army.size() - army.count({})
@@ -420,17 +423,20 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 	var price := spin_cost()
 	var base_price := base_spin_cost()
 	gold -= price
-	if spins >= economy_value("spins"):
-		cores.state.spent.spin += 1
-	spins += 1
-	cores.state.paid += 1
-	cores.state.wave_paid += 1
+	var paid := not free_spin()
 	var context := {"cost": price, "base_cost": base_price, "memory_cell": -1, "memory_symbol": "",
 		"guaranteed": "", "pick_class": func(): return _pick_symbol()}
-	cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, context)
+	if paid:
+		if spins >= economy_value("spins"):
+			cores.state.spent.spin += 1
+		spins += 1
+		cores.state.paid += 1
+		cores.state.wave_paid += 1
+		cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, context)
 	grid = roll_grid() if symbols.is_empty() else symbols.duplicate()
 	_apply_memory(grid, context)
-	cores.consume_blood(context)
+	if paid:
+		cores.consume_blood(context)
 	cores.dispatch(Cores.Event.AFTER_INITIAL_SYMBOLS_GENERATED, context)
 	var protected := [context.memory_cell]
 	if not context.guaranteed.is_empty():
@@ -464,17 +470,18 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		}
 		cores.dispatch(Cores.Event.FAILED_SPIN, failure)
 		wins = failure.lines
-	if wins.is_empty() and chapter_id in Campaign.CHAPTERS and _summon_protection():
+	if paid and wins.is_empty() and chapter_id in Campaign.CHAPTERS and _summon_protection():
 		var eligible := LINES.filter(func(line): return context.memory_cell not in line)
 		var line: Array = eligible[rng.randi_range(0, eligible.size() - 1)]
 		var symbol := _pick_symbol()
 		for cell: int in line:
 			grid[cell] = symbol
-		# Resolve exactly one protection line even if the adjustment produced other matches.
-		wins = [line]
+		wins = board_lines(grid)
 		frames.append({"kind": "protection", "board": grid.duplicate()})
 
 	var summons: Array[Dictionary] = []
+	var bonus_essence := 0
+	var winning_line_count := 0
 	var refills := 0
 	while true:
 		credited_lines = {}
@@ -483,8 +490,11 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 			"refills": refills, "summons": [], "notices": []}
 		var first_notice := cores.notices.size()
 		board_result.summons = _resolve_lines(wins, preferred)
+		board_result.bonus_essence = _award_line_essence(wins.size())
+		bonus_essence += int(board_result.bonus_essence)
+		winning_line_count += wins.size()
 		summons.append_array(board_result.summons)
-		var evaluation := {"paid": true, "lines": wins, "refills": refills, "cascade": false}
+		var evaluation := {"paid": paid, "lines": wins, "refills": refills, "cascade": false}
 		cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, evaluation)
 		var cascading: bool = evaluation.cascade and refills < int(cores.rules.cascade_safety_limit)
 		if cascading:
@@ -500,21 +510,23 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		refill.merge({"kind": "fall", "refills": refills, "lines": wins})
 		frames.append(refill)
 		cores.dispatch(Cores.Event.CASCADE_COMPLETED, refill)
-	if summons.is_empty():
-		stage_misses += 1
-		losing_streak += 1
-	else:
-		losing_streak = 0
-	var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
-	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
-	gold += int(settlement.refund)
-	cores.create_offer(stat_profile(), rng)
+	if paid:
+		if summons.is_empty():
+			stage_misses += 1
+			losing_streak += 1
+		else:
+			losing_streak = 0
+		var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
+		cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
+		gold += int(settlement.refund)
+		cores.create_offer(stat_profile(), rng)
 	if not save():
 		_restore_snapshot(before)
 		rng.state = random_state
 		return {}
 	return {"lines": wins, "recruited": summons.size(), "summons": summons, "initial": initial,
-		"frames": frames, "refills": refills, "memory_cell": context.memory_cell, "notices": cores.notices.duplicate(true)}
+		"frames": frames, "refills": refills, "memory_cell": context.memory_cell, "notices": cores.notices.duplicate(true),
+		"winning_line_count": winning_line_count, "bonus_essence": bonus_essence}
 
 static func natural_class(symbols: Array, line: Array) -> String:
 	var matched := ""
@@ -644,8 +656,10 @@ func nudge(reel: int, reverse := false) -> Dictionary:
 	for row in 3:
 		grid[reel + row * 3] = column[(row + (1 if reverse else 2)) % 3]
 	var wins := board_lines(grid)
-	cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, {"paid": false, "lines": wins})
-	var summons := _resolve_lines(wins)
+	var eligible := wins.filter(func(line: Array): return line.any(func(cell: int): return cell % 3 == reel))
+	cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, {"paid": false, "lines": eligible})
+	var summons := _resolve_lines(eligible, -1, wins)
+	var bonus_essence := _award_line_essence(eligible.size())
 	var context := {"reel": reel, "reverse": reverse, "success": not summons.is_empty(), "refunded": false, "random": rng}
 	cores.dispatch(Cores.Event.NUDGE_PERFORMED, context)
 	if context.refunded:
@@ -657,16 +671,25 @@ func nudge(reel: int, reverse := false) -> Dictionary:
 		_restore_snapshot(before)
 		rng.state = random_state
 		return {}
-	return {"lines": wins, "recruited": summons.size(), "summons": summons, "notices": cores.notices.duplicate(true)}
+	return {"lines": eligible, "winning_line_count": eligible.size(), "bonus_essence": bonus_essence,
+		"recruited": summons.size(), "summons": summons, "notices": cores.notices.duplicate(true)}
 
-func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
+func _award_line_essence(line_count: int) -> int:
+	var amount := 4 if line_count == LINES.size() else (2 if line_count >= 5 else 0)
+	shop.state.essence += amount
+	return amount
+
+# Nudges earn each intersecting line anew. Board-wide Core effects still see all matches.
+func _resolve_lines(wins: Array, preferred := -1, nudge_board: Variant = null) -> Array[Dictionary]:
 	var summons: Array[Dictionary] = []
 	var base := _rarity_weights()
 	var distribution := cores.effective_rarities(base)
-	var board := {"lines": [], "fresh": [], "classes": {}, "bonus": [], "gold": 0}
+	var matched: Array = wins if nudge_board == null else nudge_board
+	var board := {"lines": matched.map(func(line: Array): return LINES.find(line)),
+		"fresh": [], "classes": {}, "bonus": [], "gold": 0}
+	var jackpot := wins.size() == LINES.size()
 	for line: Array in wins:
 		var line_index := LINES.find(line)
-		board.lines.append(line_index)
 		var symbol := natural_class(grid, line)
 		if symbol == Cores.WILD:
 			var cache_key := str(line_index)
@@ -674,7 +697,7 @@ func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 				cores.state.wild_classes[cache_key] = _pick_symbol()
 			symbol = cores.state.wild_classes[cache_key]
 		var key := "%d:%s" % [line_index, symbol]
-		if credited_lines.has(key):
+		if nudge_board == null and credited_lines.has(key):
 			continue
 		credited_lines[key] = true
 		board.fresh.append(line_index)
@@ -683,16 +706,19 @@ func _resolve_lines(wins: Array, preferred := -1) -> Array[Dictionary]:
 		cores.dispatch(Cores.Event.SUCCESSFUL_MATCHING_LINE, context)
 		gold += int(context.gold)
 		for index in int(context.count):
-			summons.append(_summon(symbol, base, distribution, preferred, index > 0, true))
+			var guaranteed_ur: bool = jackpot and line == wins.back() and index == 0
+			summons.append(_summon(symbol, base, distribution, preferred, index > 0, true, guaranteed_ur))
 	cores.dispatch(Cores.Event.BOARD_RESOLVED, board)
 	gold += int(board.gold)
 	for symbol: String in board.bonus:
 		summons.append(_summon(symbol, base, distribution, preferred, true, true))
 	return summons
 
-func _summon(symbol: String, base: Array, distribution: Array, preferred: int, extra: bool, from_reels: bool) -> Dictionary:
+func _summon(symbol: String, base: Array, distribution: Array, preferred: int, extra: bool, from_reels: bool, guaranteed_ur := false) -> Dictionary:
 	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() and bonus("rarity_relative") == 0.0 else (
 		CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
+	if guaranteed_ur:
+		rarity = "UR"
 	var index: int = CONFIG.rarities.find(rarity)
 	var context := {"class": symbol, "rarity": index, "next_rarity": -1, "random": rng}
 	if from_reels and cores.equipped("ascension"):
@@ -717,7 +743,8 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 		army[slot] = entry
 	_place_new_recruit(entry, slot)
 	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
-		"original_rarity": rarity, "basis_points": roundi(float(distribution[index]) * 10000), "extra": extra}
+		"original_rarity": rarity, "basis_points": 10000 if guaranteed_ur else roundi(float(distribution[index]) * 10000),
+		"extra": extra, "guaranteed_ur": guaranteed_ur}
 	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
 	return summon
 

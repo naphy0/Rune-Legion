@@ -64,7 +64,9 @@ func verify_branch(player: Run.Profile, path: String, kind: String, branch: int)
 	check(unit.display_name == hero.subclass and unit.rarity == base.rarity, "Battle appearance and rarity are independent")
 	for pose: String in ["idle", "walk", "melee", "cast", "hit", "death"]:
 		unit.visual_hit_at = 0.0
-		check(Motion.frame_for(Motion.actor_for(unit), unit, pose, 0.0).is_empty(), "Missing " + pose + " clip uses the static appearance")
+		var has_clip := kind in ["Knight", "Archer"] and pose != "death"
+		check(Motion.frame_for(Motion.actor_for(unit), unit, pose, 0.0).has("texture") == has_clip,
+			"Expected animation or static fallback for %s %s" % [unit.display_name, pose])
 	if kind == "Knight":
 		run.army[0].promotions[1] = 1 - branch
 		var before := run.hero_at(0)

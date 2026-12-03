@@ -1,35 +1,33 @@
 extends RefCounted
 
 const Run := preload("res://game/progression/campaign_run.gd")
-const Profile := preload("res://game/progression/profile.gd")
+const Access := preload("res://game/developer/access.gd")
 const UI := preload("res://game/components/ui_kit.gd")
+const HEALER_LINES := ["Healer", "Assassin", "Tank", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer"]
+const OVERFLOW_FIXTURE := "Overflow · three Healer lines"
+const NUDGE_FIXTURE := "Nudge left · retained and new lines"
 const BOARDS := {
-	"Mixed": ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"],
+	"No winning lines": ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"],
+	"Single horizontal": ["Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Archer", "Archer", "Mage"],
+	"Single vertical": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Healer", "Archer", "Mage"],
+	"Single diagonal": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Archer", "Archer", "Healer"],
+	"Reported three Healer lines": HEALER_LINES,
+	"Five winning lines": ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer"],
+	"Eight-line jackpot": ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"],
+	OVERFLOW_FIXTURE: HEALER_LINES,
+	NUDGE_FIXTURE: ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer", "Healer"],
 	"Near miss": ["Knight", "Knight", "Mage", "Assassin", "Healer", "Knight", "Tank", "Mage", "Archer"],
-	"Cross": ["Mage", "Knight", "Archer", "Knight", "Knight", "Knight", "Healer", "Knight", "Mage"],
-	"All Knights": ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"]
+	"Cross": ["Mage", "Knight", "Archer", "Knight", "Knight", "Knight", "Healer", "Knight", "Mage"]
 }
 
-var original_run: Run
 var screen: Control
 
 func open(campaign: Control) -> void:
-	if not OS.is_debug_build():
+	if not Access.isolated(campaign.run):
 		return
 	screen = campaign
-	if original_run == null:
-		original_run = screen.run
-		var profile := Profile.new("")
-		profile.core_unlocks = Run.Cores.DEFINITIONS.keys()
-		screen.run = Run.new(profile, "")
-		screen.profile = profile
-		screen.field.run = screen.run
-		screen.run.cores.state.unlocked = int(Run.Cores.DATA.sockets)
-		screen.run.gold = 100000
-		screen._show_machine()
-		screen.status("Debug Rune Core sandbox · progress stays in memory.")
 	var run: Run = screen.run
-	var card: Panel = screen._modal("Rune Core sandbox", "F8 opens this panel. The sandbox uses a separate in-memory campaign and profile.")
+	var card: Panel = screen._modal("Rune Core fixtures", "F8 opens this panel in Admin Mode. Fixtures replace the current developer formation and reel state.")
 	screen._cover_keyboard_focus()
 	for item: Control in card.find_children("*", "Control", true, false):
 		if item in screen.covered_focus:
@@ -68,9 +66,11 @@ func open(campaign: Control) -> void:
 	screen.button(card, "Apply and spin", _apply.bind(pickers, fixture, ordinal, force, error, "spin"), 35, 522, 275, "gold")
 	screen.button(card, "Apply and set board", _apply.bind(pickers, fixture, ordinal, force, error, "board"), 330, 522, 310)
 	screen.button(card, "Apply and prime absorption", _apply.bind(pickers, fixture, ordinal, force, error, "absorb"), 660, 522, 390)
-	screen.button(card, "Return to regular campaign", _restore, 35, 617, 420)
+	screen.button(card, "Close", screen._close, 35, 617, 220)
 
 func _apply(pickers: Array[OptionButton], fixture: OptionButton, ordinal: SpinBox, force: CheckBox, error: Label, action: String) -> void:
+	if not Access.isolated(screen.run) or not screen.run.can_manage_cores():
+		return
 	var choices := []
 	for picker in pickers:
 		var id: String = picker.get_item_metadata(picker.selected)
@@ -79,6 +79,14 @@ func _apply(pickers: Array[OptionButton], fixture: OptionButton, ordinal: SpinBo
 			return
 		choices.append(id)
 	var run: Run = screen.run
+	var before := run.snapshot().duplicate(true)
+	var rules_before := run.cores.rules
+	for id: String in choices:
+		if not id.is_empty() and not run.profile.unlock_core(id):
+			error.text = "Could not unlock a selected core."
+			return
+	run.research_snapshot.core_unlocks = run.profile.core_unlocks.duplicate()
+	run.stat_profile().core_unlocks = run.profile.core_unlocks.duplicate()
 	run.cores.rules = Run.Cores.DATA.duplicate(true)
 	if force.button_pressed:
 		for core: Dictionary in run.cores.rules.cores.values():
@@ -101,31 +109,33 @@ func _apply(pickers: Array[OptionButton], fixture: OptionButton, ordinal: SpinBo
 	run.gold = 100000
 	run.army.resize(run.capacity)
 	run.army.fill({})
-	var board: Array = BOARDS[fixture.get_item_text(fixture.selected)].duplicate()
+	var fixture_name := fixture.get_item_text(fixture.selected)
+	var board: Array = BOARDS[fixture_name].duplicate()
+	run.rng.seed = 7112
+	if fixture_name == OVERFLOW_FIXTURE and action == "spin":
+		var knight: int = run.pools["Knight:N"][0]
+		for slot in run.capacity - 1:
+			run.army[slot] = Run.new_recruit(knight)
+			run._place_new_recruit(run.army[slot], slot)
 	if action == "absorb":
 		run.cores.state.soul_progress = int(run.cores.definition("soul").parameters.threshold) - 1
 		var knight := Run.CATALOG.heroes.find_custom(func(hero): return hero["class"] == "Knight" and hero.rarity == "N")
 		for slot in 3:
 			run.army[slot] = Run.new_recruit(knight)
+			run._place_new_recruit(run.army[slot], slot)
 	screen._close()
 	screen._show_machine()
-	screen.status("Debug Rune Core sandbox · progress stays in memory.")
-	if action == "spin":
-		screen.spin_reels(board)
-	else:
+	screen.status("Rune Core fixture applied in Admin Mode.")
+	if action != "spin":
 		run.grid = board
+	if not run.save():
+		run._restore_snapshot(before)
+		run.cores.rules = rules_before
+		screen.status("The Rune Core fixture could not be saved.")
+	elif action == "spin":
+		screen.manual_absorption = false
 		screen.refresh()
-
-func _restore() -> void:
-	screen.run = original_run
-	screen.profile = original_run.profile
-	screen.field.run = original_run
-	original_run = null
-	screen.summon_panel.hide()
-	screen.core_panel.banner.hide()
-	screen.cascade_label.text = ""
-	screen._close()
-	screen._show_machine()
-	screen.status("Regular campaign restored.")
-	if not screen.run.active:
-		screen._results()
+		await screen.spin_reels(board)
+		if fixture_name == NUDGE_FIXTURE:
+			screen._nudge(0)
+	screen.refresh()

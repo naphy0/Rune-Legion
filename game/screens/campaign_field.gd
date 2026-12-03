@@ -1,5 +1,7 @@
 extends Control
 
+const CELEBRATION_TIME := 0.55
+
 const Battle := preload("res://game/progression/auto_battle.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Sprites := preload("res://game/components/unit_sprite.gd")
@@ -144,7 +146,7 @@ func celebrate(slot: int, tint: Color) -> void:
 		return
 	celebration = {"position": run.deployment_position(slot), "tint": tint}
 	pulse = 0.0
-	create_tween().tween_property(self, "pulse", 1.0, 0.55)
+	create_tween().tween_property(self, "pulse", 1.0, CELEBRATION_TIME)
 
 func animate(delta: float) -> void:
 	if Settings.decorative() and battle == null and visible and run != null and run.active:
@@ -485,12 +487,14 @@ func _draw() -> void:
 		for effect in display.effects:
 			_draw_effect(effect)
 	if Settings.decorative() and pulse < 1.0 and not celebration.is_empty():
-		var tint := Color(celebration.tint, 1.0 - pulse)
-		var center := ground_point(celebration.position)
-		draw_arc(center, 21.0 + pulse * 54.0, 0, TAU, 40, tint, 3.0, true)
-		for ray in 8:
-			var direction := Vector2.from_angle(ray * TAU / 8.0 + pulse)
-			draw_circle(center + direction * (30.0 + pulse * 48.0), 3.0, tint, true, -1, true)
+		draw_celebration(self, ground_point(celebration.position), pulse, celebration.tint)
+
+static func draw_celebration(canvas: CanvasItem, center: Vector2, phase: float, color: Color) -> void:
+	var tint := Color(color, 1.0 - phase)
+	canvas.draw_arc(center, 21.0 + phase * 54.0, 0, TAU, 40, tint, 3.0, true)
+	for ray in 8:
+		var direction := Vector2.from_angle(ray * TAU / 8.0 + phase)
+		canvas.draw_circle(center + direction * (30.0 + phase * 48.0), 3.0, tint, true, -1, true)
 
 func _draw_structures(display: Battle) -> void:
 	for item: Dictionary in display.tactical.structures:
