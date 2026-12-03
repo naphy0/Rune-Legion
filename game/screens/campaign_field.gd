@@ -702,7 +702,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		extent = sprite_bounds.size
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
-		if unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) > 0.0 and not (unit.friendly and unit.kind == "Tank"):
+		if unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) + unit.get("transferred_shield", 0.0) > 0.0 and not (unit.friendly and unit.kind == "Tank"):
 			shield_tint = RelicEffects.COLORS.shield
 		elif battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
 			shield_tint = Color("#e8ca83")
@@ -806,7 +806,7 @@ func _draw_special_effects(time: float) -> void:
 	for unit in render_units:
 		if not unit.friendly or unit.kind != "Tank":
 			continue
-		var shielded: bool = unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) > 0.0
+		var shielded: bool = unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) + unit.get("transferred_shield", 0.0) > 0.0
 		var guard_age: float = time - unit.get("visual_guard_at", -INF)
 		var center := _body_point(unit.position, unit, Vector2.ZERO) + Vector2(0, -54)
 		_draw_class_texture("Tank", "special", center, 0.0 if shielded else guard_age,

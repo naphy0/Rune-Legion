@@ -23,7 +23,7 @@ func _init(slots: Array, research: Dictionary = {}) -> void:
 			equipped.revive = {"id": relic.id, "value": 1.0, "delay": 1.0, "health": Shop.skill_value(relic.id, 1)}
 			continue
 		var id := Shop.legacy_id(relic.id)
-		if relic.id == "meteor_stone" or not DATA.relics.has(id) or (id == "phoenix_feather" and equipped.get("revive", {}).get("id") == "phoenix_egg"):
+		if Shop.DATA.relics.has(relic.id) or not DATA.relics.has(id) or (id == "phoenix_feather" and equipped.get("revive", {}).get("id") == "phoenix_egg"):
 			continue
 		var effect := _scaled_effect(DATA.relics[id], int(relic.level), research)
 		effect.id = relic.id
@@ -42,7 +42,7 @@ func start(battle) -> void:
 	for unit: Dictionary in battle.units:
 		if not unit.friendly:
 			continue
-		unit.relic_shield = unit.max_hp * (value("shield") + battle.tactical.value("aegis_charm"))
+		unit.relic_shield = unit.max_hp * (value("shield") + battle.tactical.value("aegis_charm") + battle.tactical.starting_shield)
 		for kind in ["damage_reduction", "attack_speed", "shield"]:
 			if equipped.has(kind) or (kind == "shield" and unit.relic_shield > 0.0):
 				emit(battle, kind, unit.position, unit.position)
@@ -94,7 +94,7 @@ func on_attack(battle, unit: Dictionary, target: Dictionary, damage: float, actu
 	if not unit.friendly or actual <= 0.0:
 		return
 	if equipped.has("life_steal"):
-		var healed := _heal(unit, actual * value("life_steal") * battle.healing_factor)
+		var healed := _heal(unit, actual * value("life_steal") * battle.healing_factor * battle.tactical.healing_multiplier())
 		if healed > 0.0:
 			emit(battle, "life_steal", target.position, unit.position, "", healed)
 	if target.hp > 0.0:
@@ -143,7 +143,7 @@ func update(battle, dt: float) -> void:
 		healing_due += interval * ticks
 		for unit: Dictionary in battle.units:
 			if unit.friendly and unit.hp > 0.0:
-				var healed := _heal(unit, unit.max_hp * value("health_regeneration") * interval * ticks * battle.healing_factor)
+				var healed := _heal(unit, unit.max_hp * value("health_regeneration") * interval * ticks * battle.healing_factor * battle.tactical.healing_multiplier())
 				if healed > 0.0:
 					emit(battle, "health_regeneration", unit.position, unit.position, "", healed)
 	for enemy: Dictionary in battle.units:
@@ -160,9 +160,9 @@ func update(battle, dt: float) -> void:
 func tick_damage_over_time(battle, enemy: Dictionary, kind: String, key: String, dt: float, tick: float, tactical_effect := false) -> void:
 	var status: Dictionary = enemy[key]
 	var duration := minf(dt, status.remaining)
-	status.number += battle._damage(enemy, float(status.rate) * duration)
 	status.until_number -= duration
 	status.remaining -= duration
+	status.number += battle._damage(enemy, float(status.rate) * duration)
 	if status.until_number <= 0.00001 or status.remaining <= 0.00001 or enemy.hp <= 0.0:
 		emit(battle, kind, enemy.position, enemy.position, "tick", status.number, 0.0, 0, tactical_effect)
 		status.number = 0.0
