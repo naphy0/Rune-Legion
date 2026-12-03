@@ -199,7 +199,7 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 				image.decompress()
 		else:
 			image = _sheet_image(data.sheet_path).get_region(row.region)
-		var height: float = STANDING_HEIGHT.get(actor, 0.0)
+		var height: float = data.get("standing_height", STANDING_HEIGHT.get(actor, 0.0))
 		# The approved Tank attack and hurt art was rendered at a smaller scale.
 		if actor == "Tank" and clip in ["attack", "hurt"]:
 			height = 279.0
@@ -305,5 +305,8 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 		var step := float(row.duration) / 1000.0
 		duration += step
 		edges.append(duration)
-	return {"frames": frames, "edges": edges, "duration": duration,
+	var data := {"frames": frames, "edges": edges, "duration": duration,
 		"loop": metadata.data.meta.loop, "sheet_path": path + ".png", "cache": {}}
+	if metadata.data.meta.has("standing_height"):
+		data.standing_height = float(metadata.data.meta.standing_height)
+	return data
