@@ -54,7 +54,7 @@ Run the project from the Godot editor and press **F12**. For a developer Windows
 
 ## Audio
 
-Settings provides separate Master, Music, and Sound Effects levels, plus Mute All and Restore Defaults. The audio pack is bundled for development testing and plays after Godot imports the project. See the [audio credits and remaining provenance checks](docs/audio-credits.md).
+Settings provides separate Master, Music, and Sound Effects levels, plus Mute All and Restore Defaults. Map music continues through preparation and ordinary fights, including in Endless. Elite and Judgment use their own theme, and bosses use the former Battle track. The map theme returns after nonterminal encounters. Victory and Defeat play only when the run ends. The audio pack is bundled for development testing and plays after Godot imports the project. See the [audio credits and remaining provenance checks](docs/audio-credits.md).
 
 ## Data and focused tests
 

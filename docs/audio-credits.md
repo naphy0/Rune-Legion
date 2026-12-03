@@ -19,8 +19,8 @@ Four music tracks still lack independently verified provenance. The owner confir
 | `music/frozen_citadel.ogg` | `bells_of_winter.mp3` | [Original upload](https://opengameart.org/content/fantasy-song-pack-volume-1), CC0. Owner confirmed. |
 | `music/abyssal_realm.ogg` | `Fantasy Choir 1.wav` | Independent source and license unresolved. Owner confirmed. |
 | `music/endless.ogg` | `Battle.mp3` | Independent source and license unresolved. Owner confirmed. [Battle Theme](https://opengameart.org/content/battle-theme-0) is a CC0 candidate. The filename is ambiguous. |
-| `music/battle.ogg` | `hope_orchestral_battle_music_bpm165.ogg` | [Original upload](https://opengameart.org/content/hopeorchestral-battle-music), CC0. Owner confirmed. |
-| `music/boss.ogg` | `the_final_battle.ogg` | [Original upload](https://opengameart.org/content/the-final-battle), CC0. Owner confirmed. |
+| `music/battle.ogg` (Boss and Final Boss) | `hope_orchestral_battle_music_bpm165.ogg` | [Original upload](https://opengameart.org/content/hopeorchestral-battle-music), CC0. Owner confirmed. |
+| `music/boss.ogg` (Elite and Judgment) | `the_final_battle.ogg` | [Original upload](https://opengameart.org/content/the-final-battle), CC0. Owner confirmed. |
 | `music/victory.ogg` | `fanfare1.ogg` | [Original upload](https://opengameart.org/content/victory-fanfare), CC0. Owner confirmed. |
 | `music/defeat.ogg` | `Piano Loop.wav` | Independent source and license unresolved. Owner confirmed. |
 

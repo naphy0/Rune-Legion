@@ -752,7 +752,8 @@ func _audio_preview(parent: Control) -> void:
 	for category: String in ["music", "sfx"]:
 		var row := _row(parent)
 		var cues: Array = Audio.CUES.filter(func(cue): return cue.begins_with(category + "/"))
-		var choices := cues.map(func(cue): return [cue.trim_prefix(category + "/").trim_suffix(".ogg"), cue])
+		var labels := {"music/battle.ogg": "Boss / Final Boss", "music/boss.ogg": "Elite / Judgment"}
+		var choices := cues.map(func(cue): return [labels.get(cue, cue.trim_prefix(category + "/").trim_suffix(".ogg")), cue])
 		var picker := _picker(row, choices, 300)
 		_button(row, "Play " + ("music" if category == "music" else "effect"), func():
 			feedback.text = "Audio preview playing." if Audio.instance.preview_cue(_choice(picker)) else "Cue unavailable. Install the local candidate pack to preview it.")

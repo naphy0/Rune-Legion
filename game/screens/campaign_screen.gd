@@ -42,8 +42,7 @@ const DESIGN := Vector2(1920, 1080)
 var profile: Profile
 var run: Run
 var battle: Battle
-var ordinary_music_started := false
-var boss_music_active := false
+var encounter_music := ""
 var ui := Control.new()
 var gameplay_canvas := Control.new()
 var header_art: TextureRect
@@ -1463,8 +1462,13 @@ func _start_battle() -> void:
 	Audio.instance.stop_combat()
 	battle = _new_battle_model()
 	battle.audio_enabled = Audio.instance.has_recordings
-	boss_music_active = run.wave_kind() in ["Judgment", "Boss", "Final Boss"]
-	ordinary_music_started = not boss_music_active
+	match run.wave_kind():
+		"Boss", "Final Boss":
+			encounter_music = "battle"
+		"Elite", "Judgment":
+			encounter_music = "boss"
+		_:
+			encounter_music = ""
 	sync_audio_music()
 	Audio.instance.pause_combat(paused)
 	field.battle = battle
@@ -1653,14 +1657,12 @@ func _play_battle_audio(tail := 0.0) -> void:
 			battle.audio_events.remove_at(index)
 
 func sync_audio_music() -> void:
-	if battle != null:
-		Audio.instance.music("boss" if boss_music_active else "battle")
+	if battle != null and not encounter_music.is_empty():
+		Audio.instance.music(encounter_music)
 	elif not battlefield_enabled:
 		Audio.instance.music("main_menu")
 	elif run.result in ["Victory", "Defeat"]:
 		Audio.instance.music(run.result.to_lower())
-	elif ordinary_music_started:
-		Audio.instance.music("battle")
 	else:
 		Audio.instance.music(run.chapter_id if not run.chapter_id.is_empty() else "whispering_forest")
 
@@ -2237,8 +2239,6 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)
 		return
-	ordinary_music_started = false
-	boss_music_active = false
 	_show_summons([])
 	_clear_wave_rewards()
 	selected = -1
