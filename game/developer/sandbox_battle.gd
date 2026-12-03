@@ -10,7 +10,7 @@ func _init(run: Run) -> void:
 	super(run)
 	sandbox_run = run as Sandbox
 
-func _damage(target: Dictionary, amount: float, impact_delay := 0.0) -> float:
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "") -> float:
 	if target.friendly and sandbox_run != null and sandbox_run.god_mode and Access.isolated(sandbox_run):
 		return 0.0
-	return super._damage(target, amount, impact_delay)
+	return super._damage(target, amount, impact_delay, impact_cue)

@@ -15,7 +15,16 @@ var skill_events: Array[Dictionary] = []
 const SKILL_FEEDBACK_TIME := 0.9
 const SPECIAL_VFX_TIME := 1.0
 const SPECIAL_EFFECTS := {"Knight": "strike", "Mage": "chain", "Assassin": "pierce", "Tank": "push"}
+const ATTACK_AUDIO := {"Knight": "sword", "Archer": "body_hit_alt", "Mage": "magic_cast",
+	"Assassin": "dagger", "Healer": "magic_cast", "Tank": "shield"}
+
+var audio_enabled := false
+var audio_events: Array[Dictionary] = []
 var elapsed := 0.0
+
+func _audio(cue: String, delay := 0.0) -> void:
+	if audio_enabled and audio_events.size() < 32:
+		audio_events.append({"cue": "combat/" + cue, "due": elapsed + delay})
 var finished := false
 var victory := false
 var kills := 0
@@ -213,6 +222,7 @@ func _enemy_ability(unit: Dictionary) -> void:
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
+	_audio("boss_impact")
 	unit.visual_cast_at = elapsed
 	match cast.ability:
 		"summon", "regrow", "curse":
@@ -369,13 +379,17 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	unit.erase("visual_special_at")
 	if unit.get("visual_bow_special", false):
 		unit.visual_special_at = elapsed
+	if not healing:
+		_audio(ATTACK_AUDIO.get(unit.kind, "body_hit_alt"))
 	var shot: bool = unit.visual_action in ["ranged", "cast"] and ranged
 	var impact_delay := CombatAnimation.PROJECTILE_TIME if shot else 0.0
+	var impact := "magic_impact" if unit.visual_action == "cast" else ("arrow_impact" if shot else "")
 	var visual_duration := CombatAnimation.action_duration(unit)
 	if healing:
 		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
 		target.hp += amount
 		if amount > 0.0:
+			_audio("heal")
 			_skill_feedback(unit, "mending")
 			_skill_feedback(unit, "sacred_light", 0.0, target)
 	else:
@@ -411,7 +425,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			formation_bonus += army_ranged_damage + float(unit.modifiers.get("ranged_damage", 0.0)) if ranged else 0.0
 			amount *= 1.0 + tactical.damage_bonus(unit, ranged) + formation_bonus
 		var primary_amount := amount * (1.0 + buildup)
-		var actual := _damage(target, primary_amount, impact_delay)
+		var actual := _damage(target, primary_amount, impact_delay, impact)
 		relics.on_attack(self, unit, target, primary_amount, actual, ranged)
 		if actual > 0.0:
 			if buildup > 0.0:
@@ -458,7 +472,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		"source": unit, "target": target, "nature_arrow": unit.get("visual_bow_special", false),
 		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0})
 
-func _damage(target: Dictionary, amount: float, impact_delay := 0.0) -> float:
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "") -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
 	if target.get("structure", false):
@@ -481,9 +495,15 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0) -> float:
 		target.imprint_shield = shield - absorbed
 		amount -= absorbed
 	var actual := minf(float(target.hp), relics.mitigate(self, target, amount * (1.0 - army_guard if target.friendly else 1.0)))
+	if guarding or shield > 0.0:
+		_audio("protection", impact_delay)
 	if guarding:
 		target.visual_guard_at = elapsed + impact_delay
 	if actual > 0.0:
+		var cue := impact_cue
+		if cue.is_empty():
+			cue = "boss_impact" if target.boss else ("armor_hit" if target.kind in ["Tank", "Knight"] else "body_hit")
+		_audio(cue, impact_delay)
 		if elapsed >= target.get("visual_hit_at", -INF):
 			target.visual_hp_before = target.hp
 		target.visual_hit_at = elapsed + impact_delay
@@ -509,6 +529,7 @@ func _skill_feedback(unit: Dictionary, effect: String, delay := 0.0, target: Dic
 		if definition.effect == effect:
 			if SPECIAL_EFFECTS.get(unit.kind, "") == effect:
 				unit.visual_special_at = elapsed
+			_audio("heal" if effect in ["mending", "sacred_light", "vampirism"] else "heavy_hit", delay)
 			skill_events.append({"name": definition.name, "position": target.get("position", unit.position),
 				"target": target, "slot": unit.slot, "time": elapsed + delay, "effect": effect,
 				"nature_arrow": effect == "opening_strike" and unit.get("visual_bow_special", false),

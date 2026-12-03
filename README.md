@@ -52,6 +52,10 @@ Run the project from the Godot editor and press **F12**. For a developer Windows
 - In **Animations**, choose an appearance and clip. Use **Quick access** for the eight Phase 7.11 evolutions, or pause and step through frames at the selected speed.
 - **Close** hides the menu and keeps the sandbox active. **Exit Admin Mode** returns to the regular game. The developer profile and checkpoint live under `user://developer/`. **Reset developer profile and campaign** clears those files. Free spins, God mode, and the research prerequisite override are session toggles.
 
+## Audio
+
+Settings provides separate Master, Music, and Sound Effects levels, plus Mute All and Restore Defaults. The candidate pack is available for local developer review while license clearance is pending. See the [audio credits and local setup](docs/audio-credits.md).
+
 ## Data and focused tests
 
 Campaign, character growth, tactical skills, permanent research, and Rune Core rules are in [game/data](game/data).

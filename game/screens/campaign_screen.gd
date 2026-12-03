@@ -1,5 +1,7 @@
 extends Control
 
+const Audio := preload("res://game/audio/game_audio.gd")
+
 const DeveloperAccess := preload("res://game/developer/access.gd")
 const Display := preload("res://game/components/unit_display.gd")
 const Premium := preload("res://game/components/preparation_theme.gd")
@@ -40,6 +42,8 @@ const DESIGN := Vector2(1920, 1080)
 var profile: Profile
 var run: Run
 var battle: Battle
+var ordinary_music_started := false
+var boss_music_active := false
 var ui := Control.new()
 var gameplay_canvas := Control.new()
 var header_art: TextureRect
@@ -500,6 +504,7 @@ func premium_panel(parent: Control, bounds: Rect2, texture: String, margins: Vec
 
 func prep_button(parent: Control, title: String, action: Callable, bounds: Rect2, kind := "secondary", icon := "") -> Button:
 	var item := Premium.button(title, kind, icon)
+	item.pressed.connect(Audio.instance.sfx.bind(_button_cue(title)))
 	item.pressed.connect(action)
 	place(parent, item, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 	return item
@@ -513,8 +518,18 @@ func panel(parent: Control, x: float, y: float, w: float, h: float) -> Panel:
 func button(parent: Control, title: String, action: Callable, x: float, y: float, w: float, kind := "secondary") -> Button:
 	var item := UI.button(title, kind)
 	place(parent, item, x, y, w, 58)
+	item.pressed.connect(Audio.instance.sfx.bind(_button_cue(title)))
 	item.pressed.connect(action)
 	return item
+
+func _button_cue(title: String) -> String:
+	if title in ["Back", "Main Menu", "Cancel"]:
+		return "ui/back"
+	if title in ["Confirm Quit", "Replace and Start", "Permanently reset progress"]:
+		return "ui/confirm"
+	if title in ["Research", "Permanent Research", "Skill Shop", "Settings"]:
+		return "ui/open"
+	return "ui/click"
 
 func status(message: String) -> void:
 	status_label.text = message
@@ -1202,6 +1217,7 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	source_key = ""
 	selected = run.slot_for(target)
 	absorb_target = ""
+	Audio.instance.sfx("progression/absorb")
 	field.celebrate(selected, UI.PURPLE)
 	if _tutorial_enabled() and not tutorial.is_done(Tutorial.ABSORPTION_LESSON):
 		tutorial_absorption_levels = gain
@@ -1255,6 +1271,7 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	growth_dialog = false
 	selected = run.slot_for(key)
 	status("Promoted to %s." % run.hero_at(selected).subclass)
+	Audio.instance.sfx("progression/evolve")
 	field.celebrate(selected, UI.GOLD)
 	_tutorial_event("promotion")
 	refresh()
@@ -1313,6 +1330,7 @@ func _play_spin(final_grid: Array) -> void:
 				status("Summon protection created a match.")
 				await _animate_reels(frame.board, 6, int(outcome.memory_cell))
 			"resolve":
+				_reel_audio(frame.lines, frame.summons)
 				grid.show_symbols(frame.board, frame.lines, -1, int(outcome.memory_cell) if frame.refills == 0 else -1)
 				displayed.append_array(frame.summons)
 				core_panel.notify(frame.notices)
@@ -1341,6 +1359,11 @@ func _play_spin(final_grid: Array) -> void:
 
 func _animate_reels(final_grid: Array, frames: int, locked_cell := -1) -> void:
 	for frame in frames:
+		var motion_frame := frame + 10 - frames
+		if motion_frame in [5, 7, 9]:
+			Audio.instance.sfx("slot/reel_stop")
+		elif motion_frame < 9:
+			Audio.instance.sfx("slot/spin_tick")
 		var animation := run.roll_symbols(animation_rng)
 		var visual_grid := final_grid.duplicate()
 		for cell in 9:
@@ -1357,9 +1380,17 @@ func _nudge(reel: int, reverse := false) -> void:
 		cascade_label.text = ""
 		var outcome := run.nudge(reel, reverse)
 		if not outcome.is_empty():
+			Audio.instance.sfx("slot/nudge")
+			_reel_audio(outcome.lines, outcome.summons)
 			grid.show_symbols(run.grid, outcome.lines, -1, int(run.cores.state.memory_cell))
 			_tutorial_event("nudge")
 		_show_recruits(outcome)
+
+func _reel_audio(lines: Array, summons: Array) -> void:
+	if lines.is_empty():
+		return
+	Audio.instance.sfx("slot/jackpot" if lines.size() == Run.LINES.size() else "slot/win")
+	Audio.instance.sfx("slot/rare_reveal" if summons.any(func(entry): return entry.rarity != "N") else "slot/summon")
 
 func _show_recruits(outcome: Dictionary, announce := true) -> void:
 	if outcome.is_empty():
@@ -1429,7 +1460,13 @@ func _start_battle() -> void:
 	run.preparation_locked = true
 	field.update_environment()
 	field.finish_environment_transition()
+	Audio.instance.stop_combat()
 	battle = _new_battle_model()
+	battle.audio_enabled = Audio.instance.has_recordings
+	boss_music_active = run.wave_kind() in ["Judgment", "Boss", "Final Boss"]
+	ordinary_music_started = not boss_music_active
+	sync_audio_music()
+	Audio.instance.pause_combat(paused)
 	field.battle = battle
 	field.finish_animation_time = 0.0
 	_announce_wave()
@@ -1532,6 +1569,7 @@ func _pause() -> void:
 			status(profile.notice)
 	elif run.active:
 		paused = not paused
+		Audio.instance.pause_combat(paused)
 		if battle != null:
 			status("Battle paused." if paused else "Automatic battle in progress.")
 		_refresh_battle_controls()
@@ -1581,6 +1619,7 @@ func _process(delta: float) -> void:
 			var visual_delta := _combat_delta(delta)
 			relic_finish_time -= visual_delta
 			field.finish_animation_time += visual_delta
+			_play_battle_audio(field.finish_animation_time)
 			for event: Dictionary in battle.relics.events:
 				event.age += visual_delta
 			for event: Dictionary in battle.effects:
@@ -1595,6 +1634,7 @@ func _process(delta: float) -> void:
 	while accumulator >= 1.0 / 60.0 and not battle.finished:
 		accumulator -= 1.0 / 60.0
 		battle.advance(1.0 / 60.0)
+	_play_battle_audio()
 	field.queue_redraw()
 	combat_hud_elapsed += delta
 	if combat_hud_elapsed >= 0.1 or battle.finished:
@@ -1605,17 +1645,41 @@ func _process(delta: float) -> void:
 	if battle.finished:
 		_settle()
 
+func _play_battle_audio(tail := 0.0) -> void:
+	for index in range(battle.audio_events.size() - 1, -1, -1):
+		var event: Dictionary = battle.audio_events[index]
+		if event.due <= battle.elapsed + tail:
+			Audio.instance.sfx(event.cue, true)
+			battle.audio_events.remove_at(index)
+
+func sync_audio_music() -> void:
+	if battle != null:
+		Audio.instance.music("boss" if boss_music_active else "battle")
+	elif not battlefield_enabled:
+		Audio.instance.music("main_menu")
+	elif run.result in ["Victory", "Defeat"]:
+		Audio.instance.music(run.result.to_lower())
+	elif ordinary_music_started:
+		Audio.instance.music("battle")
+	else:
+		Audio.instance.music(run.chapter_id if not run.chapter_id.is_empty() else "whispering_forest")
+
 func _settle() -> void:
 	var gold_before := run.gold
 	var essence_before := int(run.shop.state.essence)
 	var crystals_before := profile.crystals
 	if not run.complete_battle(battle.victory, battle.survivors(), battle.kills, battle.essence_kills, battle.attempt_id):
+		Audio.instance.sfx("ui/error")
 		status((profile.notice if not profile.notice.is_empty() else "Active checkpoint could not be saved.") + " Press Retry Save.")
 		pause_button.text = "Retry Save"
 		quit_button.disabled = true
 		return
 	_show_wave_rewards(run.gold - gold_before if battle.victory else 0,
 		int(run.shop.state.essence) - essence_before, profile.crystals - crystals_before)
+	if battle.victory:
+		Audio.instance.sfx("progression/reward")
+		if run.gold > gold_before:
+			Audio.instance.sfx("slot/coins")
 	if not battle.relics.events.is_empty():
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
@@ -1639,6 +1703,8 @@ func _settle() -> void:
 	_finish_battle()
 
 func _finish_battle() -> void:
+	for event: Dictionary in battle.audio_events:
+		Audio.instance.finish_combat(event.cue, (event.due - battle.elapsed - field.finish_animation_time) / _combat_delta(1.0 / 60.0) / 60.0)
 	var won := battle.victory
 	battle = null
 	run.preparation_locked = false
@@ -1649,6 +1715,7 @@ func _finish_battle() -> void:
 	cascade_label.text = ""
 	_clear_wave_announcement()
 	if run.active:
+		sync_audio_music()
 		core_panel.notify(run.cores.notices)
 	else:
 		_results()
@@ -1740,6 +1807,8 @@ func _menu_overlay() -> ColorRect:
 	return shade
 
 func _main_menu(message := "") -> void:
+	Audio.instance.stop_combat()
+	Audio.instance.music("main_menu")
 	_clear_wave_announcement()
 	core_panel.hide_banner()
 	battlefield_enabled = false
@@ -1860,7 +1929,7 @@ func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -
 	place(parent, shade, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
 
 func _settings() -> void:
-	var card := _modal("Settings", "Adjust display preferences or manage local progression.", true, _main_menu, true)
+	var card := _modal("Settings", "Adjust audio and display preferences or manage local progression.", true, _main_menu, true)
 	var display := premium_panel(card, Rect2(44, 169, 826, 365), "panel_background", Vector2(28, 22))
 	place(display, UI.label("Display", 32, UI.GOLD, true), 36, 23, 700, 50)
 	var quality := OptionButton.new()
@@ -1879,9 +1948,11 @@ func _settings() -> void:
 	var feedback := UI.label("", 21, UI.IVORY)
 	place(display, feedback, 38, 263, 728, 52)
 	quality.item_selected.connect(func(value):
+		Audio.instance.sfx("ui/select")
 		Visuals.quality = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 	reduced.toggled.connect(func(value):
+		Audio.instance.sfx("ui/toggle")
 		Visuals.reduced = value
 		feedback.text = "Saved" if Visuals.save() == OK else "Settings could not be saved.")
 
@@ -1891,6 +1962,52 @@ func _settings() -> void:
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	place(progress, warning, 38, 93, 785, 108)
 	_menu_button(progress, "Reset All Progress", _reset_progress_prompt, Rect2(38, 243, 345, 58))
+
+	var audio := premium_panel(card, Rect2(44, 554, 1738, 357), "panel_background", Vector2(28, 22))
+	place(audio, UI.label("Audio", 32, UI.GOLD, true), 36, 18, 400, 50)
+	var sliders := {}
+	var volume_labels := {}
+	var audio_feedback := UI.label("", 21, UI.IVORY)
+	place(audio, audio_feedback, 908, 220, 715, 50)
+	var bus_names := {"Master": "Master Volume", "Music": "Music Volume", "SFX": "Sound Effects Volume"}
+	for bus: String in bus_names:
+		var y := 73 + sliders.size() * 80
+		var slider := HSlider.new()
+		slider.max_value = 100.0
+		slider.step = 1.0
+		slider.value = Audio.instance.volumes[bus] * 100.0
+		var percent := UI.label("%d%%" % int(slider.value), 23)
+		sliders[bus] = slider
+		volume_labels[bus] = percent
+		place(audio, UI.label(bus_names[bus], 25), 38, y, 300, 60)
+		place(audio, slider, 380, y, 460, 60)
+		place(audio, percent, 856, y, 125, 60)
+		var drag := [false]
+		slider.drag_started.connect(func(): drag[0] = true)
+		slider.drag_ended.connect(func(_changed: bool):
+			drag[0] = false
+			audio_feedback.text = "Saved" if Audio.instance.save_preferences() == OK else "Audio settings could not be saved.")
+		slider.value_changed.connect(func(value: float):
+			Audio.instance.set_volume(bus, value / 100.0)
+			percent.text = "%d%%" % int(value)
+			if not drag[0]:
+				audio_feedback.text = "Saved" if Audio.instance.save_preferences() == OK else "Audio settings could not be saved.")
+	var mute := CheckButton.new()
+	mute.text = "Mute All"
+	mute.button_pressed = Audio.instance.muted
+	mute.add_theme_font_size_override("font_size", 25)
+	place(audio, mute, 1050, 73, 370, 60)
+	mute.toggled.connect(func(value):
+		Audio.instance.set_muted(value)
+		audio_feedback.text = "Saved" if Audio.instance.save_preferences() == OK else "Audio settings could not be saved.")
+	_menu_button(audio, "Restore Defaults", func():
+		var result: Error = Audio.instance.restore_defaults()
+		for bus: String in sliders:
+			sliders[bus].set_value_no_signal(Audio.instance.volumes[bus] * 100.0)
+			volume_labels[bus].text = "%d%%" % int(sliders[bus].value)
+		mute.set_pressed_no_signal(Audio.instance.muted)
+		audio_feedback.text = "Audio defaults restored." if result == OK else "Audio settings could not be saved.",
+		Rect2(1050, 151, 365, 60))
 
 func _reset_progress_prompt() -> void:
 	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings, true)
@@ -1968,6 +2085,7 @@ func _resume_campaign() -> void:
 		return
 	battlefield_enabled = true
 	gameplay_canvas.show()
+	sync_audio_music()
 	_close()
 	if not run.pending.is_empty() and not run.settle_pending():
 		status("The previous battle is waiting to be saved.")
@@ -2119,6 +2237,8 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)
 		return
+	ordinary_music_started = false
+	boss_music_active = false
 	_show_summons([])
 	_clear_wave_rewards()
 	selected = -1
@@ -2126,6 +2246,7 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	source_key = ""
 	battlefield_enabled = true
 	gameplay_canvas.show()
+	sync_audio_music()
 	_close()
 	cascade_label.text = ""
 	core_panel.banner.hide()
@@ -2143,6 +2264,7 @@ func _results() -> void:
 		return
 	paused = false
 	var won := run.result == "Victory"
+	Audio.instance.music("victory" if won else "defeat")
 	var heading_tint := UI.GOLD if won else Color("#ff798b")
 	var card := _centered_dialog(Vector2(810, 520))
 	var title := UI.label(run.result, 54, heading_tint, true)

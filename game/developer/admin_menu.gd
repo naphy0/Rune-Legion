@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const Audio := preload("res://game/audio/game_audio.gd")
+
 const Access := preload("res://game/developer/access.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
 const RunBattle := preload("res://game/progression/auto_battle.gd")
@@ -16,6 +18,7 @@ var sandbox: Control
 var sheet: Control
 var badge: Button
 var metrics: Label
+var audio_counts: Label
 var feedback: Label
 var units: OptionButton
 var kinds: OptionButton
@@ -92,6 +95,7 @@ func toggle() -> void:
 		return
 	sandbox.field.cancel_pointer()
 	sandbox.process_mode = Node.PROCESS_MODE_DISABLED
+	Audio.instance.pause_combat(true)
 	_build()
 	_update_badge()
 	set_process(true)
@@ -99,12 +103,15 @@ func toggle() -> void:
 func close() -> void:
 	if not is_instance_valid(sheet):
 		return
+	Audio.instance.stop_preview()
+	Audio.instance.sfx("ui/close")
 	remove_child(sheet)
 	sheet.queue_free()
 	sheet = null
 	set_process(false)
 	if is_instance_valid(sandbox):
 		sandbox.process_mode = Node.PROCESS_MODE_INHERIT
+		Audio.instance.pause_combat(sandbox.paused)
 	_update_badge()
 
 func exit_admin() -> void:
@@ -118,6 +125,9 @@ func exit_admin() -> void:
 	normal.show()
 	normal.process_mode = normal_process_mode
 	normal.developer_suspended = false
+	Audio.instance.stop_combat()
+	normal.sync_audio_music()
+	Audio.instance.pause_combat(normal.paused)
 	_update_badge()
 
 func _exit_tree() -> void:
@@ -140,6 +150,9 @@ func _update_metrics() -> void:
 	metrics.text = "%d FPS   •   %.1f MiB static   •   %.1f MiB video" % [Engine.get_frames_per_second(),
 		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0]
+	if is_instance_valid(audio_counts):
+		var counts: Vector3i = Audio.instance.active_counts()
+		audio_counts.text = "Active players · Music %d · Effects %d · Preview %d" % [counts.x, counts.y, counts.z]
 
 func _build() -> void:
 	var shade := ColorRect.new()
@@ -172,6 +185,7 @@ func _build() -> void:
 	_progression(_tab(tabs, "Progression"))
 	_combat(_tab(tabs, "Battles"))
 	_animations(_tab(tabs, "Animations"))
+	_audio_preview(_tab(tabs, "Audio Preview"))
 	_update_metrics()
 
 func _tab(tabs: TabContainer, title: String) -> VBoxContainer:
@@ -646,6 +660,7 @@ func _reset_battle() -> void:
 	if not _live_battle():
 		return
 	var battle := sandbox._new_battle_model() as RunBattle
+	battle.audio_enabled = Audio.instance.has_recordings
 	sandbox.battle = battle
 	sandbox.field.battle = battle
 	sandbox.field.finish_animation_time = 0.0
@@ -730,3 +745,15 @@ func _show_pose(next: String) -> void:
 	var look: Dictionary = _choice(preview_appearance)
 	pose = next
 	preview.show_pose(look, "ranged" if look["class"] == "Archer" and next == "melee" else next)
+
+func _audio_preview(parent: Control) -> void:
+	_label(parent, "Preview supplied audio", 25)
+	audio_counts = _label(parent, "")
+	for category: String in ["music", "sfx"]:
+		var row := _row(parent)
+		var cues: Array = Audio.CUES.filter(func(cue): return cue.begins_with(category + "/"))
+		var choices := cues.map(func(cue): return [cue.trim_prefix(category + "/").trim_suffix(".ogg"), cue])
+		var picker := _picker(row, choices, 300)
+		_button(row, "Play " + ("music" if category == "music" else "effect"), func():
+			feedback.text = "Audio preview playing." if Audio.instance.preview_cue(_choice(picker)) else "Cue unavailable. Install the local candidate pack to preview it.")
+	_button(_row(parent), "Stop preview", Audio.instance.stop_preview)
