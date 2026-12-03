@@ -13,17 +13,26 @@ const COLORS := {
 	"revive": Color("#ffe298"), "meteor": Color("#ff9a55"),
 }
 
+static func _meteor_warnings(battle) -> Array[Dictionary]:
+	var warnings: Array[Dictionary] = []
+	if battle.relics.meteor_warning:
+		var effect: Dictionary = battle.relics.equipped.meteor
+		warnings.append({"center": battle.relics.meteor_target, "due": battle.relics.meteor_due,
+			"radius": float(effect.radius), "lead": float(effect.warning)})
+	if battle.tactical.meteor_target != null:
+		warnings.append({"center": battle.tactical.meteor_target, "due": battle.tactical.meteor_due,
+			"radius": battle.tactical.METEOR_RADIUS, "lead": battle.tactical.METEOR_WARNING})
+	return warnings
+
 static func draw_ground(canvas: CanvasItem, battle) -> void:
-	if not battle.relics.meteor_warning:
-		return
-	var effect: Dictionary = battle.relics.equipped.meteor
-	var center: Vector2 = battle.relics.meteor_target
-	var radius := float(effect.radius)
-	var progress := clampf(1.0 - (battle.relics.meteor_due - battle.elapsed) / float(effect.warning), 0.0, 1.0)
-	var tint: Color = COLORS.meteor
-	canvas.draw_circle(center, radius, Color(tint, 0.08), true, -1, true)
-	canvas.draw_arc(center, radius, 0, TAU, 40, Color(tint, 0.85), 3, true)
-	canvas.draw_arc(center, radius - 7, -PI / 2.0, -PI / 2.0 + TAU * progress, 32, Color("#fff0ac"), 3, true)
+	for warning in _meteor_warnings(battle):
+		var center: Vector2 = warning.center
+		var radius: float = warning.radius
+		var progress := clampf(1.0 - (warning.due - battle.elapsed) / warning.lead, 0.0, 1.0)
+		var tint: Color = COLORS.meteor
+		canvas.draw_circle(center, radius, Color(tint, 0.08), true, -1, true)
+		canvas.draw_arc(center, radius, 0, TAU, 40, Color(tint, 0.85), 3, true)
+		canvas.draw_arc(center, radius - 7, -PI / 2.0, -PI / 2.0 + TAU * progress, 32, Color("#fff0ac"), 3, true)
 
 static func draw_states(canvas: CanvasItem, battle, unit: Dictionary, point: Vector2) -> void:
 	var time: float = battle.elapsed
@@ -35,22 +44,21 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary, point: Vec
 			canvas.draw_circle(point, 35 + phase * 3, Color(COLORS.low_health_damage, 0.13), true, -1, true)
 			canvas.draw_arc(point, 37 + phase * 3, 0, TAU, 25, Color(COLORS.low_health_damage, 0.65), 2, true)
 	else:
-		if unit.has("relic_burn"):
+		if unit.has("relic_burn") or unit.has("tactical_burn"):
 			_particles(canvas, point + Vector2(-15, 20), COLORS.burn, time, 5, "flame")
-		if unit.has("relic_poison"):
+		if unit.has("relic_poison") or unit.has("tactical_poison"):
 			_particles(canvas, point + Vector2(16, 17), COLORS.poison, time * 0.59, 5, "mist")
-		if time < unit.get("relic_slow_until", 0.0):
+		if time < maxf(unit.get("relic_slow_until", 0.0), maxf(unit.get("tactical_slow_until", 0.0), unit.get("freeze_until", 0.0))):
 			_particles(canvas, point, COLORS.slow, time, 5, "ice")
 
 static func draw_events(canvas: CanvasItem, battle, project: Callable, illustrated: Array[int]) -> void:
 	for index in battle.relics.events.size():
 		_draw_event(canvas, battle.relics.events[index], project, index in illustrated)
-	if battle.relics.meteor_warning:
-		var remaining: float = battle.relics.meteor_due - battle.elapsed
-		var warning: float = battle.relics.equipped.meteor.warning
-		var fall := clampf(1.0 - remaining / (warning * 0.45), 0.0, 1.0)
+	for warning in _meteor_warnings(battle):
+		var remaining: float = warning.due - battle.elapsed
+		var fall := clampf(1.0 - remaining / (warning.lead * 0.45), 0.0, 1.0)
 		if fall > 0.0:
-			var center: Vector2 = project.call(battle.relics.meteor_target)
+			var center: Vector2 = project.call(warning.center)
 			var start := center + Vector2(100, -230)
 			_projectile(canvas, start, start.lerp(center, fall), COLORS.meteor, 13)
 

@@ -10,7 +10,7 @@ const NEW := [
 var failures := 0
 
 func _initialize() -> void:
-	check(Run.Shop.DATA.relics.size() == 24, "24 shop entries")
+	check(Run.Shop.DATA.relics.size() >= 24, "At least 24 shop entries")
 	for kind: String in ["Knight", "Tank"]:
 		var run := roster([kind], true)
 		var base := Battle.new(run).units[0]

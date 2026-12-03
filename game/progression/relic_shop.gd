@@ -2,6 +2,7 @@ extends RefCounted
 
 const DATA := preload("res://game/data/tactical_skills.json").data
 const LEGACY := preload("res://game/data/combat_relics.json").data
+const LEGACY_METEOR := "legacy_meteor_stone"
 const Profile := preload("res://game/progression/profile.gd")
 
 var state: Dictionary
@@ -15,11 +16,22 @@ func reset(_active: bool) -> void:
 	var slots := []
 	slots.resize(int(DATA.max_slots))
 	slots.fill({})
-	state = {"essence": 0, "slots": slots,
+	state = {"tactical_meteor_catalog": true, "essence": 0, "slots": slots,
 		"unlocked": int(DATA.starting_slots), "stock": [], "refresh_wave": 0, "unread_stock": false, "attempt_receipts": {}, "rerolls": 0}
 
 func definition(id: String) -> Dictionary:
-	return DATA.relics.get(id, LEGACY.relics.get(id, {}))
+	return DATA.relics.get(id, LEGACY.relics.get(legacy_id(id), {}))
+
+static func legacy_id(id: String) -> String:
+	return "meteor_stone" if id == LEGACY_METEOR else id
+
+static func migrate_meteor(shop_state: Variant) -> void:
+	if not shop_state is Dictionary or shop_state.get("tactical_meteor_catalog", false) or not shop_state.get("slots") is Array:
+		return
+	for item: Variant in shop_state.slots:
+		if item is Dictionary and item.get("id") == "meteor_stone":
+			item.id = LEGACY_METEOR
+	shop_state.tactical_meteor_catalog = true
 
 func price(id: String) -> int:
 	return maxi(1, int(definition(id).price) - price_discount) if DATA.relics.has(id) else 0
@@ -38,10 +50,12 @@ func describe(id: String, rank: int) -> String:
 	if not DATA.relics.has(id):
 		return item.description
 	var value := skill_value(id, rank)
+	if "%" not in item.description:
+		return item.description
 	return item.description % roundi(value if id in ["decoy_dummy", "reinforced_barricade"] else value * 100.0)
 
 func icon_id(id: String) -> String:
-	return definition(id).icon if DATA.relics.has(id) else id
+	return definition(id).icon if DATA.relics.has(id) else legacy_id(id)
 
 func refund(slot: int) -> int:
 	@warning_ignore("integer_division")
@@ -80,7 +94,7 @@ func migrate(value: Dictionary, active: bool, wave: int, run_id: String, legacy_
 		if not Profile._integer(item.get("level")) or item.level < 1 or item.level > int(LEGACY.max_level):
 			continue
 		var old_price := maxi(1, roundi(float(LEGACY.prices[LEGACY.relics[item.id].rarity]) * (1.0 - legacy_discount)))
-		state.slots[index] = {"id": item.id, "level": item.level, "invested": old_price * int(item.level)}
+		state.slots[index] = {"id": LEGACY_METEOR if item.id == "meteor_stone" else item.id, "level": item.level, "invested": old_price * int(item.level)}
 	refresh(wave, run_id)
 
 func slot_of(id: String) -> int:

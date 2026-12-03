@@ -22,9 +22,10 @@ func _init(slots: Array, research: Dictionary = {}) -> void:
 		if relic.id == "phoenix_egg":
 			equipped.revive = {"id": relic.id, "value": 1.0, "delay": 1.0, "health": Shop.skill_value(relic.id, 1)}
 			continue
-		if not DATA.relics.has(relic.id) or (relic.id == "phoenix_feather" and equipped.get("revive", {}).get("id") == "phoenix_egg"):
+		var id := Shop.legacy_id(relic.id)
+		if relic.id == "meteor_stone" or not DATA.relics.has(id) or (id == "phoenix_feather" and equipped.get("revive", {}).get("id") == "phoenix_egg"):
 			continue
-		var effect := _scaled_effect(DATA.relics[relic.id], int(relic.level), research)
+		var effect := _scaled_effect(DATA.relics[id], int(relic.level), research)
 		effect.id = relic.id
 		equipped[effect.type] = effect
 	if equipped.has("revive"):
@@ -152,55 +153,70 @@ func update(battle, dt: float) -> void:
 			var key: String = "relic_" + kind
 			if enemy.hp <= 0.0 or not enemy.has(key):
 				continue
-			var status: Dictionary = enemy[key]
-			var duration := minf(dt, status.remaining)
-			status.number += battle._damage(enemy, float(status.rate) * duration)
-			status.until_number -= duration
-			status.remaining -= duration
-			if status.until_number <= 0.00001 or status.remaining <= 0.00001 or enemy.hp <= 0.0:
-				emit(battle, kind, enemy.position, enemy.position, "tick", status.number)
-				status.number = 0.0
-				status.until_number += float(equipped[kind].tick)
-			if status.remaining <= 0.00001:
-				enemy.erase(key)
+			tick_damage_over_time(battle, enemy, kind, key, dt, float(equipped[kind].tick))
 	if equipped.has("meteor"):
 		_update_meteor(battle)
+
+func tick_damage_over_time(battle, enemy: Dictionary, kind: String, key: String, dt: float, tick: float, tactical_effect := false) -> void:
+	var status: Dictionary = enemy[key]
+	var duration := minf(dt, status.remaining)
+	status.number += battle._damage(enemy, float(status.rate) * duration)
+	status.until_number -= duration
+	status.remaining -= duration
+	if status.until_number <= 0.00001 or status.remaining <= 0.00001 or enemy.hp <= 0.0:
+		emit(battle, kind, enemy.position, enemy.position, "tick", status.number, 0.0, 0, tactical_effect)
+		status.number = 0.0
+		status.until_number += tick
+	if status.remaining <= 0.00001:
+		enemy.erase(key)
 
 func _update_meteor(battle) -> void:
 	var effect: Dictionary = equipped.meteor
 	if not meteor_warning and battle.elapsed + 0.00001 >= meteor_due - float(effect.warning):
-		var enemies := _enemies(battle)
-		var largest := 0
-		for enemy: Dictionary in enemies:
-			var center: Vector2 = enemy.position
-			var nearby := 0
-			for other: Dictionary in enemies:
-				nearby += int(center.distance_to(other.position) <= float(effect.radius))
-			if nearby > largest:
-				largest = nearby
-				meteor_target = center
-		meteor_warning = largest > 0
+		var center: Variant = meteor_center(battle, float(effect.radius))
+		meteor_warning = center != null
+		if meteor_warning:
+			meteor_target = center
 	if battle.elapsed + 0.00001 < meteor_due:
 		return
 	if meteor_warning:
-		var count := 0
-		var power := 0.0
-		for ally: Dictionary in battle.units:
-			if ally.friendly and ally.hp > 0.0:
-				count += 1
-				power += float(ally.attack)
-		if count > 0:
-			emit(battle, "meteor", meteor_target, meteor_target, "impact", 0.0, float(effect.radius))
-			for enemy: Dictionary in _enemies(battle):
-				if meteor_target.distance_to(enemy.position) <= float(effect.radius):
-					battle._damage(enemy, power / count * value("meteor"))
+		meteor_hit(battle, meteor_target, float(effect.radius), value("meteor"))
 	meteor_due += float(effect.interval)
 	meteor_warning = false
 
+func meteor_center(battle, radius: float) -> Variant:
+	var enemies := _enemies(battle)
+	var center: Variant = null
+	var largest := 0
+	for enemy: Dictionary in enemies:
+		var nearby := 0
+		for other: Dictionary in enemies:
+			nearby += int(Vector2(enemy.position).distance_to(other.position) <= radius)
+		if nearby > largest:
+			largest = nearby
+			center = enemy.position
+	return center
+
+func meteor_hit(battle, center: Vector2, radius: float, fraction: float, tactical_effect := false) -> void:
+	var count := 0
+	var power := 0.0
+	for ally: Dictionary in battle.units:
+		if ally.friendly and ally.hp > 0.0:
+			count += 1
+			power += float(ally.attack)
+	if count == 0:
+		return
+	emit(battle, "meteor", center, center, "impact", 0.0, radius, 0, tactical_effect)
+	for enemy: Dictionary in _enemies(battle):
+		if center.distance_to(enemy.position) <= radius:
+			battle._damage(enemy, power / count * fraction)
+
 func _bounce(battle, primary: Dictionary, damage: float, kind: String, count: int) -> void:
+	bounce(battle, primary, damage, kind, count, equipped[kind])
+
+func bounce(battle, primary: Dictionary, damage: float, kind: String, count: int, effect: Dictionary, tactical_effect := false) -> void:
 	var visited := [primary]
 	var origin: Vector2 = primary.position
-	var effect: Dictionary = equipped[kind]
 	for bounce in count:
 		var closest := {}
 		var distance := float(effect.radius)
@@ -212,7 +228,7 @@ func _bounce(battle, primary: Dictionary, damage: float, kind: String, count: in
 		if closest.is_empty():
 			break
 		battle._damage(closest, damage * float(effect.fraction))
-		emit(battle, kind, origin, closest.position, "", 0.0, 0.0, bounce)
+		emit(battle, kind, origin, closest.position, "", 0.0, 0.0, bounce, tactical_effect)
 		visited.append(closest)
 		origin = closest.position
 
@@ -227,8 +243,8 @@ func _heal(unit: Dictionary, amount: float) -> float:
 	unit.hp += restored
 	return restored
 
-func emit(battle, kind: String, origin: Vector2, target: Vector2, phase := "", amount := 0.0, radius := 0.0, hop := 0) -> void:
-	if equipped.has(kind):
+func emit(battle, kind: String, origin: Vector2, target: Vector2, phase := "", amount := 0.0, radius := 0.0, hop := 0, tactical_effect := false) -> void:
+	if not tactical_effect and equipped.has(kind):
 		activations[equipped[kind].id] = battle.elapsed
 	if events.size() >= int(DATA.visuals.event_limit):
 		events.pop_front()

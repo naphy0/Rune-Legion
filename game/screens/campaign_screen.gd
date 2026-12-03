@@ -1682,6 +1682,7 @@ func _settle() -> void:
 		Audio.instance.sfx("progression/reward")
 		if run.gold > gold_before:
 			Audio.instance.sfx("slot/coins")
+	battle.tactical.meteor_target = null
 	if not battle.relics.events.is_empty():
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
