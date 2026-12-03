@@ -8,6 +8,7 @@ const BARRICADE_RADIUS := 43.0
 var levels := {}
 var structures: Array[Dictionary] = []
 var unity_bonus := 0.0
+var crossfire_bonus := 0.0
 var fountain_due := 3.0
 
 func _init(run: Run, heroes: Array[Dictionary]) -> void:
@@ -23,8 +24,21 @@ func _init(run: Run, heroes: Array[Dictionary]) -> void:
 		structures.append({"id": id, "structure": true, "position": position, "hp": hp,
 			"max_hp": hp, "friendly": true, "kind": "", "defense": 0.0, "boss": false, "modifiers": {}})
 	var classes := {}
+	var has_melee := false
+	var has_ranged := false
 	for hero in heroes:
 		classes[hero.kind] = true
+		has_melee = has_melee or hero.range <= 100.0
+		has_ranged = has_ranged or hero.range > 100.0
+		var hp_bonus := value("knight_manual") if hero.kind == "Knight" else (
+			value("tank_manual") if hero.kind == "Tank" else 0.0)
+		var hp_factor := (1.0 + hp_bonus) * (0.8 if levels.has("burning_heart") else 1.0)
+		# Actors are freshly built at full health for each battle.
+		hero.max_hp *= hp_factor
+		hero.hp *= hp_factor
+		hero.imprint_shield *= hp_factor
+	if has_melee and has_ranged:
+		crossfire_bonus = value("crossfire_emblem")
 	unity_bonus = value("necklace_of_unity") * classes.size()
 	var tower: Variant = structure("wooden_watchtower")
 	var closest := TOWER_ENTRY_RADIUS
@@ -72,13 +86,27 @@ func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 	return target
 
 func damage_bonus(unit: Dictionary, ranged: bool) -> float:
-	var bonus := unity_bonus
+	var bonus := unity_bonus + crossfire_bonus + value("burning_heart")
+	match unit.kind:
+		"Mage":
+			bonus += value("mage_manual")
+		"Assassin":
+			bonus += value("assassin_manual")
 	if ranged:
-		bonus += value("longbow_string") + value("hunters_mark")
+		bonus += value("longbow_string") + value("hunters_mark") + value("heavy_bowstring")
 	var banner: Variant = structure("command_banner")
 	if banner != null and Vector2(unit.position).distance_to(banner.position) <= AURA_RADIUS:
 		bonus += value("command_banner")
 	return bonus
+
+func attack_speed_factor(unit: Dictionary) -> float:
+	var factor := 1.0 + value("archer_manual") if unit.kind == "Archer" else 1.0
+	if unit.range > 100.0:
+		if levels.has("longbow_string"):
+			factor *= 0.9
+		if levels.has("heavy_bowstring"):
+			factor *= 0.8
+	return factor
 
 func piercing_target(units: Array[Dictionary], origin: Vector2, primary: Dictionary) -> Dictionary:
 	var direction := origin.direction_to(primary.position)

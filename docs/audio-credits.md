@@ -1,10 +1,10 @@
 # Audio credits and clearance
 
-Phase 7.12A bundles the supplied Rune Legion Audio Pack v1 for development testing. The project owner confirmed clearance of all 11 selected music tracks on December 3, 2026. The archive manifest itself lists the recordings as unverified and provides neither source links nor license records.
+The game bundles Rune Legion Audio Pack v1. The project owner confirmed clearance of all 11 selected music tracks on December 3, 2026. The archive manifest itself lists the recordings as unverified and provides neither source links nor license records.
 
 For seven music tracks, independent research found a creator upload that lists the exact original filename and CC0. For the 35 sound effects, the original filenames uniquely matched [Kenney pack inventories](https://github.com/iamameme/kenney-data/tree/main/kit_contents), and Kenney's corresponding source pages list CC0. These are filename matches to documented sources. The supplied compressed versions were not compared byte-for-byte to the originals.
 
-Four music tracks still lack independently verified provenance. The owner confirmation is recorded for each, but it does not establish a CC0 license. Resolve those records before public distribution. The current export presets include the bundled audio, so builds from this branch should be treated as development test builds.
+Four music tracks still lack independently verified provenance. The owner confirmation is recorded for each, but it does not establish a CC0 license. Resolve those records before public distribution. The Windows and Android export presets include these recordings. The four unresolved tracks still require source and license records before public distribution.
 
 [Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 

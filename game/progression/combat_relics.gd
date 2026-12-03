@@ -41,9 +41,9 @@ func start(battle) -> void:
 	for unit: Dictionary in battle.units:
 		if not unit.friendly:
 			continue
-		unit.relic_shield = unit.max_hp * value("shield")
+		unit.relic_shield = unit.max_hp * (value("shield") + battle.tactical.value("aegis_charm"))
 		for kind in ["damage_reduction", "attack_speed", "shield"]:
-			if equipped.has(kind):
+			if equipped.has(kind) or (kind == "shield" and unit.relic_shield > 0.0):
 				emit(battle, kind, unit.position, unit.position)
 
 func speed_factor(unit: Dictionary, time: float) -> float:
@@ -228,7 +228,8 @@ func _heal(unit: Dictionary, amount: float) -> float:
 	return restored
 
 func emit(battle, kind: String, origin: Vector2, target: Vector2, phase := "", amount := 0.0, radius := 0.0, hop := 0) -> void:
-	activations[equipped[kind].id] = battle.elapsed
+	if equipped.has(kind):
+		activations[equipped[kind].id] = battle.elapsed
 	if events.size() >= int(DATA.visuals.event_limit):
 		events.pop_front()
 	events.append({"kind": kind, "from": origin, "to": target, "phase": phase,

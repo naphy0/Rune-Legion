@@ -306,8 +306,8 @@ func advance(dt: float) -> void:
 			if elapsed < unit.get("chilled_until", 0.0):
 				speed *= 0.60
 			var attack_speed := 1.0 + relics.value("attack_speed") + army_speed if unit.friendly else 1.0 + enemy_speed
-			if unit.friendly and unit.range > 100.0 and tactical.levels.has("longbow_string"):
-				attack_speed *= 0.90
+			if unit.friendly and not tactical.levels.is_empty():
+				attack_speed *= tactical.attack_speed_factor(unit)
 			if not unit.friendly:
 				if unit.get("definition", {}).get("behavior") == "frenzy" and unit.hp < unit.max_hp * 0.40:
 					attack_speed *= 1.55
@@ -387,6 +387,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var visual_duration := CombatAnimation.action_duration(unit)
 	if healing:
 		amount = minf(target.max_hp - target.hp, float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0)) * (1.0 + (army_healing if unit.friendly else 0.0)) * (healing_factor if unit.friendly else 1.0))
+		if unit.friendly and tactical.levels.has("healer_manual"):
+			amount = minf(target.max_hp - target.hp, amount * (1.0 + tactical.value("healer_manual")))
 		target.hp += amount
 		if amount > 0.0:
 			_audio("heal")
@@ -404,6 +406,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		var critical := rng.randf() * 100.0 < float(unit.critical)
 		var opening: float = unit.modifiers.get("opening_strike", 0.0) if target.hp > target.max_hp * 0.75 else 0.0
 		var attack: float = float(unit.attack) * (1.5 if critical else 1.0) * (1.0 + unit.modifiers.get("strike", 0.0) + opening)
+		if unit.friendly:
+			attack *= 1.0 + tactical.value("iron_gauntlet")
 		if unit.kind == "Healer":
 			attack *= 0.58
 		if not unit.friendly and unit.kind == "Mage":
@@ -480,7 +484,7 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		target.hp -= dealt
 		return dealt
 	if target.friendly and target.kind in ["Knight", "Tank"]:
-		amount *= 1.0 - tactical.value("shield_wall")
+		amount *= (1.0 - tactical.value("shield_wall")) * (1.0 - tactical.value("vanguard_armor"))
 	if elapsed < target.get("enemy_shield_until", 0.0):
 		var absorbed := minf(amount, target.get("enemy_shield", 0.0))
 		amount -= absorbed
