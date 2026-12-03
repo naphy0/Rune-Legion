@@ -1,5 +1,7 @@
 extends RefCounted
 
+const ResearchRun := preload("res://game/progression/campaign_run.gd")
+
 const Audio := preload("res://game/audio/game_audio.gd")
 
 const Map := preload("res://game/screens/permanent_research_map.gd")
@@ -44,7 +46,7 @@ func open(confirm_reset := false) -> void:
 	tabs.clear()
 	var filters := [""]
 	filters.append_array(Research.DATA.branches.keys())
-	var filter_row := UI.stack(false, 16)
+	var filter_row := UI.stack(false, 8)
 	screen.place(card, filter_row, 35, 169, 1758, 61)
 	for branch: String in filters:
 		var label: String = "All branches" if branch.is_empty() else Research.DATA.branches[branch].name
@@ -52,7 +54,8 @@ func open(confirm_reset := false) -> void:
 		if not branch.is_empty():
 			item.icon = Art.texture("research", branch)
 			item.add_theme_constant_override("icon_max_width", 28)
-		item.custom_minimum_size.x = 231
+		item.custom_minimum_size.x = 0
+		item.add_theme_font_size_override("font_size", 19)
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		item.toggle_mode = true
 		item.pressed.connect(_filter.bind(branch))
@@ -112,6 +115,19 @@ func _refresh() -> void:
 	node_reward_icon.texture = Art.premium_reward_icon("starting_lives") if node.effect.type == "starting_lives" else null
 	var branch_name: String = "Constellation center" if node.branch.is_empty() else Research.DATA.branches[node.branch].name
 	description.text = "%s · Tier %d\n%s\n\n%s" % [branch_name, int(node.tier), map.node_state(selected), node.benefit]
+	var names := PackedStringArray()
+	match node.effect.type:
+		"shop_unlock":
+			for id: String in node.effect.key:
+				names.append(ResearchRun.Shop.DATA.relics[id].name)
+		"core_unlock":
+			for id: String in node.effect.key:
+				names.append(ResearchRun.Cores.DEFINITIONS[id].name)
+		"imprint_unlock":
+			for id: String in node.effect.key:
+				names.append(ResearchRun.Growth.DATA.imprints[id].name)
+	if not names.is_empty():
+		description.text += "\n\nUnlocks: " + ", ".join(names)
 	if node.effect.type == "conversion_levels_rate":
 		description.text += "\n\nFractions carry over between conversions."
 	var reason: String = profile.research_blocker(selected)

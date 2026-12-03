@@ -233,6 +233,7 @@ func _cascades() -> void:
 	check(ended_on_miss, "A losing refill stops the chain after the initial reward")
 	run = fresh(["cascade", "lucky", "precision"])
 	run.grid = ALL.duplicate()
+	run.cores.state.jackpot_paid = true
 	result = run.nudge(0)
 	check(result.recruited == 6 and run.gold == 100060 and run.cores.state.paid == 0, "Nudge resolves line effects but never cascades or counts toward milestones")
 	run.army.fill({})
@@ -246,6 +247,7 @@ func _offers() -> void:
 	for threshold in Run.Cores.DATA.milestones:
 		while run.cores.state.paid < threshold:
 			run.spins = 0
+			run.stage_misses = 0
 			run.spin(MISS)
 			check(run.has_core_offer() == (run.cores.state.paid == threshold), "Milestone creates an offer at the exact paid spin")
 		var seen := {}
@@ -352,13 +354,16 @@ func _unequipped_and_research() -> void:
 	check(not run.select_magnet("Mage"), "Class choice requires an equipped Class Magnet")
 	var researched := Profile.new("")
 	researched.grant(1000, 2)
-	check(researched.buy("rare") and researched.buy("sr"), "Buy existing Rare and SR research before creating the run")
+	var forest := Run.Campaign.key("whispering_forest", "Easy")
+	researched.campaign_records[forest] = {"highest": Run.Campaign.stage_limit("whispering_forest", "Easy"), "clears": 1}
+	check(researched.buy_research("awakening") and researched.buy_research("summoning_silver_discovery"), "Unlock SR through the current constellation")
 	run = Run.new(researched, "")
-	expected_odds = researched.odds()
+	run.start_campaign("whispering_forest", "Easy")
+	expected_odds = run.rarity_probabilities()
 	run.cores.equip(0, "royal")
-	var total := float(expected_odds[0]) + float(10000 - expected_odds[0]) * 1.25
+	var total := float(expected_odds[0]) + (1.0 - float(expected_odds[0])) * 1.25
 	var actual := run.rarity_probabilities()
 	check(is_equal_approx(actual[2], float(expected_odds[2]) * 1.25 / total) and actual[2] > 0.0 and actual[3] == 0.0,
 		"Royal composes with unlocked SR research and keeps SSR locked")
 	run.cores.equip(0, "echo")
-	check(is_equal_approx(run.rarity_probabilities()[2], float(expected_odds[2]) / 10000.0), "Removing Royal restores researched odds")
+	check(is_equal_approx(run.rarity_probabilities()[2], float(expected_odds[2])), "Removing Royal restores researched odds")

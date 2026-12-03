@@ -1,7 +1,14 @@
 extends RefCounted
 
 const DATA := preload("res://game/data/rune_cores.json").data
-const WILD := "Wild"
+const WILD := "Wild" # On-disk compatibility key. The UI calls it Joker.
+const EXPANSION := ["merchant_purse", "binding_nail", "mercenary_contract", "essence_leaf",
+	"foresight_lens", "joker_seed", "tricksters_note", "rewind_clock", "echo_lantern",
+	"mystic_torch", "golden_chalice", "jokers_blessing", "cycle_rune", "dark_note",
+	"tricksters_cube", "fortune_clover", "joker_candle", "golden_destiny"]
+const EXPANSION_DEFAULTS := {"free_rerolls": 0, "chalice": 0, "rewind": false,
+	"leaf": false, "bound": {}, "foresight": false, "candle": -1, "clover": -1,
+	"destiny": -1, "contracts": 0, "jackpot_paid": false}
 const DEFINITIONS: Dictionary = DATA.cores
 
 enum Event {
@@ -25,10 +32,10 @@ func _init() -> void:
 		"absorption_guarantee": _absorption_guarantee, "reroll": _reroll,
 		"gold": _gold, "twin": _twin, "cascade": _cascade,
 		"class_weight": _class_notice, "rarity_weight": _rarity_notice,
-		"class_ban": _ban_notice, "memory": _memory, "wild": _wild, "corner": _corner,
+		"class_ban": _ban_notice, "memory": _memory, "corner": _corner,
 		"repair": _repair, "cascade_limit": _endless, "triple": _triple,
 		"ascend": _ascend, "resonance": _resonance, "harvest": _harvest,
-		"reverse": _reverse, "nudge_refund": _nudge_refund, "spin_refund": _spin_refund,
+		"reverse": _reverse, "nudge_refund": _nudge_refund, "spin_refund": _spin_refund, "essence_leaf": _essence_leaf,
 		"cross": _cross, "diagonal": _diagonal
 	}
 	reset()
@@ -45,6 +52,7 @@ func reset(legacy_nudged := false, legacy_spins := 0) -> void:
 		"soul_progress": 0, "soul_pending": 0, "wild_classes": {}, "uses": {}, "grants": {"spin": 0, "nudge": 0},
 		"spent": {"spin": 0, "nudge": 0}, "base_nudges_spent": int(legacy_nudged)
 	}
+	state.merge(EXPANSION_DEFAULTS.duplicate(true))
 	begin_action()
 
 func begin_wave() -> void:
@@ -56,6 +64,8 @@ func begin_wave() -> void:
 	state.blood = ""
 	clear_memory()
 	state.wild_classes = {}
+	for field: String in ["chalice", "rewind", "leaf", "bound", "foresight", "candle", "clover", "destiny", "jackpot_paid"]:
+		state[field] = EXPANSION_DEFAULTS.duplicate(true)[field]
 	begin_action()
 	dispatch(Event.WAVE_PREPARATION_STARTED)
 
@@ -71,6 +81,8 @@ func definition(id: String) -> Dictionary:
 
 func eligible(id: String, profile) -> bool:
 	var core := definition(id)
+	if id in EXPANSION and not rules.get("expansion", false):
+		return false
 	if core.is_empty() or equipped(id) or not core.get("eligible", true):
 		return false
 	if core.get("locked", false) and id not in profile.core_unlocks:
@@ -80,7 +92,10 @@ func eligible(id: String, profile) -> bool:
 	for research: String in core.get("research", {}):
 		if profile.level(research) < int(core.research[research]):
 			return false
-	return rules.rarity_weights.get(core.rarity, 0) > 0
+	return rules.rarity_weights.get(offer_rarity(id), 0) > 0
+
+func offer_rarity(id: String) -> String:
+	return "Rare" if id == "cross" and not rules.get("expansion", false) else definition(id).rarity
 
 func effects(category: String) -> Array:
 	return state.sockets.filter(func(id): return definition(id).get("effect") == category)
@@ -90,6 +105,41 @@ func adjusted_cost(cost: int) -> int:
 	for id: String in effects("discount"):
 		price *= float(definition(id).parameters.multiplier)
 	return maxi(0, roundi(price))
+
+func paid_cost(cost: int) -> int:
+	var price := adjusted_cost(cost)
+	if state.rewind and equipped("rewind_clock"):
+		price -= 25
+	if state.leaf and equipped("essence_leaf"):
+		price = roundi(maxi(0, price) * 0.5)
+	return maxi(0, price)
+
+func _essence_leaf(id: String, _parameters: Dictionary, _context: Dictionary) -> void:
+	state.leaf = true
+	activate(id, "Next paid spin costs half.")
+
+func joker_chance() -> float:
+	return (0.015 if equipped("joker_seed") else 0.0) + (0.02 if equipped("wild") else 0.0)
+
+func place_jokers(board: Array, free: Array, random: RandomNumberGenerator) -> void:
+	var chance := joker_chance()
+	var forced := []
+	if equipped("dark_note") and state.wave_paid == 1:
+		forced.append("dark_note")
+	if equipped("tricksters_note") and int(state.paid) % 6 == 0:
+		forced.append("tricksters_note")
+	for id: String in forced:
+		if free.is_empty():
+			break
+		var cell: int = free.pop_at(random.randi_range(0, free.size() - 1))
+		board[cell] = WILD
+		activate(id, "Joker in cell %d." % (cell + 1))
+	if chance <= 0.0:
+		return
+	for cell: int in free:
+		if board[cell] != WILD and random.randf() < chance:
+			board[cell] = WILD
+			notices.append({"id": "wild" if equipped("wild") else "joker_seed", "message": "Joker in cell %d." % (cell + 1)})
 
 func effective_classes(base: PackedFloat32Array, classes: Array) -> PackedFloat32Array:
 	var result := base.duplicate()
@@ -242,11 +292,11 @@ func roll_offer(profile, random: RandomNumberGenerator) -> Array:
 	for _choice in mini(available_ids.size(), int(rules.offer_size)):
 		var counts := {}
 		for id: String in available_ids:
-			var rarity: String = definition(id).rarity
+			var rarity := offer_rarity(id)
 			counts[rarity] = int(counts.get(rarity, 0)) + 1
 		var weights := PackedFloat32Array()
 		for id: String in available_ids:
-			var rarity: String = definition(id).rarity
+			var rarity := offer_rarity(id)
 			weights.append(float(rules.rarity_weights[rarity]) / int(counts[rarity]))
 		var index := random.rand_weighted(weights)
 		offer.append(available_ids.pop_at(index))
@@ -256,6 +306,7 @@ func close_offer(receipt: String) -> void:
 	state.receipts[str(int(state.milestone))] = receipt
 	state.offer = []
 	state.erase("offer_rerolls")
+	state.erase("offer_attempts")
 	state.milestone = 0
 	clear_decision()
 
@@ -270,6 +321,12 @@ func equip(socket: int, id: String) -> void:
 		state.blood = ""
 	if definition(old).get("effect") == "memory":
 		clear_memory()
+	var transient := {"golden_chalice": "chalice", "rewind_clock": "rewind", "essence_leaf": "leaf",
+		"foresight_lens": "foresight", "joker_candle": "candle", "binding_nail": "bound",
+		"fortune_clover": "clover", "golden_destiny": "destiny"}
+	if transient.has(old):
+		var field: String = transient[old]
+		state[field] = EXPANSION_DEFAULTS.duplicate(true)[field]
 	state.sockets[socket] = id
 	dispatch(Event.WAVE_PREPARATION_STARTED, {}, id)
 
@@ -278,6 +335,22 @@ func status(id: String) -> String:
 	if core.has("requires_core") and not equipped(core.requires_core):
 		return "Needs Cascade"
 	match core.effect:
+		"golden_chalice":
+			return "%d Gold banked" % int(state.chalice)
+		"mercenary_contract":
+			return "%d/2 contracts used" % int(state.contracts)
+		"tricksters_note", "golden_destiny":
+			var interval := 6 if id == "tricksters_note" else 5
+			return "%d/%d paid spins" % [int(state.paid) % interval, interval]
+		"essence_leaf", "rewind_clock":
+			if (id == "essence_leaf" and state.leaf) or (id == "rewind_clock" and state.rewind):
+				return "Next spin discounted"
+		"joker_candle":
+			if state.candle >= 0:
+				return "Joker → Reel %d" % (int(state.candle) + 1)
+		"foresight_lens":
+			if state.foresight:
+				return "Reel 1 preview ready"
 		"class_ban":
 			return state.ban if not state.ban.is_empty() else "Choose class"
 		"memory":
@@ -327,7 +400,18 @@ func valid_state(data: Variant, classes: Array) -> bool:
 	for field in ["magnet", "blood", "ban", "memory_symbol"]:
 		if data[field] != "" and data[field] not in classes:
 			return false
+	for field: String in ["candle", "clover", "destiny"]:
+		if data[field] < -1 or data[field] >= (3 if field == "candle" else 9):
+			return false
+	if data.contracts < 0 or data.contracts > 2 or data.free_rerolls < 0 or data.free_rerolls > 2 or int(data.chalice) not in [0, 100, 200, 300]:
+		return false
+	for cell: String in data.bound:
+		if not cell.is_valid_int() or int(cell) not in range(9) or data.bound[cell] not in classes:
+			return false
 	var offer_rerolls: Variant = data.get("offer_rerolls", 0)
+	var offer_attempts: Variant = data.get("offer_attempts", offer_rerolls)
+	if not _count(offer_attempts) or offer_attempts < offer_rerolls or (data.offer.is_empty() and offer_attempts != 0):
+		return false
 	if not _count(offer_rerolls) or (data.offer.is_empty() and offer_rerolls != 0):
 		return false
 	if data.offer.is_empty():
@@ -372,13 +456,6 @@ func _memory(id: String, _parameters: Dictionary, context: Dictionary) -> void:
 func _ban_notice(id: String, _parameters: Dictionary, _context: Dictionary) -> void:
 	if not state.ban.is_empty():
 		_notice_once(id, "%s excluded from random symbols." % state.ban)
-
-func _wild(id: String, parameters: Dictionary, context: Dictionary) -> void:
-	if context.free.is_empty() or context.random.randf() >= float(parameters.chance):
-		return
-	var cell: int = context.free.pop_at(context.random.randi_range(0, context.free.size() - 1))
-	context.board[cell] = WILD
-	activate(id, "Cell %d became Wild." % (cell + 1))
 
 func _corner(id: String, _parameters: Dictionary, context: Dictionary) -> void:
 	var corners := [0, 2, 6, 8]

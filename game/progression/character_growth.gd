@@ -85,8 +85,9 @@ static func skill_definition(id: String, rank: int) -> Dictionary:
 static func skill_text(id: String, rank: int) -> String:
 	return "%s %s  ·  %s" % [DATA.imprints[id].name, rank_name(rank), effect_text(skill_definition(id, rank))]
 
-static func roll_imprint(rarity: String, random: RandomNumberGenerator, chance_bonus := 0.0) -> String:
+static func roll_imprint(rarity: String, random: RandomNumberGenerator, chance_bonus := 0.0, unlocked: Array = []) -> String:
 	var chance: float = DATA.summon_imprint_chance[rarity] + chance_bonus
 	if chance < 1.0 and random.randf() >= chance:
 		return ""
-	return summon_imprints[random.randi_range(0, summon_imprints.size() - 1)]
+	var pool := summon_imprints if unlocked.is_empty() else summon_imprints.filter(func(id): return id in unlocked)
+	return "" if pool.is_empty() else pool[random.randi_range(0, pool.size() - 1)]

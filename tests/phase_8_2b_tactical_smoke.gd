@@ -88,7 +88,12 @@ func _initialize() -> void:
 	quit(failures)
 
 func roster(kinds: Array, evolved := false, path := "") -> Run:
-	var run := Run.new(Run.Profile.new(""), path, false)
+	var player := Run.Profile.new("")
+	# Combat and purchase tests exercise the complete tactical catalog.
+	for id: String in player.Research.DATA.nodes:
+		if player.Research.DATA.nodes[id].effect.type == "shop_unlock":
+			player.research_ledger[id] = [player.Research.cost(id)]
+	var run := Run.new(player, path, false)
 	run.start_campaign("whispering_forest", "Easy")
 	for i in kinds.size():
 		var entry := Run.new_recruit(run.pools[kinds[i] + ":N"][0])

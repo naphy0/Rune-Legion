@@ -5,6 +5,13 @@ const CHAPTERS := ["whispering_forest", "fallen_kingdom", "crimson_desert", "fro
 const MODES := ["Easy", "Normal", "Hard", "Nightmare"]
 const LEGACY_MODES := ["Normal", "Hard", "Nightmare"]
 const ENDLESS := "endless"
+const CLEAR_REWARDS := {
+	"whispering_forest": [[20, 8], [30, 12], [45, 18]],
+	"fallen_kingdom": [[30, 12], [45, 18], [65, 26]],
+	"crimson_desert": [[45, 18], [65, 26], [90, 36]],
+	"frozen_citadel": [[60, 24], [85, 34], [120, 48]],
+	"abyssal_realm": [[80, 32], [110, 44], [160, 64]],
+}
 
 static func key(chapter: String, difficulty: String) -> String:
 	return chapter + ":" + difficulty
@@ -37,7 +44,10 @@ static func migrate_difficulty(old: String) -> String:
 static func cleared(records: Dictionary, chapter: String, difficulty: String) -> bool:
 	return records.get(key(chapter, difficulty), {}).get("clears", 0) > 0
 
-static func clear_reward(_chapter: String, difficulty: String, first: bool) -> int:
+static func clear_reward(chapter: String, difficulty: String, first: bool, redesign := false) -> int:
+	var mode := MODES.find(difficulty)
+	if redesign and CLEAR_REWARDS.has(chapter) and mode in [0, 1, 2]:
+		return CLEAR_REWARDS[chapter][mode][0 if first else 1]
 	return int(DATA.difficulties[difficulty]["first_clear" if first else "repeat_clear"])
 
 static func stage_limit(chapter: String, difficulty: String) -> int:
