@@ -535,31 +535,35 @@ func _chain(source: Dictionary, primary: Dictionary, origin: Vector2, amount: fl
 func _target(unit: Dictionary, healing: bool) -> Dictionary:
 	var closest := {}
 	var best := INF
-	var mark: bool = not healing and unit.friendly and unit.range > 100.0 and tactical.levels.has("hunters_mark")
-	for other in units:
-		if other.hp <= 0 or (other.friendly == unit.friendly) != healing:
+	var friendly: bool = unit.friendly
+	var origin: Vector2 = unit.position
+	var target_friendly := friendly == healing
+	var mark: bool = not healing and friendly and unit.range > 100.0 and tactical.levels.has("hunters_mark")
+	var hunts_wounded: bool = unit.get("definition", {}).get("behavior") == "vulnerable"
+	for other: Dictionary in units:
+		if other.hp <= 0 or other.friendly != target_friendly:
 			continue
 		if healing and other.hp >= other.max_hp * 0.85:
 			continue
-		var distance: float = unit.position.distance_to(other.position)
+		var distance := origin.distance_to(other.position)
 		if mark:
 			if closest.is_empty() or other.hp > closest.hp or (other.hp == closest.hp and distance < best):
 				best = distance
 				closest = other
 			continue
 		if not healing:
-			if not unit.friendly and tactical.occupies_tower(other):
+			if not friendly and tactical.occupies_tower(other):
 				distance *= 2.0
-			if unit.get("definition", {}).get("behavior") == "vulnerable":
+			if hunts_wounded:
 				distance += float(other.hp) * 3.0
 			elif other.kind == "Tank":
 				distance *= 0.78
 		if distance < best:
 			best = distance
 			closest = other
-	if not healing and not unit.friendly and not tactical.structures.is_empty():
+	if not healing and not friendly and not tactical.structures.is_empty():
 		var tower: Variant = tactical.structure("wooden_watchtower")
-		if tower != null and not closest.is_empty() and Vector2(unit.position).distance_to(tower.position) * 3.0 < best:
+		if tower != null and not closest.is_empty() and origin.distance_to(tower.position) * 3.0 < best:
 			return tower
 	return closest
 

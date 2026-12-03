@@ -82,9 +82,14 @@ const EVOLUTION_CLIPS := {
 	"cast": "special_attack", "heal": "special_attack", "special": "special_attack", "hit": "hit",
 }
 const CLIP_CACHE_LIMIT := 48
+const SHEET_CACHE_BUDGET := 32 * 1024 * 1024
+static var sheet_cache_bytes := 0
+static var sheet_cache := {}
 static var clips := {}
 static var missing_clips := {}
 static var original_manifests := {}
+static var recent_frame_id := 0
+static var recent_frame_image: Image
 
 static func actor_for(unit: Dictionary) -> String:
 	if unit.friendly:
@@ -168,7 +173,9 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 			missing_clips[key] = true
 			return {}
 		if clips.size() >= CLIP_CACHE_LIMIT:
-			clips.erase(clips.keys()[0])
+			var oldest: String = clips.keys()[0]
+			_release_sheet(clips[oldest].get("sheet_path", ""))
+			clips.erase(oldest)
 		clips[key] = loaded
 	var data: Dictionary = clips[key]
 	var time := maxf(0.0, age)
@@ -191,18 +198,43 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 			if image.is_compressed():
 				image.decompress()
 		else:
-			image = data.image.get_region(row.region)
+			image = _sheet_image(data.sheet_path).get_region(row.region)
 		var height: float = STANDING_HEIGHT.get(actor, 0.0)
 		# The approved Tank attack and hurt art was rendered at a smaller scale.
 		if actor == "Tank" and clip in ["attack", "hurt"]:
 			height = 279.0
-		data.cache[index] = _cache_frame(image, row.anchor, height)
+		data.cache[index] = _cache_frame(image, row.anchor, height, ALLIES.has(actor) or actor.begins_with("appearances/"))
 		# Release the decoded sheet as soon as all its frames are cached.
 		if data.cache.size() == data.frames.size():
-			data.erase("image")
+			_release_sheet(data.get("sheet_path", ""))
 	return data.cache[index]
 
-static func _cache_frame(image: Image, pivot: Vector2, height: float) -> Dictionary:
+# Keep decoded sources separate from small, already-rendered frame textures.
+static func _sheet_image(path: String) -> Image:
+	if sheet_cache.has(path):
+		var cached: Dictionary = sheet_cache[path]
+		sheet_cache.erase(path)
+		sheet_cache[path] = cached
+		return cached.image
+	var texture: Texture2D = load(path)
+	var decoded := texture.get_image()
+	if decoded.is_compressed():
+		decoded.decompress()
+	# Budget by RGBA size, including mip levels when present.
+	var bytes := decoded.get_data_size()
+	if bytes <= SHEET_CACHE_BUDGET:
+		while sheet_cache_bytes + bytes > SHEET_CACHE_BUDGET:
+			_release_sheet(sheet_cache.keys()[0])
+		sheet_cache[path] = {"image": decoded, "bytes": bytes}
+		sheet_cache_bytes += bytes
+	return decoded
+
+static func _release_sheet(path: String) -> void:
+	if sheet_cache.has(path):
+		sheet_cache_bytes -= int(sheet_cache[path].bytes)
+		sheet_cache.erase(path)
+
+static func _cache_frame(image: Image, pivot: Vector2, height: float, keep_source: bool) -> Dictionary:
 	var crop := image.get_used_rect()
 	if not crop.has_area():
 		return {"empty": true}
@@ -212,7 +244,21 @@ static func _cache_frame(image: Image, pivot: Vector2, height: float) -> Diction
 	var extent := Vector2(crop.size) * image_scale
 	var density := 1.35 if height > 0.0 else 1.0
 	image.resize(maxi(1, roundi(extent.x * density)), maxi(1, roundi(extent.y * density)), Image.INTERPOLATE_LANCZOS)
-	return {"texture": ImageTexture.create_from_image(image), "bounds": Rect2(-anchor * image_scale, extent)}
+	var texture := ImageTexture.create_from_image(image)
+	if keep_source:
+		recent_frame_id = texture.get_instance_id()
+		recent_frame_image = image
+	return {"texture": texture, "bounds": Rect2(-anchor * image_scale, extent)}
+
+# The battlefield normally builds the outline immediately after sampling.
+# Keep only the most recent source, so its first draw avoids a GPU readback.
+static func take_frame_image(texture: Texture2D) -> Image:
+	if texture.get_instance_id() != recent_frame_id:
+		return null
+	var image := recent_frame_image
+	recent_frame_id = 0
+	recent_frame_image = null
+	return image
 
 static func _load_original_clip(actor: String, clip: String) -> Dictionary:
 	var directory := ORIGINALS + actor + "/"
@@ -242,10 +288,6 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(path + ".png"):
 		return {}
 	var metadata: JSON = load(path + ".json")
-	var sheet: Texture2D = load(path + ".png")
-	var image := sheet.get_image()
-	if image.is_compressed():
-		image.decompress()
 	var frames: Array[Dictionary] = []
 	var edges := PackedFloat32Array()
 	var duration := 0.0
@@ -264,4 +306,4 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 		duration += step
 		edges.append(duration)
 	return {"frames": frames, "edges": edges, "duration": duration,
-		"loop": metadata.data.meta.loop, "image": image, "cache": {}}
+		"loop": metadata.data.meta.loop, "sheet_path": path + ".png", "cache": {}}

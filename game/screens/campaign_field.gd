@@ -529,7 +529,9 @@ func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
 	if outlines.has(asset) and (not with_glow or outlines[asset].has("glow")):
 		return outlines[asset]
-	var source := asset.get_image()
+	var source := Motion.take_frame_image(asset)
+	if source == null:
+		source = asset.get_image()
 	if source.is_compressed():
 		source.decompress()
 	var dimensions := source.get_size()
@@ -538,32 +540,44 @@ static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
 	var padding := Vector2i.ONE * OUTLINE_PADDING
 	var padded := source.get_size() + padding * 2
 	var result: Dictionary = outlines.get(asset, {"source_size": Vector2(source.get_size())})
+	var mask := _outline_mask(source)
 	if not result.has("border"):
-		result.border = outline_texture(source, padded, padding, 3)
+		result.border = outline_texture(mask, padded, padding, 3)
 	if with_glow:
-		result.glow = outline_texture(source, padded, padding, OUTLINE_PADDING)
+		result.glow = outline_texture(mask, padded, padding, OUTLINE_PADDING)
 	if not outlines.has(asset) and outlines.size() >= OUTLINE_CACHE_LIMIT:
 		outlines.erase(outlines.keys()[0])
 	outlines[asset] = result
 	return result
 
-static func outline_texture(source: Image, padded: Vector2i, padding: Vector2i, radius: int) -> ImageTexture:
-	var outline := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
-	source.convert(Image.FORMAT_RGBA8)
-	var pixels := source.get_data()
+static func _outline_mask(image: Image) -> Image:
+	image.convert(Image.FORMAT_RGBA8)
+	var pixels := image.get_data()
 	for index in range(0, pixels.size(), 4):
 		pixels[index] = 255
 		pixels[index + 1] = 255
 		pixels[index + 2] = 255
 		pixels[index + 3] = 255 if pixels[index + 3] >= 90 else 0
-	var mask := Image.create_from_data(source.get_width(), source.get_height(), false, Image.FORMAT_RGBA8, pixels)
+	return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, pixels)
+
+static func outline_texture(mask: Image, padded: Vector2i, padding: Vector2i, radius: int) -> ImageTexture:
+	var outline := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)
+	var span := Image.create_empty(padded.x, mask.get_height(), false, Image.FORMAT_RGBA8)
 	var region := Rect2i(Vector2i.ZERO, mask.get_size())
-	# Stamp the whole alpha mask with native image blits instead of expanding
-	# every opaque pixel through a nested GDScript loop.
-	for y in range(-radius, radius + 1):
-		for x in range(-radius, radius + 1):
-			if x * x + y * y <= radius * radius:
-				outline.blit_rect_mask(mask, mask, region, padding + Vector2i(x, y))
+	var span_region := Rect2i(Vector2i.ZERO, span.get_size())
+	var width := 0
+	span.blit_rect_mask(mask, mask, region, Vector2i(padding.x, 0))
+	# The circular kernel's outer rows use the narrowest horizontal span.
+	# Widen it as we progress inward, reusing the work for both halves.
+	for y in range(radius, -1, -1):
+		var reach := floori(sqrt(float(radius * radius - y * y)))
+		while width < reach:
+			width += 1
+			span.blit_rect_mask(mask, mask, region, Vector2i(padding.x - width, 0))
+			span.blit_rect_mask(mask, mask, region, Vector2i(padding.x + width, 0))
+		outline.blit_rect_mask(span, span, span_region, Vector2i(0, padding.y + y))
+		if y > 0:
+			outline.blit_rect_mask(span, span, span_region, Vector2i(0, padding.y - y))
 	return ImageTexture.create_from_image(outline)
 
 func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
