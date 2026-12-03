@@ -17,8 +17,9 @@ func check(value: bool, label: String) -> void:
 func _run() -> void:
 	create_timer(25).timeout.connect(func(): quit(1))
 	var audio := root.get_node("GameAudio")
-	check(audio.CUES.size() == 46 and audio.has_recordings, "All local candidate paths available")
+	check(audio.CUES.size() == 46 and audio.has_recordings, "All bundled cue paths available")
 	for cue: String in audio.CUES:
+		check(ResourceLoader.exists("res://assets/audio/" + cue, "AudioStreamOggVorbis"), "Bundled resource " + cue)
 		var stream: AudioStreamOggVorbis = audio.stream(cue)
 		check(stream != null and stream.get_length() > 0.04 and audio.stream(cue) == stream, "Decode and cache " + cue)
 	var run := Run.new(Run.Profile.new(""), "", false)

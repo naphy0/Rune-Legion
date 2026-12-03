@@ -1,60 +1,69 @@
 # Audio credits and clearance
 
-The supplied Rune Legion Audio Pack v1 lists the following candidate recordings. The archive contains no license records, credited rights holders, or original asset URLs. The source filenames below are supplied identifiers only. All candidates are unverified and excluded from repository and release audio. Commercial use and redistribution require source-specific clearance.
+Phase 7.12A bundles the supplied Rune Legion Audio Pack v1 for development testing. The project owner confirmed clearance of all 11 selected music tracks on December 3, 2026. The archive manifest itself lists the recordings as unverified and provides neither source links nor license records.
 
-| Cue | Supplied source filename | Status |
+For seven music tracks, independent research found a creator upload that lists the exact original filename and CC0. For the 35 sound effects, the original filenames uniquely matched [Kenney pack inventories](https://github.com/iamameme/kenney-data/tree/main/kit_contents), and Kenney's corresponding source pages list CC0. These are filename matches to documented sources. The supplied compressed versions were not compared byte-for-byte to the originals.
+
+Four music tracks still lack independently verified provenance. The owner confirmation is recorded for each, but it does not establish a CC0 license. Resolve those records before public distribution. The current export presets include the bundled audio, so builds from this branch should be treated as development test builds.
+
+[Creative Commons CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+## Music
+
+| Cue | Original filename from manifest | Original source and documented license |
 | --- | --- | --- |
-| `music/main_menu.ogg` | `FantasyOrchestralTheme.mp3` | Unverified |
-| `music/whispering_forest.ogg` | `wandering_woodlands.mp3` | Unverified |
-| `music/fallen_kingdom.ogg` | `great_labyrinth_bpm160.ogg` | Unverified |
-| `music/crimson_desert.ogg` | `Desert Mystic.mp3` | Unverified |
-| `music/frozen_citadel.ogg` | `bells_of_winter.mp3` | Unverified |
-| `music/abyssal_realm.ogg` | `Fantasy Choir 1.wav` | Unverified |
-| `music/endless.ogg` | `Battle.mp3` | Unverified |
-| `music/battle.ogg` | `hope_orchestral_battle_music_bpm165.ogg` | Unverified |
-| `music/boss.ogg` | `the_final_battle.ogg` | Unverified |
-| `music/victory.ogg` | `fanfare1.ogg` | Unverified |
-| `music/defeat.ogg` | `Piano Loop.wav` | Unverified |
-| `sfx/ui/click.ogg` | `click_001.ogg` | Unverified |
-| `sfx/ui/back.ogg` | `back_001.ogg` | Unverified |
-| `sfx/ui/confirm.ogg` | `confirmation_001.ogg` | Unverified |
-| `sfx/ui/error.ogg` | `error_001.ogg` | Unverified |
-| `sfx/ui/open.ogg` | `open_001.ogg` | Unverified |
-| `sfx/ui/close.ogg` | `close_001.ogg` | Unverified |
-| `sfx/ui/select.ogg` | `select_001.ogg` | Unverified |
-| `sfx/ui/toggle.ogg` | `toggle_001.ogg` | Unverified |
-| `sfx/slot/spin_tick.ogg` | `tick_001.ogg` | Unverified |
-| `sfx/slot/reel_stop.ogg` | `metalClick.ogg` | Unverified |
-| `sfx/slot/nudge.ogg` | `switch_002.ogg` | Unverified |
-| `sfx/slot/win.ogg` | `confirmation_003.ogg` | Unverified |
-| `sfx/slot/jackpot.ogg` | `confirmation_004.ogg` | Unverified |
-| `sfx/slot/coins.ogg` | `handleCoins.ogg` | Unverified |
-| `sfx/slot/summon.ogg` | `pluck_001.ogg` | Unverified |
-| `sfx/slot/rare_reveal.ogg` | `bong_001.ogg` | Unverified |
-| `sfx/combat/sword.ogg` | `knifeSlice.ogg` | Unverified |
-| `sfx/combat/dagger.ogg` | `knifeSlice2.ogg` | Unverified |
-| `sfx/combat/arrow_impact.ogg` | `impactWood_light_001.ogg` | Unverified |
-| `sfx/combat/armor_hit.ogg` | `impactMetal_light_001.ogg` | Unverified |
-| `sfx/combat/heavy_hit.ogg` | `impactMetal_heavy_001.ogg` | Unverified |
-| `sfx/combat/body_hit.ogg` | `impactSoft_medium_001.ogg` | Unverified |
-| `sfx/combat/body_hit_alt.ogg` | `impactSoft_medium_002.ogg` | Unverified |
-| `sfx/combat/shield.ogg` | `impactPlate_medium_001.ogg` | Unverified |
-| `sfx/combat/boss_impact.ogg` | `impactPunch_heavy_001.ogg` | Unverified |
-| `sfx/combat/magic_impact.ogg` | `impactGlass_light_001.ogg` | Unverified |
-| `sfx/combat/magic_cast.ogg` | `pluck_002.ogg` | Unverified |
-| `sfx/combat/heal.ogg` | `confirmation_002.ogg` | Unverified |
-| `sfx/combat/protection.ogg` | `impactBell_heavy_001.ogg` | Unverified |
-| `sfx/progression/absorb.ogg` | `maximize_003.ogg` | Unverified |
-| `sfx/progression/evolve.ogg` | `maximize_006.ogg` | Unverified |
-| `sfx/progression/research.ogg` | `bookOpen.ogg` | Unverified |
-| `sfx/progression/recycle.ogg` | `minimize_003.ogg` | Unverified |
-| `sfx/progression/purchase.ogg` | `handleCoins2.ogg` | Unverified |
-| `sfx/progression/reward.ogg` | `glass_001.ogg` | Unverified |
+| `music/main_menu.ogg` | `FantasyOrchestralTheme.mp3` | [Original upload](https://opengameart.org/content/fantasy-orchestral-theme), CC0. Owner confirmed. |
+| `music/whispering_forest.ogg` | `wandering_woodlands.mp3` | [Original upload](https://opengameart.org/content/fantasy-song-pack-volume-1), CC0. Owner confirmed. |
+| `music/fallen_kingdom.ogg` | `great_labyrinth_bpm160.ogg` | [Original upload](https://opengameart.org/content/great-labyrinthorchestral-dungeon-music), CC0. Owner confirmed. |
+| `music/crimson_desert.ogg` | `Desert Mystic.mp3` | Independent source and license unresolved. Owner confirmed. |
+| `music/frozen_citadel.ogg` | `bells_of_winter.mp3` | [Original upload](https://opengameart.org/content/fantasy-song-pack-volume-1), CC0. Owner confirmed. |
+| `music/abyssal_realm.ogg` | `Fantasy Choir 1.wav` | Independent source and license unresolved. Owner confirmed. |
+| `music/endless.ogg` | `Battle.mp3` | Independent source and license unresolved. Owner confirmed. [Battle Theme](https://opengameart.org/content/battle-theme-0) is a CC0 candidate. The filename is ambiguous. |
+| `music/battle.ogg` | `hope_orchestral_battle_music_bpm165.ogg` | [Original upload](https://opengameart.org/content/hopeorchestral-battle-music), CC0. Owner confirmed. |
+| `music/boss.ogg` | `the_final_battle.ogg` | [Original upload](https://opengameart.org/content/the-final-battle), CC0. Owner confirmed. |
+| `music/victory.ogg` | `fanfare1.ogg` | [Original upload](https://opengameart.org/content/victory-fanfare), CC0. Owner confirmed. |
+| `music/defeat.ogg` | `Piano Loop.wav` | Independent source and license unresolved. Owner confirmed. |
 
-## Local developer review
+## Sound effects
 
-In the Godot editor, open **Project → Open User Data Folder**. Extract only the supplied `music/` and `sfx/` directories into `audio_pack/` there, then restart the game. The layout is `user://audio_pack/music/main_menu.ogg` and `user://audio_pack/sfx/ui/click.ogg`. Open F12 Admin Mode and choose **Audio Preview** to audition the candidates. The local folder is only read in developer builds and remains outside the source tree and export.
+| Cue | Original filename from manifest | Original source and documented license |
+| --- | --- | --- |
+| `sfx/ui/click.ogg` | `click_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/back.ogg` | `back_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/confirm.ogg` | `confirmation_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/error.ogg` | `error_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/open.ogg` | `open_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/close.ogg` | `close_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/select.ogg` | `select_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/ui/toggle.ogg` | `toggle_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/spin_tick.ogg` | `tick_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/reel_stop.ogg` | `metalClick.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/slot/nudge.ogg` | `switch_002.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/win.ogg` | `confirmation_003.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/jackpot.ogg` | `confirmation_004.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/coins.ogg` | `handleCoins.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/slot/summon.ogg` | `pluck_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/slot/rare_reveal.ogg` | `bong_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/combat/sword.ogg` | `knifeSlice.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/combat/dagger.ogg` | `knifeSlice2.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/combat/arrow_impact.ogg` | `impactWood_light_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/armor_hit.ogg` | `impactMetal_light_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/heavy_hit.ogg` | `impactMetal_heavy_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/body_hit.ogg` | `impactSoft_medium_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/body_hit_alt.ogg` | `impactSoft_medium_002.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/shield.ogg` | `impactPlate_medium_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/boss_impact.ogg` | `impactPunch_heavy_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/magic_impact.ogg` | `impactGlass_light_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/combat/magic_cast.ogg` | `pluck_002.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/combat/heal.ogg` | `confirmation_002.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/combat/protection.ogg` | `impactBell_heavy_001.ogg` | [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds), CC0 |
+| `sfx/progression/absorb.ogg` | `maximize_003.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/progression/evolve.ogg` | `maximize_006.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/progression/research.ogg` | `bookOpen.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/progression/recycle.ogg` | `minimize_003.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
+| `sfx/progression/purchase.ogg` | `handleCoins2.ogg` | [Kenney Rpg Audio](https://kenney.nl/assets/rpg-audio), CC0 |
+| `sfx/progression/reward.ogg` | `glass_001.ogg` | [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds), CC0 |
 
-After rights are documented, approved OGG files can be added under `res://assets/audio/` with the same relative cue paths. Record the exact rights holder, source URL, license and required attribution before doing so.
+## Testing
 
-The source pack labels the arrow, magic, healing and jackpot mappings as provisional. Review the selected Desert Mystic and Fantasy Choir variants, loop joins, relative loudness, and combat cue readability by ear before release.
+Godot loads the bundled recordings from `res://assets/audio/` after import. F12 Admin Mode offers **Audio Preview**. Review loop seams, relative loudness, and the provisional arrow, magic, healing, and jackpot mappings by ear before release.
