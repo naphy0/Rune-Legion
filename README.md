@@ -43,6 +43,15 @@ Evolution sheets and metadata are paired in `assets/visuals/animation/appearance
 
 Windows and Android exports exclude documentation and smoke tests. Runtime evolution sheets are imported losslessly without dimension caps. Static evolution sprite imports retain their existing size cap.
 
+## Developer Admin Mode
+
+Run the project from the Godot editor and press **F12**. For a developer Windows or Android export, add the custom feature `rune_legion_developer` to the export preset and export with debug enabled. Use **F12** on Windows or tap **Developer** on Android. Release builds disable developer access even when the custom feature is present.
+
+- Open **Battles → Open stage** to start a sandbox campaign. Use **Characters** to summon or edit units and **Progression** for currencies, research, Rune Cores, and Tactical Skills.
+- During combat, open Admin Mode to pause the simulation and test enemy spawning, battle resets, God mode, and outcome settlement. Close the menu to resume. F8 opens the existing Rune Core fixtures during sandbox preparation.
+- In **Animations**, choose an appearance and clip. Use **Quick access** for the eight Phase 7.11 evolutions, or pause and step through frames at the selected speed.
+- **Close** hides the menu and keeps the sandbox active. **Exit Admin Mode** returns to the regular game. The developer profile and checkpoint live under `user://developer/`. **Reset developer profile and campaign** clears those files. Free spins, God mode, and the research prerequisite override are session toggles.
+
 ## Data and focused tests
 
 Campaign, character growth, tactical skills, permanent research, and Rune Core rules are in [game/data](game/data).
@@ -52,6 +61,12 @@ godot --headless --editor --import
 godot --headless --script tests/phase_7_11_evolution_animation_smoke.gd
 godot --headless --script tests/phase_7_10_animation_smoke.gd
 godot --headless --script tests/phase_7_5a_evolution_smoke.gd
+```
+
+Run the admin smoke test with an empty Godot user-data directory, such as a temporary `XDG_DATA_HOME` on Linux, because it creates test-save fixtures.
+
+```sh
+godot --headless --script tests/phase_7_11a_admin_smoke.gd
 ```
 
 The original fork's Fabian Bolte copyright and MIT notice are preserved in [LICENSE](LICENSE). The bundled Liberation Serif font has its license alongside it.

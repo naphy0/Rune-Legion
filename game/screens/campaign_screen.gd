@@ -1,5 +1,6 @@
 extends Control
 
+const DeveloperAccess := preload("res://game/developer/access.gd")
 const Display := preload("res://game/components/unit_display.gd")
 const Premium := preload("res://game/components/preparation_theme.gd")
 const UI := preload("res://game/components/ui_kit.gd")
@@ -20,7 +21,6 @@ const CorePanel := preload("res://game/screens/rune_core_panel.gd")
 
 signal spin_visual_stage(kind: String, frame: Dictionary)
 
-var core_debug: RefCounted
 const RelicShopPanel := preload("res://game/screens/relic_shop_panel.gd")
 var relic_shop_panel: RelicShopPanel
 var shop_button: Button
@@ -143,6 +143,9 @@ var speed := 1
 var accumulator := 0.0
 var relic_finish_time := 0.0
 var progress_reset_pending := false
+var developer_core_fixture: RefCounted
+var developer_session := false
+var developer_suspended := false
 var profile_path := Profile.DEFAULT_PATH
 var campaign_path := Run.DEFAULT_PATH
 
@@ -150,6 +153,10 @@ func _reset_marker() -> String:
 	return profile_path + ".reset_pending"
 
 func _ready() -> void:
+	developer_session = developer_session and DeveloperAccess.available()
+	if developer_session:
+		profile_path = DeveloperAccess.PROFILE
+		campaign_path = DeveloperAccess.CHECKPOINT
 	var launch := run == null
 	if launch:
 		Visuals.restore()
@@ -158,8 +165,8 @@ func _ready() -> void:
 		if interrupted_reset:
 			progress_reset_pending = _erase_progress() != OK
 		if profile == null or interrupted_reset:
-			profile = Profile.new("" if progress_reset_pending else profile_path)
-		run = Run.new(profile, "" if progress_reset_pending else campaign_path, false)
+			profile = _new_profile_model("" if progress_reset_pending else profile_path)
+		run = _new_campaign_model("" if progress_reset_pending else campaign_path)
 	else:
 		if profile == null:
 			profile = run.profile
@@ -442,12 +449,30 @@ func _ready() -> void:
 		_resume_campaign()
 	elif not run.result.is_empty():
 		_results()
+	if DeveloperAccess.available() and not developer_session:
+		var tools: Node = load("res://game/developer/admin_menu.gd").new(self)
+		add_child(tools)
+
+func _new_profile_model(path: String) -> Profile:
+	if developer_session and DeveloperAccess.available():
+		return load("res://game/developer/sandbox_profile.gd").new(path)
+	return Profile.new(path)
+
+func _new_campaign_model(checkpoint: String) -> Run:
+	if developer_session and DeveloperAccess.available():
+		return load("res://game/developer/sandbox_run.gd").new(profile, checkpoint, false)
+	return Run.new(profile, checkpoint, false)
+
+func _new_battle_model() -> Battle:
+	if DeveloperAccess.isolated(run):
+		return load("res://game/developer/sandbox_battle.gd").new(run)
+	return Battle.new(run)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		if is_instance_valid(field):
 			field.cancel_pointer()
-		if not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
+		if not developer_suspended and not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
 			run.save()
 
 func _fit() -> void:
@@ -529,8 +554,8 @@ func refresh() -> void:
 		overflow_label.text = "Promotion ready · Select the highlighted character"
 	if odds_panel.visible:
 		_update_odds()
-	spin_button.text = "Spin  ·  %d Gold" % run.spin_cost()
-	spin_button.disabled = not preparing or absorbing or not run.can_spin()
+	spin_button.text = "Spin  ·  Free (Admin)" if run.free_spin() else "Spin  ·  %d Gold" % run.spin_cost()
+	spin_button.disabled = not preparing or reviewing or (absorbing and not run.free_spin()) or not run.can_spin()
 	info_button.disabled = not preparing or absorbing
 	wave_button.disabled = not preparing or reviewing or pending_promotion or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
@@ -603,7 +628,7 @@ func _refresh_boss_panel() -> void:
 		boss_details.text = details
 
 func _tutorial_enabled() -> bool:
-	return tutorial != null and tutorial.profile == profile
+	return not developer_session and tutorial != null and tutorial.profile == profile
 
 func _update_tutorial() -> void:
 	if guide == null:
@@ -1078,11 +1103,11 @@ func _place_structure(id: String, point: Vector2) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if progress_reset_pending or loading_transition:
 		return
-	if OS.is_debug_build() and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
-		if not absorption_mode and not rolling and battle == null and not is_instance_valid(overlay) and absorb_target.is_empty():
-			if core_debug == null:
-				core_debug = load("res://game/screens/rune_core_debug.gd").new()
-			core_debug.open(self)
+	if DeveloperAccess.isolated(run) and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
+		if battlefield_enabled and battle == null and not rolling and not is_instance_valid(overlay) and absorb_target.is_empty():
+			if developer_core_fixture == null:
+				developer_core_fixture = load("res://game/screens/rune_core_debug.gd").new()
+			developer_core_fixture.open(self)
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
@@ -1255,7 +1280,7 @@ func spin_reels(final_grid: Array) -> void:
 		await _play_spin(final_grid)
 
 func _play_spin(final_grid: Array) -> void:
-	if absorption_mode or rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
+	if (absorption_mode and not run.free_spin()) or rolling or battle != null or is_instance_valid(overlay) or not absorb_target.is_empty() or not run.can_spin():
 		return
 	_show_summons([])
 	cascade_label.text = ""
@@ -1395,7 +1420,7 @@ func _start_battle() -> void:
 	run.preparation_locked = true
 	field.update_environment()
 	field.finish_environment_transition()
-	battle = Battle.new(run)
+	battle = _new_battle_model()
 	field.battle = battle
 	field.finish_animation_time = 0.0
 	_announce_wave()
@@ -1908,8 +1933,8 @@ func _finish_progress_reset() -> void:
 		_show_reset_retry()
 		return
 	# Replace both models so no in-memory checkpoint can repopulate the erased files.
-	profile = Profile.new(profile_path)
-	run = Run.new(profile, campaign_path, false)
+	profile = _new_profile_model(profile_path)
+	run = _new_campaign_model(campaign_path)
 	field.run = run
 	field.battle = null
 	field.celebration = {}

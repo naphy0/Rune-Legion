@@ -243,8 +243,11 @@ func _stage_gold_floor() -> int:
 	return budget
 
 
+func free_spin() -> bool:
+	return false
+
 func spin_cost() -> int:
-	return cores.adjusted_cost(base_spin_cost())
+	return 0 if free_spin() else cores.adjusted_cost(base_spin_cost())
 
 func nudges_remaining() -> int:
 	return maxi(0, cores.base_nudges - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
@@ -374,7 +377,7 @@ func _save_core_change(before: Dictionary) -> bool:
 	return false
 
 func can_spin() -> bool:
-	return can_manage_cores() and not has_core_offer() and overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0
+	return can_manage_cores() and not has_core_offer() and (free_spin() or (overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0))
 
 func army_count() -> int:
 	return army.size() - army.count({})
@@ -420,17 +423,20 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 	var price := spin_cost()
 	var base_price := base_spin_cost()
 	gold -= price
-	if spins >= economy_value("spins"):
-		cores.state.spent.spin += 1
-	spins += 1
-	cores.state.paid += 1
-	cores.state.wave_paid += 1
+	var paid := not free_spin()
 	var context := {"cost": price, "base_cost": base_price, "memory_cell": -1, "memory_symbol": "",
 		"guaranteed": "", "pick_class": func(): return _pick_symbol()}
-	cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, context)
+	if paid:
+		if spins >= economy_value("spins"):
+			cores.state.spent.spin += 1
+		spins += 1
+		cores.state.paid += 1
+		cores.state.wave_paid += 1
+		cores.dispatch(Cores.Event.BEFORE_PAID_SPIN, context)
 	grid = roll_grid() if symbols.is_empty() else symbols.duplicate()
 	_apply_memory(grid, context)
-	cores.consume_blood(context)
+	if paid:
+		cores.consume_blood(context)
 	cores.dispatch(Cores.Event.AFTER_INITIAL_SYMBOLS_GENERATED, context)
 	var protected := [context.memory_cell]
 	if not context.guaranteed.is_empty():
@@ -464,7 +470,7 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		}
 		cores.dispatch(Cores.Event.FAILED_SPIN, failure)
 		wins = failure.lines
-	if wins.is_empty() and chapter_id in Campaign.CHAPTERS and _summon_protection():
+	if paid and wins.is_empty() and chapter_id in Campaign.CHAPTERS and _summon_protection():
 		var eligible := LINES.filter(func(line): return context.memory_cell not in line)
 		var line: Array = eligible[rng.randi_range(0, eligible.size() - 1)]
 		var symbol := _pick_symbol()
@@ -484,7 +490,7 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		var first_notice := cores.notices.size()
 		board_result.summons = _resolve_lines(wins, preferred)
 		summons.append_array(board_result.summons)
-		var evaluation := {"paid": true, "lines": wins, "refills": refills, "cascade": false}
+		var evaluation := {"paid": paid, "lines": wins, "refills": refills, "cascade": false}
 		cores.dispatch(Cores.Event.MATCHING_LINES_EVALUATED, evaluation)
 		var cascading: bool = evaluation.cascade and refills < int(cores.rules.cascade_safety_limit)
 		if cascading:
@@ -500,15 +506,16 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		refill.merge({"kind": "fall", "refills": refills, "lines": wins})
 		frames.append(refill)
 		cores.dispatch(Cores.Event.CASCADE_COMPLETED, refill)
-	if summons.is_empty():
-		stage_misses += 1
-		losing_streak += 1
-	else:
-		losing_streak = 0
-	var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
-	cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
-	gold += int(settlement.refund)
-	cores.create_offer(stat_profile(), rng)
+	if paid:
+		if summons.is_empty():
+			stage_misses += 1
+			losing_streak += 1
+		else:
+			losing_streak = 0
+		var settlement := {"summons": summons, "refills": refills, "cost": price, "refund": 0, "random": rng}
+		cores.dispatch(Cores.Event.SPIN_TRANSACTION_COMPLETED, settlement)
+		gold += int(settlement.refund)
+		cores.create_offer(stat_profile(), rng)
 	if not save():
 		_restore_snapshot(before)
 		rng.state = random_state
