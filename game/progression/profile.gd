@@ -3,26 +3,13 @@ extends RefCounted
 const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
-const VERSION := 6
+const VERSION := 7
 const Campaign := preload("res://game/progression/campaign_rules.gd")
 const Store := preload("res://game/progression/checkpoint_store.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
 const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
-
-# Nodes with identical effects in the temporary 130-node build.
-const RANKED_BUILD_COMPATIBLE_NODES := [
-	"rare_fortune", "nudges_1", "sr_discovery", "spin_discount_1", "sr_fortune",
-	"ssr_discovery", "nudges_2", "ssr_fortune", "ur_discovery", "ur_fortune",
-	"summoning_master", "spin_discount_2", "army_attack_1", "capacity_1", "capacity_2",
-	"capacity_3", "capacity_4", "capacity_5", "army_speed_1", "absorb_xp_1",
-	"imprint_power_1", "promoted_hp_1", "promoted_attack_1", "absorb_xp_2", "imprint_power_2",
-	"relic_slot_1", "starting_lives_1", "gold_reward_2", "relic_slot_2", "starting_gold_3",
-	"core_rarity_1", "unlock_core_wild", "core_socket_1", "core_milestone_1", "unlock_core_memory",
-	"core_choices_1", "core_rarity_2", "core_socket_2", "unlock_core_ascension", "core_milestone_2",
-	"unlock_core_echo_crystal", "core_socket_3", "core_rarity_3", "core_socket_4", "core_choices_2",
-]
 
 var core_unlocks: Array = []
 var tutorial := {}
@@ -121,7 +108,7 @@ func grant(amount: int, unlocked_stage := 1, milestone := "") -> bool:
 # Credit and its receipt share one atomic profile replacement. Replaying an
 # older run checkpoint can advance the run without issuing the reward again.
 func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
-		milestone: String, first_clear: int, chapter := "", difficulty := "", cleared := false, repeat_clear := 0, clear_bonus := 0) -> Dictionary:
+		milestone: String, first_clear: int, chapter := "", difficulty := "", cleared := false, repeat_clear := 0, clear_bonus := 0, legacy_endless := true) -> Dictionary:
 	var receipt: Dictionary = wave_receipts.get(run_id, {})
 	if receipt.get("terminal", false) or int(receipt.get("wave", 0)) >= wave:
 		return receipt if int(receipt.wave) == wave and not receipt.get("defeat", false) else {"amount": 0, "bonus": 0}
@@ -130,9 +117,9 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 	if not chapter.is_empty():
 		var key := Campaign.key(chapter, difficulty)
 		var record: Dictionary = campaign_records.get(key, {"highest": 0, "clears": 0})
-		if chapter == Campaign.ENDLESS and wave <= int(record.get("paid_wave", 0)):
+		if legacy_endless and chapter == Campaign.ENDLESS and wave <= int(record.get("paid_wave", 0)):
 			amount = 0
-		if chapter == Campaign.ENDLESS and amount > 0:
+		if legacy_endless and chapter == Campaign.ENDLESS and amount > 0:
 			record.paid_wave = wave
 		var reached := wave
 		if not cleared and chapter in Campaign.CHAPTERS:
@@ -226,6 +213,8 @@ func research_blocker(id: String) -> String:
 		return "Undiscovered research."
 	if research_level(id) > 0:
 		return "Already purchased."
+	if Research.DATA.nodes[id].effect.type == "jackpot_gold_rate":
+		return "Unavailable. Jackpots currently have no Gold reward."
 	var requirements := research_requirements(id)
 	if not requirements.is_empty():
 		return "\n".join(requirements)
@@ -294,7 +283,7 @@ func _read(file_path: String) -> Dictionary:
 	return _validate(Store.read(file_path))
 
 func _validate(data: Dictionary) -> Dictionary:
-	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, VERSION]:
+	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, VERSION]:
 		return {}
 	var modes := Campaign.LEGACY_MODES if data.version < 3 else Campaign.MODES
 	var records: Variant = data.get("campaign_records", {})
@@ -333,7 +322,8 @@ func _validate(data: Dictionary) -> Dictionary:
 		var payments: Variant = ledger[id]
 		if not payments is Array or payments.is_empty():
 			return {}
-		if data.version in [4, VERSION] and (not Research.DATA.nodes.has(id) or payments.size() != 1):
+		var catalog: Dictionary = Research.DATA.nodes if data.version == VERSION else Research.PREVIOUS.nodes
+		if data.version in [4, 6, VERSION] and (not catalog.has(id) or payments.size() != 1):
 			return {}
 		for payment in payments:
 			if not _integer(payment) or payment <= 0:
@@ -405,26 +395,18 @@ func _load_profile() -> void:
 			_migrate_legacy_stage_records()
 		if data.version < 3:
 			_migrate_campaign_difficulties()
-		if data.version == 5:
-			var refund := 0
-			for id: String in research_ledger.keys():
-				var payments: Array = research_ledger[id]
-				var kept := 1 if id in RANKED_BUILD_COMPATIBLE_NODES else 0
-				for index in range(kept, payments.size()):
-					refund += int(payments[index])
-				if kept == 0:
-					research_ledger.erase(id)
-				else:
-					research_ledger[id] = [payments[0]]
+		if data.version < VERSION:
+			var before := _snapshot()
+			var refund := research_refund()
 			crystals += refund
+			research_ledger.clear()
+			if not _commit(before):
+				unreadable = true
+				notice = "Research migration could not be saved. Existing progress has been preserved."
+				return
 			if refund > 0:
-				notice = (notice + " Research restored. %d Rune Crystals refunded." % refund).strip_edges()
-		elif data.version < 4 and not research_ledger.is_empty():
-			var migration := Research.migrate(research_ledger)
-			research_ledger = migration.ledger
-			crystals += int(migration.refund)
-			var message := "Research updated. %d purchases carried over and %d Rune Crystals refunded." % [research_ledger.size(), migration.refund]
-			notice = (notice + " " + message).strip_edges()
+				notice = "%d Rune Crystals refunded from previous research." % refund
+
 		return
 	if Store.exists(path):
 		unreadable = true

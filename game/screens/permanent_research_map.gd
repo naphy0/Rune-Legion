@@ -77,7 +77,10 @@ func zoom_by(factor: float, point: Vector2 = Vector2.INF) -> void:
 	queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton:
+	if event is InputEventMagnifyGesture:
+		zoom_by(event.factor, event.position)
+		accept_event()
+	elif event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom_by(1.15 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15, event.position)
 			accept_event()
@@ -119,7 +122,11 @@ func _select_at(point: Vector2) -> void:
 func node_state(id: String) -> String:
 	if profile.research_level(id) > 0:
 		return "Purchased"
-	return "Available" if profile.research_requirements(id).is_empty() else "Locked"
+	if Research.DATA.nodes[id].effect.type == "jackpot_gold_rate":
+		return "Unavailable"
+	if not profile.research_requirements(id).is_empty():
+		return "Locked"
+	return "Available" if profile.crystals >= Research.cost(id) else "Unaffordable"
 
 func _node_color(node: Dictionary) -> Color:
 	return UI.GOLD if node.branch.is_empty() else Color(Research.DATA.branches[node.branch].color)
@@ -160,7 +167,7 @@ func _draw() -> void:
 		draw_arc(point, radius, 0, TAU, 20, Color(tint, 0.36 if status == "Locked" else 0.95), 2, true)
 		if selected == id:
 			draw_arc(point, radius + 5, 0, TAU, 24, UI.GOLD, 2, true)
-		var label := "·" if status == "Locked" else "+" if status == "Available" else "✓"
+		var label: String = {"Locked": "·", "Unavailable": "×", "Unaffordable": "◆", "Available": "+", "Purchased": "✓"}[status]
 		draw_string(ThemeDB.fallback_font, point + Vector2(-radius, 6), label, HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 17, UI.IVORY)
 		if zoom >= 0.62:
 			draw_string(ThemeDB.fallback_font, point + Vector2(-96, radius + 17), node.name,

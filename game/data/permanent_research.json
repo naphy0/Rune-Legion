@@ -1,97 +1,2903 @@
 {
-  "awakening_reference_xp": 4,
-  "branches": {"summoning": {"name": "Summoning", "color": "#a58af6"}, "economy": {"name": "Economy", "color": "#e6b768"}, "army": {"name": "Army", "color": "#f58d8d"}, "engineering": {"name": "Rune Engineering", "color": "#78d2ef"}, "combat": {"name": "Combat Mastery", "color": "#8ae6b2"}, "evolution": {"name": "Evolution", "color": "#e998df"}},
+  "branches": {
+    "summoning": {
+      "name": "Summoning",
+      "color": "#a58af6"
+    },
+    "army": {
+      "name": "Army",
+      "color": "#f36b83"
+    },
+    "tactical": {
+      "name": "Tactical Shop",
+      "color": "#edc76f"
+    },
+    "engineering": {
+      "name": "Rune Cores",
+      "color": "#78d2ef"
+    },
+    "evolution": {
+      "name": "Evolution and Imprints",
+      "color": "#e998df"
+    },
+    "economy": {
+      "name": "Supply",
+      "color": "#7ed8a2"
+    },
+    "slots": {
+      "name": "Slot Mastery",
+      "color": "#f4a14e"
+    }
+  },
+  "starting_shop": [
+    "longbow_string",
+    "piercing_arrow",
+    "shield_wall",
+    "decoy_dummy",
+    "reinforced_barricade",
+    "first_aid",
+    "hunters_mark",
+    "command_banner",
+    "iron_gauntlet",
+    "aegis_charm",
+    "vanguard_armor",
+    "knight_manual",
+    "archer_manual",
+    "mage_manual",
+    "assassin_manual",
+    "tank_manual",
+    "healer_manual",
+    "heavy_bowstring",
+    "crossfire_emblem",
+    "runic_boots"
+  ],
+  "starting_imprints": [
+    "buildup",
+    "iron_skin"
+  ],
   "nodes": {
-    "awakening": {"branch": "", "name": "Awakening", "tier": 1, "levels": 1, "cost": 1, "requires": [], "position": [0, 0], "benefit": "+1 Absorb LV per absorption", "effect": {"type": "absorb_levels", "amount": 1}},
-    "rare_fortune": {"branch": "summoning", "name": "Rare Fortune", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [0, -220], "benefit": "+2 percentage points Rare summon chance", "effect": {"type": "rarity_points", "amount": 200, "key": "R"}},
-    "nudges_1": {"branch": "summoning", "name": "Precision Reels", "tier": 1, "levels": 1, "cost": 8, "requires": ["rare_fortune"], "position": [-98, -220], "benefit": "+1 Nudge per wave", "effect": {"type": "nudges", "amount": 1}},
-    "spins_1": {"branch": "summoning", "name": "Deep Pockets", "tier": 1, "levels": 1, "cost": 8, "requires": ["rare_fortune"], "position": [101, -220], "benefit": "+1 spin allowed per wave", "effect": {"type": "spins", "amount": 1}},
-    "sr_discovery": {"branch": "summoning", "name": "Silver Discovery", "tier": 2, "levels": 1, "cost": 19, "requires": ["rare_fortune"], "position": [-6, -405], "benefit": "Unlock SR summons with a 1% base chance", "effect": {"type": "rarity_discovery", "amount": 100, "key": "SR"}},
-    "rare_fortune_2": {"branch": "summoning", "name": "Rare Fortune II", "tier": 2, "levels": 1, "cost": 16, "requires": ["nudges_1"], "position": [-98, -405], "benefit": "+1.5 percentage points Rare summon chance", "effect": {"type": "rarity_points", "amount": 150, "key": "R"}},
-    "spin_discount_1": {"branch": "summoning", "name": "Efficient Foundry", "tier": 2, "levels": 1, "cost": 16, "requires": ["spins_1"], "position": [104, -405], "benefit": "−5% spin Gold cost", "effect": {"type": "spin_discount", "amount": 0.05}},
-    "sr_fortune": {"branch": "summoning", "name": "Silver Fortune", "tier": 3, "levels": 1, "cost": 30, "requires": ["sr_discovery"], "position": [-9, -590], "benefit": "+1 percentage point SR summon chance", "effect": {"type": "rarity_points", "amount": 100, "key": "SR"}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "economy", "count": 2}},
-    "ssr_discovery": {"branch": "summoning", "name": "Golden Discovery", "tier": 3, "levels": 1, "cost": 35, "requires": ["rare_fortune_2"], "position": [-98, -590], "benefit": "Unlock SSR summons with a 0.2% base chance", "effect": {"type": "rarity_discovery", "amount": 20, "key": "SSR"}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "economy", "count": 2}},
-    "nudges_2": {"branch": "summoning", "name": "Precision Reels II", "tier": 3, "levels": 1, "cost": 30, "requires": ["spin_discount_1"], "position": [107, -590], "benefit": "+1 Nudge per wave", "effect": {"type": "nudges", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "economy", "count": 2}},
-    "ssr_fortune": {"branch": "summoning", "name": "Golden Fortune", "tier": 4, "levels": 1, "cost": 50, "requires": ["sr_fortune", "ssr_discovery"], "position": [-12, -775], "benefit": "+0.4 percentage points SSR summon chance", "effect": {"type": "rarity_points", "amount": 40, "key": "SSR"}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "economy", "count": 3}},
-    "ur_discovery": {"branch": "summoning", "name": "Astral Discovery", "tier": 4, "levels": 1, "cost": 55, "requires": ["ssr_discovery"], "position": [-98, -775], "benefit": "Unlock UR summons with a 0.05% base chance", "effect": {"type": "rarity_discovery", "amount": 5, "key": "UR"}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "economy", "count": 3}},
-    "spins_2": {"branch": "summoning", "name": "Deep Pockets II", "tier": 4, "levels": 1, "cost": 48, "requires": ["nudges_2"], "position": [110, -775], "benefit": "+1 spin allowed per wave", "effect": {"type": "spins", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "economy", "count": 3}},
-    "ur_fortune": {"branch": "summoning", "name": "Astral Fortune", "tier": 5, "levels": 1, "cost": 72, "requires": ["ssr_fortune", "ur_discovery"], "position": [-15, -960], "benefit": "+0.1 percentage points UR summon chance", "effect": {"type": "rarity_points", "amount": 10, "key": "UR"}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "economy", "count": 5}},
-    "summoning_master": {"branch": "summoning", "name": "Constellation Fortune", "tier": 5, "levels": 1, "cost": 80, "requires": ["ur_discovery"], "position": [-98, -960], "benefit": "+10% relative non-Common summon weight", "effect": {"type": "rarity_relative", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "economy", "count": 5}},
-    "spin_discount_2": {"branch": "summoning", "name": "Efficient Foundry II", "tier": 5, "levels": 1, "cost": 70, "requires": ["spins_2"], "position": [113, -960], "benefit": "−5% spin Gold cost", "effect": {"type": "spin_discount", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "economy", "count": 5}},
-    "army_hp_1": {"branch": "army", "name": "Heart of the Legion", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [191, -110], "benefit": "+6% army HP", "effect": {"type": "army_hp", "amount": 0.06}},
-    "army_attack_1": {"branch": "army", "name": "Tempered Weapons", "tier": 1, "levels": 1, "cost": 8, "requires": ["army_hp_1"], "position": [142, -195], "benefit": "+6% army damage", "effect": {"type": "army_attack", "amount": 0.06}},
-    "capacity_1": {"branch": "army", "name": "Army Expansion I", "tier": 1, "levels": 1, "cost": 11, "requires": ["army_hp_1"], "position": [241, -23], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "branch_requirement": {"branch": "combat", "count": 1}},
-    "capacity_2": {"branch": "army", "name": "Army Expansion II", "tier": 2, "levels": 1, "cost": 23, "requires": ["army_hp_1", "capacity_1"], "position": [348, -208], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "branch_requirement": {"branch": "combat", "count": 2}},
-    "army_defense_1": {"branch": "army", "name": "Armored Cohort", "tier": 2, "levels": 1, "cost": 16, "requires": ["army_attack_1"], "position": [302, -287], "benefit": "+8% army defense", "effect": {"type": "army_defense", "amount": 0.08}},
-    "capacity_3": {"branch": "army", "name": "Army Expansion III", "tier": 2, "levels": 1, "cost": 23, "requires": ["capacity_1", "capacity_2"], "position": [403, -112], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "branch_requirement": {"branch": "combat", "count": 2}},
-    "army_crit_1": {"branch": "army", "name": "Critical Drills", "tier": 3, "levels": 1, "cost": 30, "requires": ["capacity_2"], "position": [506, -303], "benefit": "+2 percentage points critical chance", "effect": {"type": "army_crit", "amount": 2}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "combat", "count": 2}},
-    "capacity_4": {"branch": "army", "name": "Army Expansion IV", "tier": 3, "levels": 1, "cost": 37, "requires": ["army_defense_1", "capacity_3"], "position": [462, -380], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "combat", "count": 2}},
-    "army_hp_2": {"branch": "army", "name": "Heart of the Legion II", "tier": 3, "levels": 1, "cost": 30, "requires": ["capacity_3"], "position": [564, -202], "benefit": "+8% army HP", "effect": {"type": "army_hp", "amount": 0.08}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "combat", "count": 2}},
-    "capacity_5": {"branch": "army", "name": "Army Expansion V", "tier": 4, "levels": 1, "cost": 57, "requires": ["army_crit_1", "capacity_4"], "position": [665, -398], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "combat", "count": 3}},
-    "army_attack_2": {"branch": "army", "name": "Tempered Weapons II", "tier": 4, "levels": 1, "cost": 48, "requires": ["capacity_4"], "position": [622, -472], "benefit": "+8% army damage", "effect": {"type": "army_attack", "amount": 0.08}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "combat", "count": 3}},
-    "army_defense_2": {"branch": "army", "name": "Armored Cohort II", "tier": 4, "levels": 1, "cost": 48, "requires": ["army_hp_2"], "position": [726, -292], "benefit": "+10% army defense", "effect": {"type": "army_defense", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "combat", "count": 3}},
-    "capacity_6": {"branch": "army", "name": "Army Expansion VI", "tier": 5, "levels": 1, "cost": 80, "requires": ["capacity_5"], "position": [824, -493], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "combat", "count": 5}},
-    "army_crit_2": {"branch": "army", "name": "Critical Drills II", "tier": 5, "levels": 1, "cost": 70, "requires": ["army_attack_2"], "position": [782, -565], "benefit": "+3 percentage points critical chance", "effect": {"type": "army_crit", "amount": 3}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "combat", "count": 5}},
-    "capacity_7": {"branch": "army", "name": "Army Expansion VII", "tier": 5, "levels": 1, "cost": 82, "requires": ["army_defense_2", "capacity_6"], "position": [888, -382], "benefit": "+1 army slot", "effect": {"type": "capacity", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "combat", "count": 5}},
-    "army_guard_1": {"branch": "combat", "name": "Brace", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [191, 110], "benefit": "−4% incoming damage", "effect": {"type": "army_guard", "amount": 0.04}},
-    "army_speed_1": {"branch": "combat", "name": "Battle Rhythm", "tier": 1, "levels": 1, "cost": 8, "requires": ["army_guard_1"], "position": [240, 25], "benefit": "+4% attack speed", "effect": {"type": "army_speed", "amount": 0.04}},
-    "army_healing_1": {"branch": "combat", "name": "Restorative Arts", "tier": 1, "levels": 1, "cost": 8, "requires": ["army_guard_1"], "position": [140, 197], "benefit": "+8% healing", "effect": {"type": "army_healing", "amount": 0.08}},
-    "boss_hunter_1": {"branch": "combat", "name": "Giant Slayer", "tier": 2, "levels": 1, "cost": 16, "requires": ["army_guard_1"], "position": [354, 197], "benefit": "+8% damage against bosses", "effect": {"type": "army_boss_damage", "amount": 0.08}},
-    "line_fire_1": {"branch": "combat", "name": "Covering Fire", "tier": 2, "levels": 1, "cost": 16, "requires": ["army_speed_1"], "position": [400, 118], "benefit": "+6% ranged damage", "effect": {"type": "army_ranged_damage", "amount": 0.06}},
-    "opening_barrier_1": {"branch": "combat", "name": "Opening Aegis", "tier": 2, "levels": 1, "cost": 16, "requires": ["army_healing_1"], "position": [299, 293], "benefit": "Start battle with a shield equal to 4% max HP", "effect": {"type": "army_barrier", "amount": 0.04}},
-    "army_guard_2": {"branch": "combat", "name": "Brace II", "tier": 3, "levels": 1, "cost": 30, "requires": ["boss_hunter_1"], "position": [515, 287], "benefit": "−4% incoming damage", "effect": {"type": "army_guard", "amount": 0.04}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "evolution", "count": 2}},
-    "army_speed_2": {"branch": "combat", "name": "Battle Rhythm II", "tier": 3, "levels": 1, "cost": 30, "requires": ["line_fire_1"], "position": [560, 210], "benefit": "+5% attack speed", "effect": {"type": "army_speed", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "evolution", "count": 2}},
-    "army_healing_2": {"branch": "combat", "name": "Restorative Arts II", "tier": 3, "levels": 1, "cost": 30, "requires": ["opening_barrier_1"], "position": [457, 388], "benefit": "+10% healing", "effect": {"type": "army_healing", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "evolution", "count": 2}},
-    "boss_hunter_2": {"branch": "combat", "name": "Giant Slayer II", "tier": 4, "levels": 1, "cost": 48, "requires": ["army_guard_2"], "position": [677, 377], "benefit": "+10% damage against bosses", "effect": {"type": "army_boss_damage", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "evolution", "count": 3}},
-    "line_fire_2": {"branch": "combat", "name": "Covering Fire II", "tier": 4, "levels": 1, "cost": 48, "requires": ["army_speed_2"], "position": [720, 303], "benefit": "+8% ranged damage", "effect": {"type": "army_ranged_damage", "amount": 0.08}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "evolution", "count": 3}},
-    "opening_barrier_2": {"branch": "combat", "name": "Opening Aegis II", "tier": 4, "levels": 1, "cost": 48, "requires": ["army_healing_2"], "position": [616, 483], "benefit": "Start battle with a shield equal to 5% max HP", "effect": {"type": "army_barrier", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "evolution", "count": 3}},
-    "army_guard_3": {"branch": "combat", "name": "Brace III", "tier": 5, "levels": 1, "cost": 70, "requires": ["boss_hunter_2"], "position": [839, 467], "benefit": "−5% incoming damage", "effect": {"type": "army_guard", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "evolution", "count": 5}},
-    "army_speed_3": {"branch": "combat", "name": "Battle Rhythm III", "tier": 5, "levels": 1, "cost": 70, "requires": ["line_fire_2"], "position": [880, 395], "benefit": "+6% attack speed", "effect": {"type": "army_speed", "amount": 0.06}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "evolution", "count": 5}},
-    "army_healing_3": {"branch": "combat", "name": "Restorative Arts III", "tier": 5, "levels": 1, "cost": 70, "requires": ["opening_barrier_2"], "position": [775, 578], "benefit": "+12% healing", "effect": {"type": "army_healing", "amount": 0.12}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "evolution", "count": 5}},
-    "absorb_xp_1": {"branch": "evolution", "name": "Kindled Runes", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [0, 220], "benefit": "+10% conversion LV from the original conversion gain", "effect": {"type": "conversion_levels_rate", "amount": 0.1}},
-    "imprint_chance_1": {"branch": "evolution", "name": "Clear Imprints", "tier": 1, "levels": 1, "cost": 8, "requires": ["absorb_xp_1"], "position": [98, 220], "benefit": "+5 percentage points to summoned Imprint chance", "effect": {"type": "imprint_chance", "amount": 0.05}},
-    "imprint_power_1": {"branch": "evolution", "name": "Imprint Resonance", "tier": 1, "levels": 1, "cost": 8, "requires": ["absorb_xp_1"], "position": [-101, 220], "benefit": "+5% strength to scalable Imprint effects", "effect": {"type": "imprint_power", "amount": 0.05}},
-    "fresh_xp_1": {"branch": "evolution", "name": "Refined Essence", "tier": 2, "levels": 1, "cost": 19, "requires": ["absorb_xp_1"], "position": [6, 405], "benefit": "+1 Absorb LV per absorption", "effect": {"type": "absorb_levels", "amount": 1}},
-    "promoted_hp_1": {"branch": "evolution", "name": "Ascendant Vigor", "tier": 2, "levels": 1, "cost": 16, "requires": ["imprint_chance_1"], "position": [98, 405], "benefit": "+5% HP for promoted heroes", "effect": {"type": "promoted_hp", "amount": 0.05}},
-    "promoted_attack_1": {"branch": "evolution", "name": "Ascendant Might", "tier": 2, "levels": 1, "cost": 16, "requires": ["imprint_power_1"], "position": [-104, 405], "benefit": "+5% damage for promoted heroes", "effect": {"type": "promoted_attack", "amount": 0.05}},
-    "absorb_xp_2": {"branch": "evolution", "name": "Kindled Runes II", "tier": 3, "levels": 1, "cost": 30, "requires": ["fresh_xp_1"], "position": [9, 590], "benefit": "+10% conversion LV from the original conversion gain", "effect": {"type": "conversion_levels_rate", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "summoning", "count": 2}},
-    "promoted_defense_1": {"branch": "evolution", "name": "Ascendant Armor", "tier": 3, "levels": 1, "cost": 30, "requires": ["promoted_hp_1"], "position": [98, 590], "benefit": "+6% defense for promoted heroes", "effect": {"type": "promoted_defense", "amount": 0.06}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "summoning", "count": 2}},
-    "imprint_chance_2": {"branch": "evolution", "name": "Clear Imprints II", "tier": 3, "levels": 1, "cost": 30, "requires": ["promoted_attack_1"], "position": [-107, 590], "benefit": "+5 percentage points to summoned Imprint chance", "effect": {"type": "imprint_chance", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "summoning", "count": 2}},
-    "fresh_xp_2": {"branch": "evolution", "name": "Refined Essence II", "tier": 4, "levels": 1, "cost": 55, "requires": ["absorb_xp_2"], "position": [12, 775], "benefit": "+1 Absorb LV per absorption", "effect": {"type": "absorb_levels", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "summoning", "count": 3}},
-    "promoted_speed_1": {"branch": "evolution", "name": "Ascendant Tempo", "tier": 4, "levels": 1, "cost": 48, "requires": ["promoted_defense_1"], "position": [98, 775], "benefit": "+5% speed for promoted heroes", "effect": {"type": "promoted_speed", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "summoning", "count": 3}},
-    "imprint_power_2": {"branch": "evolution", "name": "Imprint Resonance II", "tier": 4, "levels": 1, "cost": 48, "requires": ["imprint_chance_2"], "position": [-110, 775], "benefit": "+5% strength to scalable Imprint effects", "effect": {"type": "imprint_power", "amount": 0.05}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "summoning", "count": 3}},
-    "absorb_xp_3": {"branch": "evolution", "name": "Kindled Runes III", "tier": 5, "levels": 1, "cost": 70, "requires": ["fresh_xp_2"], "position": [15, 960], "benefit": "+12% conversion LV from the original conversion gain", "effect": {"type": "conversion_levels_rate", "amount": 0.12}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "summoning", "count": 5}},
-    "promoted_hp_2": {"branch": "evolution", "name": "Ascendant Vigor II", "tier": 5, "levels": 1, "cost": 70, "requires": ["promoted_speed_1"], "position": [98, 960], "benefit": "+7% HP for promoted heroes", "effect": {"type": "promoted_hp", "amount": 0.07}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "summoning", "count": 5}},
-    "promoted_attack_2": {"branch": "evolution", "name": "Ascendant Might II", "tier": 5, "levels": 1, "cost": 70, "requires": ["imprint_power_2"], "position": [-113, 960], "benefit": "+7% damage for promoted heroes", "effect": {"type": "promoted_attack", "amount": 0.07}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "summoning", "count": 5}},
-    "starting_gold_1": {"branch": "economy", "name": "Campaign Purse", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [-191, 110], "benefit": "+75 starting Gold", "effect": {"type": "starting_gold", "amount": 75}},
-    "starting_essence_1": {"branch": "economy", "name": "Essence Stipend", "tier": 1, "levels": 1, "cost": 8, "requires": ["starting_gold_1"], "position": [-142, 195], "benefit": "+2 starting Essence", "effect": {"type": "starting_essence", "amount": 2}},
-    "gold_reward_1": {"branch": "economy", "name": "War Spoils", "tier": 1, "levels": 1, "cost": 8, "requires": ["starting_gold_1"], "position": [-241, 23], "benefit": "+6% victory Gold", "effect": {"type": "gold_reward", "amount": 0.06}},
-    "starting_gold_2": {"branch": "economy", "name": "Campaign Purse II", "tier": 2, "levels": 1, "cost": 16, "requires": ["starting_gold_1"], "position": [-348, 208], "benefit": "+75 starting Gold", "effect": {"type": "starting_gold", "amount": 75}},
-    "shop_rarity_1": {"branch": "economy", "name": "Trusted Supplier", "tier": 2, "levels": 1, "cost": 16, "requires": ["starting_essence_1"], "position": [-302, 287], "benefit": "+12% relative weight for Uncommon and higher shop skills", "effect": {"type": "shop_rarity", "amount": 0.12}},
-    "relic_slot_1": {"branch": "economy", "name": "Tactical Satchel", "tier": 2, "levels": 1, "cost": 19, "requires": ["gold_reward_1"], "position": [-403, 112], "benefit": "Unlock a seventh Tactical Skill slot", "effect": {"type": "relic_slot", "amount": 1}},
-    "starting_lives_1": {"branch": "economy", "name": "Second Wind", "tier": 3, "levels": 1, "cost": 35, "requires": ["starting_gold_2"], "position": [-506, 303], "benefit": "+1 starting campaign life", "effect": {"type": "starting_lives", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "engineering", "count": 2}},
-    "starting_essence_2": {"branch": "economy", "name": "Essence Stipend II", "tier": 3, "levels": 1, "cost": 30, "requires": ["shop_rarity_1"], "position": [-462, 380], "benefit": "+3 starting Essence", "effect": {"type": "starting_essence", "amount": 3}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "engineering", "count": 2}},
-    "shop_discount_essence_1": {"branch": "economy", "name": "Trade Pact", "tier": 3, "levels": 1, "cost": 30, "requires": ["relic_slot_1"], "position": [-564, 202], "benefit": "Tactical Skills cost 1 less Essence", "effect": {"type": "shop_discount_essence", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "engineering", "count": 2}},
-    "gold_reward_2": {"branch": "economy", "name": "War Spoils II", "tier": 4, "levels": 1, "cost": 48, "requires": ["starting_lives_1"], "position": [-665, 398], "benefit": "+8% victory Gold", "effect": {"type": "gold_reward", "amount": 0.08}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "engineering", "count": 3}},
-    "shop_rarity_2": {"branch": "economy", "name": "Trusted Supplier II", "tier": 4, "levels": 1, "cost": 48, "requires": ["starting_essence_2"], "position": [-622, 472], "benefit": "+15% relative weight for Uncommon and higher shop skills", "effect": {"type": "shop_rarity", "amount": 0.15}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "engineering", "count": 3}},
-    "relic_slot_2": {"branch": "economy", "name": "Tactical Satchel II", "tier": 4, "levels": 1, "cost": 57, "requires": ["shop_discount_essence_1", "relic_slot_1"], "position": [-726, 292], "benefit": "Unlock an eighth Tactical Skill slot", "effect": {"type": "relic_slot", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "engineering", "count": 3}},
-    "starting_gold_3": {"branch": "economy", "name": "Campaign Purse III", "tier": 5, "levels": 1, "cost": 70, "requires": ["gold_reward_2"], "position": [-824, 493], "benefit": "+100 starting Gold", "effect": {"type": "starting_gold", "amount": 100}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "engineering", "count": 5}},
-    "shop_discount_essence_2": {"branch": "economy", "name": "Trade Pact II", "tier": 5, "levels": 1, "cost": 70, "requires": ["shop_rarity_2"], "position": [-782, 565], "benefit": "Tactical Skills cost 1 less Essence, minimum 1", "effect": {"type": "shop_discount_essence", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "engineering", "count": 5}},
-    "gold_reward_3": {"branch": "economy", "name": "War Spoils III", "tier": 5, "levels": 1, "cost": 70, "requires": ["relic_slot_2"], "position": [-888, 382], "benefit": "+10% victory Gold", "effect": {"type": "gold_reward", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "engineering", "count": 5}},
-    "core_rarity_1": {"branch": "engineering", "name": "Core Calibration", "tier": 1, "levels": 1, "cost": 8, "requires": ["awakening"], "position": [-191, -110], "benefit": "+10% relative higher-rarity Rune Core weight", "effect": {"type": "core_rarity", "amount": 0.1}},
-    "unlock_core_wild": {"branch": "engineering", "name": "Wild Rune", "tier": 1, "levels": 1, "cost": 8, "requires": ["core_rarity_1"], "position": [-240, -25], "benefit": "Add Wild Rune to the reward pool", "effect": {"type": "core_unlock", "amount": 1, "key": "wild"}},
-    "core_socket_1": {"branch": "engineering", "name": "Socket Etching", "tier": 1, "levels": 1, "cost": 10, "requires": ["core_rarity_1"], "position": [-140, -197], "benefit": "+1 Rune Core socket", "effect": {"type": "core_socket", "amount": 1}},
-    "core_milestone_1": {"branch": "engineering", "name": "Early Resonance", "tier": 2, "levels": 1, "cost": 19, "requires": ["core_rarity_1"], "position": [-354, -197], "benefit": "Additional Rune Core reward at 10 paid spins", "effect": {"type": "core_milestone", "amount": 10}},
-    "unlock_core_memory": {"branch": "engineering", "name": "Memory Rune", "tier": 2, "levels": 1, "cost": 16, "requires": ["unlock_core_wild"], "position": [-400, -118], "benefit": "Add Memory Rune to the reward pool", "effect": {"type": "core_unlock", "amount": 1, "key": "memory"}},
-    "core_choices_1": {"branch": "engineering", "name": "Broader Catalog", "tier": 2, "levels": 1, "cost": 16, "requires": ["core_socket_1"], "position": [-299, -293], "benefit": "+1 Rune Core choice per reward", "effect": {"type": "core_choices", "amount": 1}},
-    "core_rarity_2": {"branch": "engineering", "name": "Core Calibration II", "tier": 3, "levels": 1, "cost": 30, "requires": ["core_milestone_1"], "position": [-515, -287], "benefit": "+10% relative higher-rarity Rune Core weight", "effect": {"type": "core_rarity", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "army", "count": 2}},
-    "core_socket_2": {"branch": "engineering", "name": "Socket Etching II", "tier": 3, "levels": 1, "cost": 35, "requires": ["unlock_core_memory"], "position": [-560, -210], "benefit": "+1 Rune Core socket", "effect": {"type": "core_socket", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "army", "count": 2}},
-    "unlock_core_ascension": {"branch": "engineering", "name": "Ascension Rune", "tier": 3, "levels": 1, "cost": 30, "requires": ["core_choices_1"], "position": [-457, -388], "benefit": "Add Ascension Rune to the reward pool", "effect": {"type": "core_unlock", "amount": 1, "key": "ascension"}, "clear": {"chapter": "whispering_forest", "difficulty": "Easy"}, "branch_requirement": {"branch": "army", "count": 2}},
-    "core_milestone_2": {"branch": "engineering", "name": "Deep Resonance", "tier": 4, "levels": 1, "cost": 55, "requires": ["core_rarity_2"], "position": [-677, -377], "benefit": "Additional Rune Core reward at 32 paid spins", "effect": {"type": "core_milestone", "amount": 32}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "army", "count": 3}},
-    "unlock_core_echo_crystal": {"branch": "engineering", "name": "Echo Crystal", "tier": 4, "levels": 1, "cost": 48, "requires": ["core_socket_2"], "position": [-720, -303], "benefit": "Add Echo Crystal to the reward pool", "effect": {"type": "core_unlock", "amount": 1, "key": "echo_crystal"}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "army", "count": 3}},
-    "core_socket_3": {"branch": "engineering", "name": "Socket Etching III", "tier": 4, "levels": 1, "cost": 55, "requires": ["unlock_core_ascension"], "position": [-616, -483], "benefit": "+1 Rune Core socket", "effect": {"type": "core_socket", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Normal"}, "branch_requirement": {"branch": "army", "count": 3}},
-    "core_rarity_3": {"branch": "engineering", "name": "Core Calibration III", "tier": 5, "levels": 1, "cost": 70, "requires": ["core_milestone_2"], "position": [-839, -467], "benefit": "+10% relative higher-rarity Rune Core weight", "effect": {"type": "core_rarity", "amount": 0.1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "army", "count": 5}},
-    "core_socket_4": {"branch": "engineering", "name": "Socket Etching IV", "tier": 5, "levels": 1, "cost": 80, "requires": ["unlock_core_echo_crystal"], "position": [-880, -395], "benefit": "+1 Rune Core socket", "effect": {"type": "core_socket", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "army", "count": 5}},
-    "core_choices_2": {"branch": "engineering", "name": "Broader Catalog II", "tier": 5, "levels": 1, "cost": 70, "requires": ["core_socket_3"], "position": [-775, -578], "benefit": "+1 Rune Core choice per reward", "effect": {"type": "core_choices", "amount": 1}, "clear": {"chapter": "whispering_forest", "difficulty": "Hard"}, "branch_requirement": {"branch": "army", "count": 5}}
+    "awakening": {
+      "branch": "",
+      "name": "Awakening",
+      "tier": 1,
+      "levels": 1,
+      "cost": 1,
+      "requires": [],
+      "position": [
+        0,
+        0
+      ],
+      "benefit": "+1 Absorb LV per absorption",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      }
+    },
+    "summoning_rare_fortune_i": {
+      "branch": "summoning",
+      "name": "Rare Fortune I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -49,
+        -190
+      ],
+      "benefit": "+2 percentage points Rare chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 200,
+        "key": "R"
+      }
+    },
+    "summoning_rare_fortune_ii": {
+      "branch": "summoning",
+      "name": "Rare Fortune II",
+      "tier": 1,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "summoning_rare_fortune_i"
+      ],
+      "position": [
+        49,
+        -190
+      ],
+      "benefit": "+1 percentage point Rare chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 100,
+        "key": "R"
+      }
+    },
+    "summoning_silver_discovery": {
+      "branch": "summoning",
+      "name": "Silver Discovery",
+      "tier": 1,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -49,
+        -289
+      ],
+      "benefit": "Unlock SR at 1%.",
+      "effect": {
+        "type": "rarity_discovery",
+        "amount": 100,
+        "key": "SR"
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "summoning_silver_fortune_i": {
+      "branch": "summoning",
+      "name": "Silver Fortune I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "summoning_silver_discovery"
+      ],
+      "position": [
+        49,
+        -289
+      ],
+      "benefit": "+0.5 percentage points SR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 50,
+        "key": "SR"
+      }
+    },
+    "summoning_rare_fortune_iii": {
+      "branch": "summoning",
+      "name": "Rare Fortune III",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "summoning_rare_fortune_ii"
+      ],
+      "position": [
+        -49,
+        -388
+      ],
+      "benefit": "+1 percentage point Rare chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 100,
+        "key": "R"
+      }
+    },
+    "summoning_silver_fortune_ii": {
+      "branch": "summoning",
+      "name": "Silver Fortune II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "summoning_silver_fortune_i"
+      ],
+      "position": [
+        49,
+        -388
+      ],
+      "benefit": "+0.5 percentage points SR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 50,
+        "key": "SR"
+      }
+    },
+    "summoning_golden_discovery": {
+      "branch": "summoning",
+      "name": "Golden Discovery",
+      "tier": 2,
+      "levels": 1,
+      "cost": 40,
+      "requires": [
+        "summoning_silver_discovery"
+      ],
+      "position": [
+        -49,
+        -487
+      ],
+      "benefit": "Unlock SSR at 0.2%.",
+      "effect": {
+        "type": "rarity_discovery",
+        "amount": 20,
+        "key": "SSR"
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "summoning_golden_fortune_i": {
+      "branch": "summoning",
+      "name": "Golden Fortune I",
+      "tier": 2,
+      "levels": 1,
+      "cost": 45,
+      "requires": [
+        "summoning_golden_discovery"
+      ],
+      "position": [
+        49,
+        -487
+      ],
+      "benefit": "+0.1 percentage points SSR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 10,
+        "key": "SSR"
+      }
+    },
+    "summoning_silver_fortune_iii": {
+      "branch": "summoning",
+      "name": "Silver Fortune III",
+      "tier": 3,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "summoning_silver_fortune_ii"
+      ],
+      "position": [
+        -49,
+        -586
+      ],
+      "benefit": "+0.5 percentage points SR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 50,
+        "key": "SR"
+      }
+    },
+    "summoning_golden_fortune_ii": {
+      "branch": "summoning",
+      "name": "Golden Fortune II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "summoning_golden_fortune_i"
+      ],
+      "position": [
+        49,
+        -586
+      ],
+      "benefit": "+0.2 percentage points SSR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 20,
+        "key": "SSR"
+      }
+    },
+    "summoning_astral_discovery": {
+      "branch": "summoning",
+      "name": "Astral Discovery",
+      "tier": 3,
+      "levels": 1,
+      "cost": 80,
+      "requires": [
+        "summoning_golden_discovery"
+      ],
+      "position": [
+        -49,
+        -685
+      ],
+      "benefit": "Unlock UR at 0.05%.",
+      "effect": {
+        "type": "rarity_discovery",
+        "amount": 5,
+        "key": "UR"
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Hard"
+      }
+    },
+    "summoning_astral_fortune_i": {
+      "branch": "summoning",
+      "name": "Astral Fortune I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 90,
+      "requires": [
+        "summoning_astral_discovery"
+      ],
+      "position": [
+        49,
+        -685
+      ],
+      "benefit": "+0.025 percentage points UR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 2.5,
+        "key": "UR"
+      }
+    },
+    "summoning_golden_fortune_iii": {
+      "branch": "summoning",
+      "name": "Golden Fortune III",
+      "tier": 4,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "summoning_golden_fortune_ii"
+      ],
+      "position": [
+        -49,
+        -784
+      ],
+      "benefit": "+0.2 percentage points SSR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 20,
+        "key": "SSR"
+      }
+    },
+    "summoning_astral_fortune_ii": {
+      "branch": "summoning",
+      "name": "Astral Fortune II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "summoning_astral_fortune_i"
+      ],
+      "position": [
+        49,
+        -784
+      ],
+      "benefit": "+0.025 percentage points UR chance.",
+      "effect": {
+        "type": "rarity_points",
+        "amount": 2.5,
+        "key": "UR"
+      }
+    },
+    "summoning_constellation_fortune_i": {
+      "branch": "summoning",
+      "name": "Constellation Fortune I",
+      "tier": 4,
+      "levels": 1,
+      "cost": 150,
+      "requires": [
+        "summoning_astral_discovery"
+      ],
+      "position": [
+        -49,
+        -883
+      ],
+      "benefit": "+5% relative non-Common rarity weight.",
+      "effect": {
+        "type": "rarity_relative",
+        "amount": 0.05
+      }
+    },
+    "summoning_constellation_fortune_ii": {
+      "branch": "summoning",
+      "name": "Constellation Fortune II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 200,
+      "requires": [
+        "summoning_constellation_fortune_i"
+      ],
+      "position": [
+        49,
+        -883
+      ],
+      "benefit": "Additional +5% relative non-Common rarity weight.",
+      "effect": {
+        "type": "rarity_relative",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Hard"
+      }
+    },
+    "army_heart_of_the_legion_i": {
+      "branch": "army",
+      "name": "Heart of the Legion I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        118,
+        -157
+      ],
+      "benefit": "+3% army HP.",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.03
+      }
+    },
+    "army_tempered_weapons_i": {
+      "branch": "army",
+      "name": "Tempered Weapons I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        179,
+        -80
+      ],
+      "benefit": "+3% army damage.",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.03
+      }
+    },
+    "army_armored_cohort_i": {
+      "branch": "army",
+      "name": "Armored Cohort I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        195,
+        -218
+      ],
+      "benefit": "+3% army defense.",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.03
+      }
+    },
+    "army_army_expansion_i": {
+      "branch": "army",
+      "name": "Army Expansion I",
+      "tier": 2,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "army_heart_of_the_legion_i"
+      ],
+      "position": [
+        257,
+        -142
+      ],
+      "benefit": "Sixth hero slot.",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "army_battle_rhythm": {
+      "branch": "army",
+      "name": "Battle Rhythm",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "army_tempered_weapons_i"
+      ],
+      "position": [
+        273,
+        -280
+      ],
+      "benefit": "+4% attack speed.",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "army_restorative_arts": {
+      "branch": "army",
+      "name": "Restorative Arts",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "army_heart_of_the_legion_i"
+      ],
+      "position": [
+        334,
+        -204
+      ],
+      "benefit": "+5% healing.",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "army_heart_of_the_legion_ii": {
+      "branch": "army",
+      "name": "Heart of the Legion II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "army_heart_of_the_legion_i"
+      ],
+      "position": [
+        350,
+        -342
+      ],
+      "benefit": "Additional +4% army HP.",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.04
+      }
+    },
+    "army_army_expansion_ii": {
+      "branch": "army",
+      "name": "Army Expansion II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "army_army_expansion_i"
+      ],
+      "position": [
+        411,
+        -265
+      ],
+      "benefit": "Seventh hero slot.",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Hard"
+      }
+    },
+    "army_tempered_weapons_ii": {
+      "branch": "army",
+      "name": "Tempered Weapons II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "army_tempered_weapons_i"
+      ],
+      "position": [
+        428,
+        -404
+      ],
+      "benefit": "Additional +4% army damage.",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.04
+      }
+    },
+    "army_armored_cohort_ii": {
+      "branch": "army",
+      "name": "Armored Cohort II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 65,
+      "requires": [
+        "army_armored_cohort_i"
+      ],
+      "position": [
+        489,
+        -327
+      ],
+      "benefit": "Additional +4% army defense.",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.04
+      }
+    },
+    "army_army_expansion_iii": {
+      "branch": "army",
+      "name": "Army Expansion III",
+      "tier": 4,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "army_army_expansion_ii"
+      ],
+      "position": [
+        505,
+        -465
+      ],
+      "benefit": "Eighth hero slot.",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      }
+    },
+    "army_legion_mastery": {
+      "branch": "army",
+      "name": "Legion Mastery",
+      "tier": 4,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "army_tempered_weapons_ii",
+        "army_army_expansion_iii"
+      ],
+      "position": [
+        566,
+        -389
+      ],
+      "benefit": "+5% boss damage.",
+      "effect": {
+        "type": "army_boss_damage",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_phantom_arts": {
+      "branch": "tactical",
+      "name": "Phantom Arts",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        196,
+        -5
+      ],
+      "benefit": "Phantom Cloak.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "phantom_cloak"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_venom_studies": {
+      "branch": "tactical",
+      "name": "Venom Studies",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        174,
+        90
+      ],
+      "benefit": "Venom Fang and Venom Mushroom.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "venom_fang",
+          "venom_mushroom"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_flame_studies": {
+      "branch": "tactical",
+      "name": "Flame Studies",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        293,
+        17
+      ],
+      "benefit": "Burning Blade and Infernal Strike.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "burning_blade",
+          "infernal_strike"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_frost_studies": {
+      "branch": "tactical",
+      "name": "Frost Studies",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        271,
+        112
+      ],
+      "benefit": "Frost Trap and Frostwalker Powder.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "frost_trap",
+          "frostwalker_powder"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_siege_training": {
+      "branch": "tactical",
+      "name": "Siege Training",
+      "tier": 1,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        389,
+        39
+      ],
+      "benefit": "Shieldbreaker and Siege Hammer.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "shieldbreaker",
+          "siege_hammer"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_emergency_defense": {
+      "branch": "tactical",
+      "name": "Emergency Defense",
+      "tier": 1,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        367,
+        134
+      ],
+      "benefit": "Escape Mantle and Last Stand.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "escape_mantle",
+          "last_stand"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_precision_engineering": {
+      "branch": "tactical",
+      "name": "Precision Engineering",
+      "tier": 1,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "tactical_phantom_arts"
+      ],
+      "position": [
+        486,
+        61
+      ],
+      "benefit": "Scatter Lens and Ricochet Lens.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "scatter_lens",
+          "ricochet_lens"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_battle_rhythm": {
+      "branch": "tactical",
+      "name": "Battle Rhythm",
+      "tier": 2,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "tactical_venom_studies"
+      ],
+      "position": [
+        464,
+        156
+      ],
+      "benefit": "War Drum and Vengeance Thorn.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "war_drum",
+          "vengeance_thorn"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_advanced_protection": {
+      "branch": "tactical",
+      "name": "Advanced Protection",
+      "tier": 2,
+      "levels": 1,
+      "cost": 22,
+      "requires": [
+        "tactical_flame_studies"
+      ],
+      "position": [
+        582,
+        83
+      ],
+      "benefit": "Shattered Aegis and Stoneheart Helm.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "shattered_aegis",
+          "stoneheart_helm"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_hunting_arts": {
+      "branch": "tactical",
+      "name": "Hunting Arts",
+      "tier": 2,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "tactical_frost_studies"
+      ],
+      "position": [
+        560,
+        178
+      ],
+      "benefit": "Pursuit Rune and Thorn Buckler.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "pursuit_rune",
+          "thorn_buckler"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_frozen_arsenal": {
+      "branch": "tactical",
+      "name": "Frozen Arsenal",
+      "tier": 2,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "tactical_siege_training"
+      ],
+      "position": [
+        679,
+        105
+      ],
+      "benefit": "Glacial Net.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "glacial_net"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_siege_construction": {
+      "branch": "tactical",
+      "name": "Siege Construction",
+      "tier": 2,
+      "levels": 1,
+      "cost": 24,
+      "requires": [
+        "tactical_emergency_defense"
+      ],
+      "position": [
+        657,
+        200
+      ],
+      "benefit": "Wooden Watchtower.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "wooden_watchtower"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_restoration_engineering": {
+      "branch": "tactical",
+      "name": "Restoration Engineering",
+      "tier": 2,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "tactical_precision_engineering"
+      ],
+      "position": [
+        775,
+        127
+      ],
+      "benefit": "Healing Fountain and Overflowing Chalice.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "healing_fountain",
+          "overflowing_chalice"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_arcane_engineering": {
+      "branch": "tactical",
+      "name": "Arcane Engineering",
+      "tier": 2,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "tactical_battle_rhythm"
+      ],
+      "position": [
+        753,
+        222
+      ],
+      "benefit": "Arcane Circle and Branching Rune.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "arcane_circle",
+          "branching_rune"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_projectile_mastery": {
+      "branch": "tactical",
+      "name": "Projectile Mastery",
+      "tier": 3,
+      "levels": 1,
+      "cost": 28,
+      "requires": [
+        "tactical_advanced_protection"
+      ],
+      "position": [
+        872,
+        149
+      ],
+      "benefit": "Ricochet Crystal and Gale Blade.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "ricochet_crystal",
+          "gale_blade"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_legion_unity": {
+      "branch": "tactical",
+      "name": "Legion Unity",
+      "tier": 3,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "tactical_hunting_arts"
+      ],
+      "position": [
+        850,
+        244
+      ],
+      "benefit": "Necklace of Unity.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "necklace_of_unity"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_celestial_impact": {
+      "branch": "tactical",
+      "name": "Celestial Impact",
+      "tier": 3,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "tactical_frozen_arsenal"
+      ],
+      "position": [
+        968,
+        171
+      ],
+      "benefit": "Meteor Stone.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "meteor_stone"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_shadow_arts": {
+      "branch": "tactical",
+      "name": "Shadow Arts",
+      "tier": 3,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "tactical_siege_construction"
+      ],
+      "position": [
+        946,
+        266
+      ],
+      "benefit": "Shadow Tunnel.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "shadow_tunnel"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_guardian_engineering": {
+      "branch": "tactical",
+      "name": "Guardian Engineering",
+      "tier": 3,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "tactical_restoration_engineering"
+      ],
+      "position": [
+        1065,
+        193
+      ],
+      "benefit": "Guardian Totem and Guardian Golem.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "guardian_totem",
+          "guardian_golem"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_spectral_weapons": {
+      "branch": "tactical",
+      "name": "Spectral Weapons",
+      "tier": 3,
+      "levels": 1,
+      "cost": 45,
+      "requires": [
+        "tactical_arcane_engineering"
+      ],
+      "position": [
+        1043,
+        288
+      ],
+      "benefit": "Guardian Blades and Reaper Hourglass.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "guardian_blades",
+          "reaper_hourglass"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_sacred_purification": {
+      "branch": "tactical",
+      "name": "Sacred Purification",
+      "tier": 3,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "tactical_projectile_mastery"
+      ],
+      "position": [
+        1161,
+        215
+      ],
+      "benefit": "Purification Fruit.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "purification_fruit"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_eternal_flame": {
+      "branch": "tactical",
+      "name": "Eternal Flame",
+      "tier": 4,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "tactical_legion_unity"
+      ],
+      "position": [
+        1140,
+        310
+      ],
+      "benefit": "Phoenix Egg and Burning Heart.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "phoenix_egg",
+          "burning_heart"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_frozen_sovereignty": {
+      "branch": "tactical",
+      "name": "Frozen Sovereignty",
+      "tier": 4,
+      "levels": 1,
+      "cost": 55,
+      "requires": [
+        "tactical_celestial_impact"
+      ],
+      "position": [
+        1258,
+        237
+      ],
+      "benefit": "Frozen Scepter.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "frozen_scepter"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_legendary_warfare": {
+      "branch": "tactical",
+      "name": "Legendary Warfare",
+      "tier": 4,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "tactical_guardian_engineering"
+      ],
+      "position": [
+        1236,
+        332
+      ],
+      "benefit": "Retaliation Sigil and Guardian's Charge.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "retaliation_sigil",
+          "guardians_charge"
+        ]
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_abyssal_protection": {
+      "branch": "tactical",
+      "name": "Abyssal Protection",
+      "tier": 4,
+      "levels": 1,
+      "cost": 90,
+      "requires": [
+        "tactical_spectral_weapons"
+      ],
+      "position": [
+        1354,
+        259
+      ],
+      "benefit": "Infernal Barrier and Astral Rift.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "infernal_barrier",
+          "astral_rift"
+        ]
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_master_merchant": {
+      "branch": "tactical",
+      "name": "Master Merchant",
+      "tier": 4,
+      "levels": 1,
+      "cost": 65,
+      "requires": [
+        "tactical_sacred_purification"
+      ],
+      "position": [
+        1333,
+        354
+      ],
+      "benefit": "Merchant's Satchel.",
+      "effect": {
+        "type": "shop_unlock",
+        "amount": 0,
+        "key": [
+          "merchants_satchel"
+        ]
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_shop_reroll_mastery": {
+      "branch": "tactical",
+      "name": "Shop Reroll Mastery",
+      "tier": 4,
+      "levels": 1,
+      "cost": 6,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        1451,
+        281
+      ],
+      "benefit": "Reduce reroll cost by 1, minimum 1.",
+      "effect": {
+        "type": "shop_reroll_discount",
+        "amount": 1
+      }
+    },
+    "tactical_tactical_supply": {
+      "branch": "tactical",
+      "name": "Tactical Supply",
+      "tier": 4,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "tactical_shop_reroll_mastery"
+      ],
+      "position": [
+        1429,
+        376
+      ],
+      "benefit": "+2 starting Essence.",
+      "effect": {
+        "type": "starting_essence",
+        "amount": 2
+      }
+    },
+    "tactical_merchant_discount": {
+      "branch": "tactical",
+      "name": "Merchant Discount",
+      "tier": 5,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "tactical_shop_reroll_mastery"
+      ],
+      "position": [
+        1547,
+        303
+      ],
+      "benefit": "First successful tactical purchase per run costs 1 less Essence, minimum 1.",
+      "effect": {
+        "type": "first_shop_discount",
+        "amount": 1
+      }
+    },
+    "tactical_recycling_mastery_i": {
+      "branch": "tactical",
+      "name": "Recycling Mastery I",
+      "tier": 5,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "tactical_merchant_discount"
+      ],
+      "position": [
+        1526,
+        398
+      ],
+      "benefit": "Recycling refund increases to 65%.",
+      "effect": {
+        "type": "shop_refund",
+        "amount": 0.15
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_rare_supplier": {
+      "branch": "tactical",
+      "name": "Rare Supplier",
+      "tier": 5,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "tactical_merchant_discount"
+      ],
+      "position": [
+        1644,
+        325
+      ],
+      "benefit": "+15% relative Rare item weight.",
+      "effect": {
+        "type": "shop_rare_weight",
+        "amount": 0.15
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_tactical_satchel_i": {
+      "branch": "tactical",
+      "name": "Tactical Satchel I",
+      "tier": 5,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "tactical_tactical_supply"
+      ],
+      "position": [
+        1622,
+        420
+      ],
+      "benefit": "Seventh tactical inventory slot.",
+      "effect": {
+        "type": "relic_slot",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_recycling_mastery_ii": {
+      "branch": "tactical",
+      "name": "Recycling Mastery II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 45,
+      "requires": [
+        "tactical_recycling_mastery_i"
+      ],
+      "position": [
+        1740,
+        347
+      ],
+      "benefit": "Recycling refund increases to 80%.",
+      "effect": {
+        "type": "shop_refund",
+        "amount": 0.15
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_legendary_supplier": {
+      "branch": "tactical",
+      "name": "Legendary Supplier",
+      "tier": 5,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "tactical_rare_supplier"
+      ],
+      "position": [
+        1719,
+        443
+      ],
+      "benefit": "+20% relative Legendary item weight.",
+      "effect": {
+        "type": "shop_legendary_weight",
+        "amount": 0.2
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "tactical_tactical_satchel_ii": {
+      "branch": "tactical",
+      "name": "Tactical Satchel II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 80,
+      "requires": [
+        "tactical_tactical_satchel_i"
+      ],
+      "position": [
+        1837,
+        369
+      ],
+      "benefit": "Eighth tactical inventory slot.",
+      "effect": {
+        "type": "relic_slot",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      }
+    },
+    "engineering_reverse_engineering": {
+      "branch": "engineering",
+      "name": "Reverse Engineering",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        127,
+        150
+      ],
+      "benefit": "Unlock Reverse Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "reverse"
+        ]
+      }
+    },
+    "engineering_core_calibration_i": {
+      "branch": "engineering",
+      "name": "Core Calibration I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        38,
+        192
+      ],
+      "benefit": "+10% relative higher-rarity Core weight.",
+      "effect": {
+        "type": "core_rarity",
+        "amount": 0.1
+      }
+    },
+    "engineering_socket_etching_i": {
+      "branch": "engineering",
+      "name": "Socket Etching I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        170,
+        239
+      ],
+      "benefit": "Fifth Core socket.",
+      "effect": {
+        "type": "core_socket",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_memory_studies": {
+      "branch": "engineering",
+      "name": "Memory Studies",
+      "tier": 1,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "engineering_reverse_engineering"
+      ],
+      "position": [
+        81,
+        282
+      ],
+      "benefit": "Unlock Memory Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "memory"
+        ]
+      }
+    },
+    "engineering_recovery_engineering": {
+      "branch": "engineering",
+      "name": "Recovery Engineering",
+      "tier": 2,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "engineering_reverse_engineering"
+      ],
+      "position": [
+        212,
+        328
+      ],
+      "benefit": "Unlock Refund Rune and Rebound Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "refund",
+          "rebound"
+        ]
+      }
+    },
+    "engineering_chaotic_engineering": {
+      "branch": "engineering",
+      "name": "Chaotic Engineering",
+      "tier": 2,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "engineering_memory_studies"
+      ],
+      "position": [
+        124,
+        371
+      ],
+      "benefit": "Unlock Chaos Rune and Mirror Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "chaos",
+          "mirror"
+        ]
+      }
+    },
+    "engineering_geometric_mastery": {
+      "branch": "engineering",
+      "name": "Geometric Mastery",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "engineering_core_calibration_i"
+      ],
+      "position": [
+        255,
+        418
+      ],
+      "benefit": "Unlock Cross Rune and Diagonal Master.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "cross",
+          "diagonal"
+        ]
+      }
+    },
+    "engineering_early_resonance": {
+      "branch": "engineering",
+      "name": "Early Resonance",
+      "tier": 2,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "engineering_core_calibration_i"
+      ],
+      "position": [
+        167,
+        460
+      ],
+      "benefit": "Additional Core reward at 10 paid spins.",
+      "effect": {
+        "type": "core_milestone",
+        "amount": 10
+      }
+    },
+    "engineering_symbol_control": {
+      "branch": "engineering",
+      "name": "Symbol Control",
+      "tier": 3,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "engineering_memory_studies"
+      ],
+      "position": [
+        298,
+        507
+      ],
+      "benefit": "Unlock Symbol Ban and Corner Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "ban",
+          "corner"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_socket_etching_ii": {
+      "branch": "engineering",
+      "name": "Socket Etching II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 40,
+      "requires": [
+        "engineering_socket_etching_i"
+      ],
+      "position": [
+        210,
+        549
+      ],
+      "benefit": "Sixth Core socket.",
+      "effect": {
+        "type": "core_socket",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_motion_mastery": {
+      "branch": "engineering",
+      "name": "Motion Mastery",
+      "tier": 3,
+      "levels": 1,
+      "cost": 45,
+      "requires": [
+        "engineering_reverse_engineering"
+      ],
+      "position": [
+        341,
+        596
+      ],
+      "benefit": "Unlock Free Motion.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "free_motion"
+        ]
+      }
+    },
+    "engineering_expanded_selection_i": {
+      "branch": "engineering",
+      "name": "Expanded Selection I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "engineering_early_resonance"
+      ],
+      "position": [
+        253,
+        638
+      ],
+      "benefit": "+1 Core choice per reward.",
+      "effect": {
+        "type": "core_choices",
+        "amount": 1
+      }
+    },
+    "engineering_wild_engineering": {
+      "branch": "engineering",
+      "name": "Wild Engineering",
+      "tier": 4,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "engineering_symbol_control"
+      ],
+      "position": [
+        384,
+        685
+      ],
+      "benefit": "Unlock Wild Spirit.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "wild"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_soul_engineering": {
+      "branch": "engineering",
+      "name": "Soul Engineering",
+      "tier": 4,
+      "levels": 1,
+      "cost": 65,
+      "requires": [
+        "engineering_recovery_engineering"
+      ],
+      "position": [
+        296,
+        728
+      ],
+      "benefit": "Unlock Soul Harvester and Resonance Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "soul",
+          "resonance"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_socket_etching_iii": {
+      "branch": "engineering",
+      "name": "Socket Etching III",
+      "tier": 4,
+      "levels": 1,
+      "cost": 80,
+      "requires": [
+        "engineering_socket_etching_ii"
+      ],
+      "position": [
+        427,
+        774
+      ],
+      "benefit": "Seventh Core socket.",
+      "effect": {
+        "type": "core_socket",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Hard"
+      }
+    },
+    "engineering_cascade_mastery": {
+      "branch": "engineering",
+      "name": "Cascade Mastery",
+      "tier": 4,
+      "levels": 1,
+      "cost": 90,
+      "requires": [
+        "engineering_chaotic_engineering"
+      ],
+      "position": [
+        339,
+        817
+      ],
+      "benefit": "Unlock Endless Cascade.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "endless"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_royal_engineering": {
+      "branch": "engineering",
+      "name": "Royal Engineering",
+      "tier": 5,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "engineering_wild_engineering"
+      ],
+      "position": [
+        470,
+        863
+      ],
+      "benefit": "Unlock Triple Crown and Ascension Rune.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "triple",
+          "ascension"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      }
+    },
+    "engineering_core_calibration_ii": {
+      "branch": "engineering",
+      "name": "Core Calibration II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "engineering_core_calibration_i"
+      ],
+      "position": [
+        382,
+        906
+      ],
+      "benefit": "Additional +10% higher-rarity Core weight.",
+      "effect": {
+        "type": "core_rarity",
+        "amount": 0.1
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      }
+    },
+    "engineering_echo_engineering": {
+      "branch": "engineering",
+      "name": "Echo Engineering",
+      "tier": 5,
+      "levels": 1,
+      "cost": 150,
+      "requires": [
+        "engineering_soul_engineering",
+        "engineering_royal_engineering"
+      ],
+      "position": [
+        513,
+        953
+      ],
+      "benefit": "Unlock Echo Crystal.",
+      "effect": {
+        "type": "core_unlock",
+        "amount": 0,
+        "key": [
+          "echo_crystal"
+        ]
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "engineering_socket_etching_iv": {
+      "branch": "engineering",
+      "name": "Socket Etching IV",
+      "tier": 5,
+      "levels": 1,
+      "cost": 180,
+      "requires": [
+        "engineering_socket_etching_iii"
+      ],
+      "position": [
+        425,
+        995
+      ],
+      "benefit": "Eighth Core socket.",
+      "effect": {
+        "type": "core_socket",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Hard"
+      }
+    },
+    "evolution_kindled_runes_i": {
+      "branch": "evolution",
+      "name": "Kindled Runes I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -38,
+        192
+      ],
+      "benefit": "+5% conversion level gain.",
+      "effect": {
+        "type": "conversion_levels_rate",
+        "amount": 0.05
+      }
+    },
+    "evolution_clear_imprints_i": {
+      "branch": "evolution",
+      "name": "Clear Imprints I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -127,
+        150
+      ],
+      "benefit": "+3 percentage points summon Imprint chance.",
+      "effect": {
+        "type": "imprint_chance",
+        "amount": 0.03
+      }
+    },
+    "evolution_piercing_arts": {
+      "branch": "evolution",
+      "name": "Piercing Arts",
+      "tier": 1,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -81,
+        282
+      ],
+      "benefit": "Unlock Pierce.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "pierce"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_swift_arts": {
+      "branch": "evolution",
+      "name": "Swift Arts",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -170,
+        239
+      ],
+      "benefit": "Unlock Haste.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "haste"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_essence_transfer": {
+      "branch": "evolution",
+      "name": "Essence Transfer",
+      "tier": 2,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -124,
+        371
+      ],
+      "benefit": "Unlock Transfer.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "transfer"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_blood_arts": {
+      "branch": "evolution",
+      "name": "Blood Arts",
+      "tier": 2,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -212,
+        328
+      ],
+      "benefit": "Unlock Vampirism.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "vampirism"
+        ]
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_fortified_soul": {
+      "branch": "evolution",
+      "name": "Fortified Soul",
+      "tier": 2,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "evolution_piercing_arts"
+      ],
+      "position": [
+        -167,
+        460
+      ],
+      "benefit": "Unlock Fortitude.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "fortitude"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_sacred_protection": {
+      "branch": "evolution",
+      "name": "Sacred Protection",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "evolution_fortified_soul"
+      ],
+      "position": [
+        -255,
+        418
+      ],
+      "benefit": "Unlock Barrier.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "barrier"
+        ]
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_sacred_restoration": {
+      "branch": "evolution",
+      "name": "Sacred Restoration",
+      "tier": 3,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "evolution_sacred_protection"
+      ],
+      "position": [
+        -210,
+        549
+      ],
+      "benefit": "Unlock Sacred Light.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "sacred_light"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_hunters_knowledge": {
+      "branch": "evolution",
+      "name": "Hunter's Knowledge",
+      "tier": 3,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "evolution_essence_transfer"
+      ],
+      "position": [
+        -298,
+        507
+      ],
+      "benefit": "Unlock Hunter.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "hunter"
+        ]
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_refined_essence_i": {
+      "branch": "evolution",
+      "name": "Refined Essence I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 40,
+      "requires": [
+        "evolution_kindled_runes_i"
+      ],
+      "position": [
+        -253,
+        638
+      ],
+      "benefit": "+1 absorption level.",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      }
+    },
+    "evolution_imprint_resonance_i": {
+      "branch": "evolution",
+      "name": "Imprint Resonance I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 45,
+      "requires": [
+        "evolution_clear_imprints_i"
+      ],
+      "position": [
+        -341,
+        596
+      ],
+      "benefit": "+5% scalable Imprint strength.",
+      "effect": {
+        "type": "imprint_power",
+        "amount": 0.05
+      }
+    },
+    "evolution_volley_mastery": {
+      "branch": "evolution",
+      "name": "Volley Mastery",
+      "tier": 4,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "evolution_swift_arts"
+      ],
+      "position": [
+        -296,
+        728
+      ],
+      "benefit": "Unlock Volley.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "volley"
+        ]
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_execution_mastery": {
+      "branch": "evolution",
+      "name": "Execution Mastery",
+      "tier": 4,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "evolution_piercing_arts"
+      ],
+      "position": [
+        -384,
+        685
+      ],
+      "benefit": "Unlock Execution.",
+      "effect": {
+        "type": "imprint_unlock",
+        "amount": 0,
+        "key": [
+          "execution"
+        ]
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Easy"
+      }
+    },
+    "evolution_kindled_runes_ii": {
+      "branch": "evolution",
+      "name": "Kindled Runes II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "evolution_kindled_runes_i"
+      ],
+      "position": [
+        -339,
+        817
+      ],
+      "benefit": "Additional +5% conversion level gain.",
+      "effect": {
+        "type": "conversion_levels_rate",
+        "amount": 0.05
+      }
+    },
+    "evolution_clear_imprints_ii": {
+      "branch": "evolution",
+      "name": "Clear Imprints II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 90,
+      "requires": [
+        "evolution_clear_imprints_i"
+      ],
+      "position": [
+        -427,
+        774
+      ],
+      "benefit": "Additional +3 percentage points summon Imprint chance.",
+      "effect": {
+        "type": "imprint_chance",
+        "amount": 0.03
+      }
+    },
+    "evolution_refined_essence_ii": {
+      "branch": "evolution",
+      "name": "Refined Essence II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "evolution_refined_essence_i"
+      ],
+      "position": [
+        -382,
+        906
+      ],
+      "benefit": "Additional +1 absorption level.",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      }
+    },
+    "evolution_ascendant_mastery": {
+      "branch": "evolution",
+      "name": "Ascendant Mastery",
+      "tier": 5,
+      "levels": 1,
+      "cost": 150,
+      "requires": [
+        "evolution_imprint_resonance_i"
+      ],
+      "position": [
+        -470,
+        863
+      ],
+      "benefit": "+5% HP and damage for promoted heroes.",
+      "effect": {
+        "type": "promoted_mastery",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Hard"
+      }
+    },
+    "economy_campaign_purse_i": {
+      "branch": "economy",
+      "name": "Campaign Purse I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -174,
+        90
+      ],
+      "benefit": "+50 starting Gold.",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "economy_war_spoils_i": {
+      "branch": "economy",
+      "name": "War Spoils I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -196,
+        -5
+      ],
+      "benefit": "+3% victory Gold.",
+      "effect": {
+        "type": "victory_gold_rate",
+        "amount": 0.03
+      }
+    },
+    "economy_recovery_supplies_i": {
+      "branch": "economy",
+      "name": "Recovery Supplies I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -271,
+        112
+      ],
+      "benefit": "+25 Gold after nonterminal defeat.",
+      "effect": {
+        "type": "recovery_gold",
+        "amount": 25
+      }
+    },
+    "economy_campaign_purse_ii": {
+      "branch": "economy",
+      "name": "Campaign Purse II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 18,
+      "requires": [
+        "economy_campaign_purse_i"
+      ],
+      "position": [
+        -293,
+        17
+      ],
+      "benefit": "Additional +50 starting Gold.",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "economy_judgment_supplies": {
+      "branch": "economy",
+      "name": "Judgment Supplies",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "economy_recovery_supplies_i"
+      ],
+      "position": [
+        -367,
+        134
+      ],
+      "benefit": "+1 Essence per cleared Judgment wave.",
+      "effect": {
+        "type": "judgment_essence",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "economy_war_spoils_ii": {
+      "branch": "economy",
+      "name": "War Spoils II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "economy_war_spoils_i"
+      ],
+      "position": [
+        -389,
+        39
+      ],
+      "benefit": "Additional +3% victory Gold.",
+      "effect": {
+        "type": "victory_gold_rate",
+        "amount": 0.03
+      }
+    },
+    "economy_second_wind": {
+      "branch": "economy",
+      "name": "Second Wind",
+      "tier": 3,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -464,
+        156
+      ],
+      "benefit": "+1 starting campaign life.",
+      "effect": {
+        "type": "starting_lives",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "economy_boss_supplies": {
+      "branch": "economy",
+      "name": "Boss Supplies",
+      "tier": 3,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "economy_judgment_supplies"
+      ],
+      "position": [
+        -486,
+        61
+      ],
+      "benefit": "+1 Essence per defeated boss.",
+      "effect": {
+        "type": "boss_essence",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "economy_campaign_purse_iii": {
+      "branch": "economy",
+      "name": "Campaign Purse III",
+      "tier": 3,
+      "levels": 1,
+      "cost": 80,
+      "requires": [
+        "economy_campaign_purse_ii"
+      ],
+      "position": [
+        -560,
+        178
+      ],
+      "benefit": "Additional +75 starting Gold.",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 75
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "economy_recovery_supplies_ii": {
+      "branch": "economy",
+      "name": "Recovery Supplies II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "economy_recovery_supplies_i"
+      ],
+      "position": [
+        -582,
+        83
+      ],
+      "benefit": "Additional +25 Gold after nonterminal defeat.",
+      "effect": {
+        "type": "recovery_gold",
+        "amount": 25
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Hard"
+      }
+    },
+    "economy_war_spoils_iii": {
+      "branch": "economy",
+      "name": "War Spoils III",
+      "tier": 4,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "economy_war_spoils_ii"
+      ],
+      "position": [
+        -657,
+        200
+      ],
+      "benefit": "Additional +4% victory Gold.",
+      "effect": {
+        "type": "victory_gold_rate",
+        "amount": 0.04
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "economy_legions_resolve": {
+      "branch": "economy",
+      "name": "Legion's Resolve",
+      "tier": 4,
+      "levels": 1,
+      "cost": 180,
+      "requires": [
+        "economy_second_wind"
+      ],
+      "position": [
+        -679,
+        105
+      ],
+      "benefit": "Additional +1 starting campaign life.",
+      "effect": {
+        "type": "starting_lives",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Hard"
+      }
+    },
+    "slots_precision_reels_i": {
+      "branch": "slots",
+      "name": "Precision Reels I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 8,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -179,
+        -80
+      ],
+      "benefit": "+1 Nudge per wave.",
+      "effect": {
+        "type": "nudges",
+        "amount": 1
+      }
+    },
+    "slots_deep_pockets_i": {
+      "branch": "slots",
+      "name": "Deep Pockets I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 12,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -118,
+        -157
+      ],
+      "benefit": "+1 allowed spin per wave.",
+      "effect": {
+        "type": "spins",
+        "amount": 1
+      }
+    },
+    "slots_efficient_foundry_i": {
+      "branch": "slots",
+      "name": "Efficient Foundry I",
+      "tier": 2,
+      "levels": 1,
+      "cost": 15,
+      "requires": [
+        "awakening"
+      ],
+      "position": [
+        -257,
+        -142
+      ],
+      "benefit": "-5% spin Gold cost.",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.05
+      }
+    },
+    "slots_precision_reels_ii": {
+      "branch": "slots",
+      "name": "Precision Reels II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 25,
+      "requires": [
+        "slots_precision_reels_i"
+      ],
+      "position": [
+        -195,
+        -218
+      ],
+      "benefit": "Additional +1 Nudge per wave.",
+      "effect": {
+        "type": "nudges",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "whispering_forest",
+        "difficulty": "Easy"
+      }
+    },
+    "slots_lucky_lines_i": {
+      "branch": "slots",
+      "name": "Lucky Lines I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 30,
+      "requires": [
+        "slots_deep_pockets_i"
+      ],
+      "position": [
+        -334,
+        -204
+      ],
+      "benefit": "+5% existing payline Gold rewards.",
+      "effect": {
+        "type": "payline_gold_rate",
+        "amount": 0.05
+      }
+    },
+    "slots_deep_pockets_ii": {
+      "branch": "slots",
+      "name": "Deep Pockets II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 40,
+      "requires": [
+        "slots_deep_pockets_i"
+      ],
+      "position": [
+        -273,
+        -280
+      ],
+      "benefit": "Additional +1 allowed spin per wave.",
+      "effect": {
+        "type": "spins",
+        "amount": 1
+      },
+      "clear": {
+        "chapter": "fallen_kingdom",
+        "difficulty": "Easy"
+      }
+    },
+    "slots_efficient_foundry_ii": {
+      "branch": "slots",
+      "name": "Efficient Foundry II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "slots_efficient_foundry_i"
+      ],
+      "position": [
+        -411,
+        -265
+      ],
+      "benefit": "Additional -5% spin Gold cost.",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "crimson_desert",
+        "difficulty": "Easy"
+      }
+    },
+    "slots_lucky_lines_ii": {
+      "branch": "slots",
+      "name": "Lucky Lines II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 60,
+      "requires": [
+        "slots_lucky_lines_i"
+      ],
+      "position": [
+        -350,
+        -342
+      ],
+      "benefit": "Additional +5% payline Gold rewards.",
+      "effect": {
+        "type": "payline_gold_rate",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Easy"
+      }
+    },
+    "slots_jackpot_mastery_i": {
+      "branch": "slots",
+      "name": "Jackpot Mastery I",
+      "tier": 5,
+      "levels": 1,
+      "cost": 80,
+      "requires": [
+        "slots_lucky_lines_ii"
+      ],
+      "position": [
+        -489,
+        -327
+      ],
+      "benefit": "+5% existing jackpot Gold reward.",
+      "effect": {
+        "type": "jackpot_gold_rate",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "frozen_citadel",
+        "difficulty": "Hard"
+      },
+      "unavailable": "Jackpots currently award Essence and a rarity guarantee, with no Gold payout to boost."
+    },
+    "slots_jackpot_mastery_ii": {
+      "branch": "slots",
+      "name": "Jackpot Mastery II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 120,
+      "requires": [
+        "slots_jackpot_mastery_i"
+      ],
+      "position": [
+        -428,
+        -404
+      ],
+      "benefit": "Additional +5% jackpot Gold reward.",
+      "effect": {
+        "type": "jackpot_gold_rate",
+        "amount": 0.05
+      },
+      "clear": {
+        "chapter": "abyssal_realm",
+        "difficulty": "Hard"
+      },
+      "unavailable": "Jackpots currently award Essence and a rarity guarantee, with no Gold payout to boost."
+    }
   }
 }

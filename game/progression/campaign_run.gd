@@ -33,6 +33,7 @@ var defeated := 0
 var bosses := 0
 var earned := 0
 var crystal_fraction := 0.0
+var line_gold_carry := 0
 var conversion_carry := 0 # Hundredths of an Absorb LV.
 var bonuses := 0
 var result := ""
@@ -119,7 +120,7 @@ func _reset_campaign() -> void:
 	losing_streak = 0
 	gold = economy_value("starting_gold")
 	lives = economy_value("starting_lives")
-	capacity = mini(12, economy_value("capacity"))
+	capacity = mini(8 if redesigned() else 12, economy_value("capacity"))
 	army.resize(capacity)
 	army.fill({})
 	highest = 0
@@ -128,6 +129,7 @@ func _reset_campaign() -> void:
 	earned = 0
 	crystal_fraction = 0.0
 	conversion_carry = 0
+	line_gold_carry = 0
 	bonuses = 0
 	result = ""
 	pending = {}
@@ -141,9 +143,14 @@ func _reset_campaign() -> void:
 	_select_modifier()
 
 func _snapshot_research(include_new: bool) -> Dictionary:
+	if include_new:
+		return {"stage": profile.stage, "levels": {}, "core_unlocks": [], "redesign": true,
+			"bonuses": Profile.Research.bonuses(profile.research_ledger)}
 	return {"stage": profile.stage, "levels": profile.levels.duplicate(),
-		"core_unlocks": profile.core_unlocks.duplicate(),
-		"bonuses": Profile.Research.bonuses(profile.research_ledger) if include_new else {}}
+		"core_unlocks": profile.core_unlocks.duplicate(), "bonuses": {}}
+
+func redesigned() -> bool:
+	return research_snapshot.get("redesign", false) == true
 
 func _configure_research(snapshot_data: Dictionary) -> void:
 	research_snapshot = snapshot_data
@@ -169,6 +176,12 @@ func _configure_research(snapshot_data: Dictionary) -> void:
 	cores.base_nudges = 1 + int(bonus("nudges"))
 	shop.rarity_weights = _tier_weights(Shop.DATA.rarity_weights, bonus("shop_rarity"))
 	shop.price_discount = int(bonus("shop_discount_essence"))
+	shop.allowed = Profile.Research.DATA.starting_shop + effects.get("shop_unlock", []) if redesigned() else []
+	shop.rarity_weights.Rare *= 1.0 + bonus("shop_rare_weight")
+	shop.rarity_weights.Legendary *= 1.0 + bonus("shop_legendary_weight")
+	shop.first_purchase_discount = int(bonus("first_shop_discount"))
+	shop.reroll_discount = int(bonus("shop_reroll_discount"))
+	shop.refund_fraction = 0.50 + bonus("shop_refund")
 
 func _tier_weights(base: Dictionary, higher: float) -> Dictionary:
 	var weights := base.duplicate()
@@ -191,9 +204,9 @@ func _rarity_weights() -> Array:
 	var bonuses: Dictionary = research_snapshot.get("bonuses", {})
 	for index in range(1, weights.size()):
 		var rarity: String = CONFIG.rarities[index]
-		var base := maxi(int(weights[index]), int(bonuses.get("rarity_discovery", {}).get(rarity, 0)))
-		var boosted := base + int(bonuses.get("rarity_points", {}).get(rarity, 0)) if rarity_unlocked(index) else 0
-		weights[0] -= boosted - int(weights[index])
+		var base := maxf(float(weights[index]), float(bonuses.get("rarity_discovery", {}).get(rarity, 0)))
+		var boosted := base + float(bonuses.get("rarity_points", {}).get(rarity, 0)) if rarity_unlocked(index) else 0.0
+		weights[0] -= boosted - float(weights[index])
 		weights[index] = boosted * (1.0 + bonus("rarity_relative"))
 	return weights
 
@@ -219,6 +232,8 @@ func economy_value(setting: String) -> int:
 		value = int(Campaign.DATA.endless_economy.get(setting, value))
 	elif not chapter_id.is_empty():
 		value = int(Campaign.DATA.starting_lives if setting == "starting_lives" else Campaign.DATA.economy.get(setting, value))
+	if redesigned() and setting == "starting_lives":
+		value = 3
 	var modifiers: Dictionary = BALANCE.economy_research[setting]
 	for id: String in modifiers:
 		value += int(modifiers[id]) * stat_profile().level(id)
@@ -704,19 +719,26 @@ func _resolve_lines(wins: Array, preferred := -1, nudge_board: Variant = null) -
 		board.classes[symbol] = int(board.classes.get(symbol, 0)) + 1
 		var context := {"class": symbol, "line": line, "line_index": line_index, "gold": 0, "count": 1, "random": rng}
 		cores.dispatch(Cores.Event.SUCCESSFUL_MATCHING_LINE, context)
-		gold += int(context.gold)
+		gold += _payline_gold(int(context.gold))
 		for index in int(context.count):
 			var guaranteed_ur: bool = jackpot and line == wins.back() and index == 0
 			summons.append(_summon(symbol, base, distribution, preferred, index > 0, true, guaranteed_ur))
 	cores.dispatch(Cores.Event.BOARD_RESOLVED, board)
-	gold += int(board.gold)
+	gold += _payline_gold(int(board.gold))
 	for symbol: String in board.bonus:
 		summons.append(_summon(symbol, base, distribution, preferred, true, true))
 	return summons
 
+func _payline_gold(amount: int) -> int:
+	var scaled := amount * roundi(bonus("payline_gold_rate") * 100.0) + line_gold_carry
+	line_gold_carry = scaled % 100
+	@warning_ignore("integer_division")
+	return amount + scaled / 100
+
 func _summon(symbol: String, base: Array, distribution: Array, preferred: int, extra: bool, from_reels: bool, guaranteed_ur := false) -> Dictionary:
-	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if cores.effects("rarity_weight").is_empty() and bonus("rarity_relative") == 0.0 else (
+	var rarity := rarity_for_roll(base, rng.randi_range(1, 10000)) if not redesigned() and cores.effects("rarity_weight").is_empty() and bonus("rarity_relative") == 0.0 else (
 		CONFIG.rarities[rng.rand_weighted(PackedFloat32Array(distribution))] as String)
+	guaranteed_ur = guaranteed_ur and (not redesigned() or rarity_unlocked(CONFIG.rarities.find("UR")))
 	if guaranteed_ur:
 		rarity = "UR"
 	var index: int = CONFIG.rarities.find(rarity)
@@ -731,7 +753,8 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 	var pool: Array = pools["%s:%s" % [symbol, final_rarity]].filter(
 		func(id: int): return stat_profile().faction_unlocked(CATALOG.heroes[id].faction))
 	var entry := new_recruit(pool[rng.randi_range(0, pool.size() - 1)])
-	var imprint := Growth.roll_imprint(final_rarity, rng, bonus("imprint_chance"))
+	var unlocked_imprints: Array = Profile.Research.DATA.starting_imprints + research_snapshot.bonuses.get("imprint_unlock", []) if redesigned() else []
+	var imprint := Growth.roll_imprint(final_rarity, rng, bonus("imprint_chance"), unlocked_imprints)
 	if not imprint.is_empty():
 		entry.imprints.append(imprint)
 		entry.imprint_ranks[imprint] = 1
@@ -1222,21 +1245,26 @@ func settle_pending() -> bool:
 		if last and chapter_id.is_empty():
 			record_chapter = Campaign.CHAPTERS[stage - 1]
 			record_mode = "Normal" if difficulty == "Hard" else "Easy"
-		var first_clear := Campaign.clear_reward(record_chapter, difficulty, true) if last else 0
-		var repeat := Campaign.clear_reward(record_chapter, difficulty, false) if last else 0
+		var first_clear := Campaign.clear_reward(record_chapter, difficulty, true, redesigned()) if last else 0
+		var repeat := Campaign.clear_reward(record_chapter, difficulty, false, redesigned()) if last else 0
 		if chapter_id == Campaign.ENDLESS:
 			unlock = profile.stage
 		var progress := 0
 		var milestone := ""
 		var reach := 0
-		if chapter_campaign:
+		if redesigned():
+			if chapter_id == Campaign.ENDLESS:
+				progress = mini(25, floori(wave / 10.0) * 5) if wave % 10 == 0 else 0
+			elif not last:
+				progress = 2 if kind == "Boss" else (1 if kind == "Judgment" else 0)
+		elif chapter_campaign:
 			progress = Campaign.progress_crystals(chapter_id, difficulty, wave) - Campaign.progress_crystals(chapter_id, difficulty, rewarded_stages)
 			var reached := wave if last else wave + 1
 			milestone = _reach_milestone(reached)
 			if not milestone.is_empty():
 				reach = Campaign.reach_bonus(chapter_id, difficulty, reached)
 		var receipt := profile.credit_wave(run_id, wave, progress, unlock, milestone, reach,
-			record_chapter, record_mode, last, repeat, first_clear)
+			record_chapter, record_mode, last, repeat, first_clear, not redesigned())
 		if receipt.is_empty():
 			return false
 		if chapter_campaign:
@@ -1252,7 +1280,7 @@ func settle_pending() -> bool:
 				var partial := 0
 				var milestone := ""
 				var reach := 0
-				if chapter_campaign:
+				if chapter_campaign and not redesigned():
 					partial = Campaign.progress_crystals(chapter_id, difficulty, wave - 1) - Campaign.progress_crystals(chapter_id, difficulty, rewarded_stages)
 					milestone = _reach_milestone(wave)
 					if not milestone.is_empty():
@@ -1278,12 +1306,14 @@ func settle_pending() -> bool:
 		else:
 			var rules: Dictionary = BALANCE if chapter_id.is_empty() else Campaign.DATA.endless_economy
 			payout = float(rules[gold_rule])
-		gold += roundi(payout * (1.0 + 0.20 * stat_profile().level("reward") + self.bonus("gold_reward")) * (1.0 + modifier("gold")))
+		gold += roundi(payout * (1.0 + 0.20 * stat_profile().level("reward") + self.bonus("gold_reward") + (bonus("victory_gold_rate") if victory else 0.0)) * (1.0 + modifier("gold")))
 	highest = maxi(highest, wave)
 	defeated += kills
 	active = result.is_empty()
 	if victory:
 		shop.state.essence += 6 if kind in ["Boss", "Final Boss"] else (4 if kind == "Judgment" else 1)
+		shop.state.essence += int(bonus("boss_essence")) if kind in ["Boss", "Final Boss"] else (
+			int(bonus("judgment_essence")) if kind == "Judgment" else 0)
 	if not active:
 		var receipts: Dictionary = shop.state.attempt_receipts
 		var essence: int = shop.state.essence
@@ -1312,6 +1342,8 @@ func settle_pending() -> bool:
 	reset_reels()
 	if active and chapter_campaign:
 		gold = maxi(gold, _stage_gold_floor())
+	if not victory and not terminal:
+		gold += int(bonus("recovery_gold"))
 	pending = {}
 	battle_id = ""
 	battle_seed = ""
@@ -1335,7 +1367,7 @@ func snapshot() -> Dictionary:
 		"wave": wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages,
 		"stage_misses": stage_misses, "losing_streak": losing_streak, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
-		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "bonuses": bonuses, "result": result, "pending": pending
+		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "line_gold_carry": line_gold_carry, "bonuses": bonuses, "result": result, "pending": pending
 	}
 
 func abandon_campaign() -> bool:
@@ -1558,7 +1590,9 @@ func _validate_run(data: Dictionary) -> bool:
 		if data.battle_id != "" and outcome.get("attempt_id", "") != data.battle_id:
 			return false
 	data.pending = outcome
-	data.merge({"crystal_fraction": 0.0, "conversion_carry": 0})
+	data.merge({"crystal_fraction": 0.0, "conversion_carry": 0, "line_gold_carry": 0})
+	if not Profile._integer(data.line_gold_carry) or data.line_gold_carry < 0 or data.line_gold_carry >= 100:
+		return false
 	if not Profile._integer(data.conversion_carry) or data.conversion_carry < 0 or data.conversion_carry >= 100:
 		return false
 	if not (data.crystal_fraction is float or data.crystal_fraction is int) or data.crystal_fraction < 0.0 or data.crystal_fraction >= 1.0:

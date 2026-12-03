@@ -197,7 +197,7 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 	var tile := _tile(card, pos, Vector2(width, 231), tint)
 	screen.place(tile, Art.image(Art.texture("relics", shop.icon_id(offer.id))), 16, 15, 36, 36)
 	screen.place(tile, UI.label(skill.name, 22, UI.IVORY, true), 62, 13, width - 74, 42)
-	screen.place(tile, UI.label("%s · %d Essence" % [skill.rarity, shop.price(offer.id)], 20, tint), 17, 57, width - 35, 25)
+	screen.place(tile, UI.label("%s · %d Essence" % [skill.rarity, shop.purchase_price(offer.id)], 20, tint), 17, 57, width - 35, 25)
 	var details := UI.label(shop.describe(offer.id, mini(level + 1, shop.max_rank(offer.id))), 18, UI.IVORY)
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(tile, details, 17, 85, width - 35, 79)

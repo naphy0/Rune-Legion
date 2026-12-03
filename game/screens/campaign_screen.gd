@@ -1396,7 +1396,7 @@ func _show_recruits(outcome: Dictionary, announce := true) -> void:
 		return
 	var count: int = outcome.winning_line_count
 	var payout := "%d winning %s · %d summoned" % [count, "line" if count == 1 else "lines", outcome.recruited]
-	if outcome.summons.any(func(entry): return entry.guaranteed_ur):
+	if outcome.get("frames", []).any(func(frame): return frame.kind == "resolve" and frame.lines.size() == Run.LINES.size()):
 		payout = "Jackpot · " + payout
 	if outcome.bonus_essence > 0:
 		payout += " · +%d Essence" % outcome.bonus_essence
@@ -2194,7 +2194,7 @@ func _campaign_difficulty(chapter: String) -> void:
 		var difficulty_card := panel(card, 714, 155 + 187 * index, 1065, 172)
 		place(difficulty_card, UI.label("%s · %d stages" % [mode, Campaign.stage_limit(chapter, mode)], 32, UI.GOLD, true), 25, 12, 460, 46)
 		if available:
-			var reward := "Crystals · %d first clear / %d repeat" % [Campaign.clear_reward(chapter, mode, true), Campaign.clear_reward(chapter, mode, false)]
+			var reward := "Crystals · %d first clear / %d repeat" % [Campaign.clear_reward(chapter, mode, true, true), Campaign.clear_reward(chapter, mode, false, true)]
 			place(difficulty_card, UI.label(reward, 21, UI.GOLD), 25, 65, 650, 30)
 			place(difficulty_card, UI.label("Highest wave %d · Clears %d" % [record.get("highest", 0), record.get("clears", 0)], 21, UI.IVORY), 25, 105, 650, 30)
 		else:

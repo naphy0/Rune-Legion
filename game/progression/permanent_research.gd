@@ -2,6 +2,7 @@ extends RefCounted
 
 const DATA := preload("res://game/data/permanent_research.json").data
 
+const PREVIOUS := preload("res://game/data/phase_8_2_research.json").data
 const LEGACY_EFFECTS := preload("res://game/data/legacy_research_effects.json").data
 const ROOT := "awakening"
 
@@ -43,14 +44,14 @@ static func migrate(legacy_ledger: Dictionary) -> Dictionary:
 		for payment in legacy_ledger[id]:
 			funds += int(payment)
 	var ledger := {}
-	for id: String in DATA.nodes:
+	for id: String in PREVIOUS.nodes:
 		if id == ROOT:
 			continue
-		var effect: Dictionary = DATA.nodes[id].effect
+		var effect: Dictionary = PREVIOUS.nodes[id].effect
 		var key := _effect_key(effect)
 		var amount := float(effect.amount)
 		# Legacy purchases were converted under the original 2–6 Crystal prices.
-		var price := int(DATA.nodes[id].tier) + 1
+		var price := int(PREVIOUS.nodes[id].tier) + 1
 		var root_cost := 1 if ledger.is_empty() else 0
 		if funds < price + root_cost or float(effects.get(key, 0.0)) + 0.00001 < amount:
 			continue
@@ -70,10 +71,17 @@ static func bonuses(ledger: Dictionary) -> Dictionary:
 		var kind: String = effect.type
 		var amount: float = float(effect.amount) * ledger[id].size()
 		match kind:
-			"core_unlock", "core_milestone":
+			"core_unlock", "shop_unlock", "imprint_unlock", "core_milestone":
 				if not result.has(kind):
 					result[kind] = []
-				result[kind].append(effect.key if kind == "core_unlock" else int(amount))
+				if kind == "core_milestone":
+					result[kind].append(int(amount))
+				else:
+					var keys: Variant = effect.key
+					result[kind].append_array(keys if keys is Array else [keys])
+			"promoted_mastery":
+				for stat: String in ["promoted_hp", "promoted_attack"]:
+					result[stat] = float(result.get(stat, 0.0)) + amount
 			"class_weight", "rarity_points", "rarity_discovery":
 				if not result.has(kind):
 					result[kind] = {}
