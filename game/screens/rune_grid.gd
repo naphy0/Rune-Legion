@@ -12,6 +12,8 @@ var cell_step := Vector2(160, 79)
 
 var symbols: Array = []
 var wins: Array = []
+var golden_cell := -1
+var clover_cell := -1
 var cards: Array[PanelContainer] = []
 var symbols_art: Array[TextureRect] = []
 var glyphs: Array[Label] = []
@@ -110,6 +112,12 @@ func show_symbols(values: Array, winning: Array = [], animation_frame := -1, loc
 		glyphs[index].visible = not symbols_art[index].visible
 		glyphs[index].text = ICONS.get(symbol, "◇")
 		glyphs[index].add_theme_color_override("font_color", tint)
+		if symbol == "Wild":
+			symbol = "Joker"
+		if index == golden_cell:
+			symbol += " ★"
+		if index == clover_cell:
+			symbol += " ♣"
 		names[index].text = symbol + (" ▣" if use_preparation_theme else " · Locked") if index == locked_cell else symbol
 	if motion != null:
 		motion.kill()

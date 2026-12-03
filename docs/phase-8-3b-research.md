@@ -1,6 +1,6 @@
 # Phase 8.3B permanent research
 
-124 listed nodes cost **5,794 Rune Crystals**. Payline research applies to existing line-triggered Rune Core Gold. Fractional Gold carries across settlements in the same run. Jackpot Mastery remains unavailable because jackpots award Essence and a rarity guarantee.
+124 listed nodes cost **5,794 Rune Crystals**. Payline research applies to existing line-triggered Rune Core Gold. Fractional Gold carries across settlements in the same run. Core Reroll Mastery adds free Rune Core offer rerolls. See the [48-Core catalog](phase-8-3b-core-expansion.md).
 
 ## Starting unlocks
 
@@ -8,7 +8,7 @@ Tactical Shop: longbow_string, piercing_arrow, shield_wall, decoy_dummy, reinfor
 
 Imprints: Buildup, Iron Skin.
 
-Rune Cores: echo, golden, precision, lucky, blood, time, fortune, magnet, cascade, twin, royal, thunder
+Rune Cores: see the [22 starting Cores and 26 research unlocks](phase-8-3b-core-expansion.md).
 
 ## Awakening
 
@@ -101,22 +101,22 @@ Rune Cores: echo, golden, precision, lucky, blood, time, fortune, magnet, cascad
 | `engineering_reverse_engineering` | 5 | Unlock Reverse Rune. | awakening | None |
 | `engineering_core_calibration_i` | 8 | +10% relative higher-rarity Core weight. | awakening | None |
 | `engineering_socket_etching_i` | 12 | Fifth Core socket. | awakening | whispering_forest Easy |
-| `engineering_memory_studies` | 15 | Unlock Memory Rune. | engineering_reverse_engineering | None |
-| `engineering_recovery_engineering` | 18 | Unlock Refund Rune and Rebound Rune. | engineering_reverse_engineering | None |
-| `engineering_chaotic_engineering` | 20 | Unlock Chaos Rune and Mirror Rune. | engineering_memory_studies | None |
+| `engineering_memory_studies` | 15 | Unlock Memory Rune. Also unlocks Dark Note. | engineering_reverse_engineering | None |
+| `engineering_recovery_engineering` | 18 | Unlock Refund Rune and Rebound Rune. Also unlocks Golden Chalice. | engineering_reverse_engineering | None |
+| `engineering_chaotic_engineering` | 20 | Unlock Chaos Rune and Mirror Rune. Also unlocks Trickster's Cube. | engineering_memory_studies | None |
 | `engineering_geometric_mastery` | 25 | Unlock Cross Rune and Diagonal Master. | engineering_core_calibration_i | None |
 | `engineering_early_resonance` | 30 | Additional Core reward at 10 paid spins. | engineering_core_calibration_i | None |
-| `engineering_symbol_control` | 35 | Unlock Symbol Ban and Corner Rune. | engineering_memory_studies | fallen_kingdom Easy |
+| `engineering_symbol_control` | 35 | Unlock Symbol Ban and Corner Rune. Also unlocks Fortune Clover. | engineering_memory_studies | fallen_kingdom Easy |
 | `engineering_socket_etching_ii` | 40 | Sixth Core socket. | engineering_socket_etching_i | fallen_kingdom Easy |
-| `engineering_motion_mastery` | 45 | Unlock Free Motion. | engineering_reverse_engineering | None |
+| `engineering_motion_mastery` | 45 | Unlock Free Motion. Also unlocks Cycle Rune. | engineering_reverse_engineering | None |
 | `engineering_expanded_selection_i` | 50 | +1 Core choice per reward. | engineering_early_resonance | None |
-| `engineering_wild_engineering` | 60 | Unlock Wild Spirit. | engineering_symbol_control | crimson_desert Easy |
+| `engineering_wild_engineering` | 60 | Unlock Wild Spirit. Also unlocks Joker's Blessing. | engineering_symbol_control | crimson_desert Easy |
 | `engineering_soul_engineering` | 65 | Unlock Soul Harvester and Resonance Rune. | engineering_recovery_engineering | crimson_desert Easy |
 | `engineering_socket_etching_iii` | 80 | Seventh Core socket. | engineering_socket_etching_ii | crimson_desert Hard |
 | `engineering_cascade_mastery` | 90 | Unlock Endless Cascade. | engineering_chaotic_engineering | frozen_citadel Easy |
-| `engineering_royal_engineering` | 100 | Unlock Triple Crown and Ascension Rune. | engineering_wild_engineering | frozen_citadel Hard |
+| `engineering_royal_engineering` | 100 | Unlock Triple Crown and Ascension Rune. Also unlocks Golden Destiny. | engineering_wild_engineering | frozen_citadel Hard |
 | `engineering_core_calibration_ii` | 120 | Additional +10% higher-rarity Core weight. | engineering_core_calibration_i | frozen_citadel Hard |
-| `engineering_echo_engineering` | 150 | Unlock Echo Crystal. | engineering_soul_engineering, engineering_royal_engineering | abyssal_realm Easy |
+| `engineering_echo_engineering` | 150 | Unlock Echo Crystal. Also unlocks Joker Candle. | engineering_soul_engineering, engineering_royal_engineering | abyssal_realm Easy |
 | `engineering_socket_etching_iv` | 180 | Eighth Core socket. | engineering_socket_etching_iii | abyssal_realm Hard |
 
 ## Evolution and Imprints
@@ -171,8 +171,8 @@ Rune Cores: echo, golden, precision, lucky, blood, time, fortune, magnet, cascad
 | `slots_deep_pockets_ii` | 40 | Additional +1 allowed spin per wave. | slots_deep_pockets_i | fallen_kingdom Easy |
 | `slots_efficient_foundry_ii` | 50 | Additional -5% spin Gold cost. | slots_efficient_foundry_i | crimson_desert Easy |
 | `slots_lucky_lines_ii` | 60 | Additional +5% payline Gold rewards. | slots_lucky_lines_i | frozen_citadel Easy |
-| `slots_jackpot_mastery_i` | 80 | +5% existing jackpot Gold reward. | slots_lucky_lines_ii | frozen_citadel Hard |
-| `slots_jackpot_mastery_ii` | 120 | Additional +5% jackpot Gold reward. | slots_jackpot_mastery_i | abyssal_realm Hard |
+| `slots_jackpot_mastery_i` | 80 | One additional free Rune Core offer reroll per run. | slots_lucky_lines_ii | frozen_citadel Hard |
+| `slots_jackpot_mastery_ii` | 120 | One additional free Rune Core offer reroll per run. | slots_jackpot_mastery_i | abyssal_realm Hard |
 
 ## Artwork
 

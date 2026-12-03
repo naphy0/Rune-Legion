@@ -213,8 +213,6 @@ func research_blocker(id: String) -> String:
 		return "Undiscovered research."
 	if research_level(id) > 0:
 		return "Already purchased."
-	if Research.DATA.nodes[id].effect.type == "jackpot_gold_rate":
-		return "Unavailable. Jackpots currently have no Gold reward."
 	var requirements := research_requirements(id)
 	if not requirements.is_empty():
 		return "\n".join(requirements)

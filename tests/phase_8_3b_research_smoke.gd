@@ -48,7 +48,7 @@ func _catalog() -> Profile:
 	check(counts == {"": 1, "summoning": 16, "army": 12, "tactical": 35, "engineering": 20,
 		"evolution": 18, "economy": 12, "slots": 10} and total == 5794, "124 nodes and exact cost total")
 	check(shop.size() == 63 and _same_pool(shop, Run.Shop.DATA.relics.keys()), "All shop items accounted for once")
-	check(cores.size() == 30 and _same_pool(cores, Run.Cores.DEFINITIONS.keys()), "All Cores accounted for once")
+	check(cores.size() == 48 and _same_pool(cores, Run.Cores.DEFINITIONS.keys()), "All Cores accounted for once")
 	check(imprints.size() == 12 and _same_pool(imprints, Run.Growth.summon_imprints), "All imprints accounted for once")
 	player.crystals = 10000
 	for chapter: String in Campaign.CHAPTERS:
@@ -60,8 +60,7 @@ func _catalog() -> Profile:
 		for id: String in Research.DATA.nodes:
 			if player.buy_research(id):
 				purchased = true
-	check(player.research_ledger.size() == 122 and player.research_refund() == total - 200, "All available nodes purchasable through their graph")
-	check(player.research_blocker("slots_jackpot_mastery_i").contains("no Gold"), "Missing jackpot Gold is explicit")
+	check(player.research_ledger.size() == 124 and player.research_refund() == total, "All available nodes purchasable through their graph")
 	return player
 
 func _same_pool(actual: Array, expected: Array) -> bool:
@@ -82,14 +81,14 @@ func _effects(player: Profile) -> void:
 		"Empty Rare and Legendary groups normalize to valid offers")
 	var jackpot := starter.spin(["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"])
 	check(jackpot.recruited == 8 and starter.overflow() == 3 and not starter.can_spin(), "Locked jackpot still pays every line and overflow blocks next spin")
-	check(jackpot.summons.all(func(unit): return unit.rarity in ["N", "R"] and not unit.guaranteed_ur), "Locked UR cannot come from jackpots")
+	check(jackpot.summons.back().rarity == "UR" and jackpot.summons.back().guaranteed_ur and jackpot.bonus_essence == 4, "Jackpot guarantees UR even when rarity is locked")
 	for entry: Dictionary in starter.army:
 		check(entry.imprints.all(func(id): return id in Research.DATA.starting_imprints), "Random imprints respect starter unlocks")
 	var run := Run.new(player, "", false)
 	check(run.start_campaign("whispering_forest", "Easy"), "Start fully researched campaign")
 	check(run.capacity == 8 and run.lives == 5 and run.gold == 875 and run.shop.state.essence == 2, "Research applies to starting capacity, lives, Gold and Essence")
 	check(run.cores.state.unlocked == 8 and run.cores.rules.offer_size == 4 and 10 in run.cores.rules.milestones
-		and run.stat_profile().core_unlocks.size() == 18, "Core sockets, pool, milestone and choices")
+		and run.stat_profile().core_unlocks.size() == 26, "Core sockets, pool, milestone and choices")
 	check(run.shop.allowed.size() == 63 and run.shop.state.unlocked == 8 and run.shop.reroll_cost() == 1, "Shop tier, slots and reroll unlocks")
 	check(is_equal_approx(run.shop.rarity_weights.Rare, 17.25) and is_equal_approx(run.shop.rarity_weights.Legendary, 6.0), "Exact tier-weight research")
 	check(run.nudges_remaining() == 3 and run.spins_remaining() == 8 and run.spin_cost() == 90, "Reel research effects")

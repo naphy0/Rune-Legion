@@ -126,6 +126,34 @@ func inspect(index: int) -> void:
 			_memory_picker(card, index)
 		"restore":
 			_echo_picker(card, index)
+		"mercenary_contract":
+			var row := 0
+			for symbol: String in run.mercenary_choices():
+				var item: Button = screen.button(card, "Hire %s · 200 Gold" % symbol, _hire.bind(symbol), 750, 170 + row * 75, 440)
+				item.disabled = run.gold < 200 or run.overflow() > 0 or run.has_core_offer()
+				row += 1
+		"tricksters_cube":
+			for section: int in [0, 1, 3, 4]:
+				var item: Button = screen.button(card, "%s %s ↻" % ["Top" if section < 3 else "Bottom", "left" if section % 3 == 0 else "right"], _rotate.bind(section), 750 + section % 3 * 240, 170 + floori(section / 3.0) * 75, 220)
+				item.disabled = run.grid.is_empty() or not run.cores.available(id)
+
+func _hire(symbol: String) -> void:
+	if screen.run.hire_mercenary(symbol):
+		screen._close()
+		screen.refresh()
+		screen.status("Hired a Common " + symbol + ".")
+	else:
+		_save_error()
+
+func _rotate(section: int) -> void:
+	var outcome: Dictionary = screen.run.rotate_core_section(section)
+	if outcome.is_empty():
+		_save_error()
+		return
+	screen._close()
+	screen.grid.show_symbols(screen.run.grid, outcome.lines)
+	screen._reel_audio(outcome.lines, outcome.summons)
+	screen._show_recruits(outcome)
 
 func _class_picker(card: Panel, index: int, ban: bool) -> void:
 	var run: Run = screen.run
@@ -207,9 +235,9 @@ func show_offer() -> void:
 		screen.button(card, "Equip this core", _choose.bind(id), x + 14, 457, width - 28, "gold").name = "Offer" + id
 	screen.button(card, "Decline…", _request_decline, 30, 620, 193).name = "DeclineOffer"
 	var cost := run.core_reroll_cost()
-	var reroll: Button = screen.button(card, "Reroll · %d Essence" % cost, _reroll, 1220, 620, 320, "gold")
+	var reroll: Button = screen.button(card, ("Reroll · Free (%d left)" % int(run.cores.state.free_rerolls)) if cost == 0 else ("Reroll · %d Essence" % cost), _reroll, 1220, 620, 320, "gold")
 	reroll.name = "RerollOffer"
-	reroll.disabled = run.shop.state.essence < cost
+	reroll.disabled = run.shop.state.essence < cost or not run.core_offer_rerolls_left()
 	reroll.tooltip_text = "%d Essence available" % int(run.shop.state.essence)
 
 func _replacement() -> void:

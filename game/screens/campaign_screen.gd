@@ -586,6 +586,10 @@ func refresh() -> void:
 		item.disabled = not preparing or reviewing or run.nudges_remaining() == 0 or run.grid.is_empty()
 		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "Nudge down"
+		if not item.disabled and ((run.cores.equipped("joker_candle") and int(run.cores.state.candle) == reel) or (run.cores.equipped("foresight_lens") and run.cores.state.foresight and reel == 0)):
+			var incoming := run.incoming_nudge(reel)
+			item.text = ("↓ " if reverse else "") + ("Joker" if incoming == Run.Cores.WILD else incoming)
+			item.tooltip_text = "Incoming: " + item.text
 		item.size.x = 50 if reverse else 102
 		reverse_buttons[reel].visible = reverse
 		reverse_buttons[reel].disabled = item.disabled
@@ -615,6 +619,8 @@ func refresh() -> void:
 		field.refresh_preview()
 	_refresh_boss_panel()
 	if not rolling:
+		grid.golden_cell = int(run.cores.state.destiny) if run.cores.equipped("golden_destiny") else -1
+		grid.clover_cell = int(run.cores.state.clover) if run.cores.equipped("fortune_clover") and run.cores.available("fortune_clover") else -1
 		grid.show_symbols(run.grid, grid.wins if grid.symbols == run.grid else [], -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
 
@@ -1396,7 +1402,7 @@ func _show_recruits(outcome: Dictionary, announce := true) -> void:
 		return
 	var count: int = outcome.winning_line_count
 	var payout := "%d winning %s · %d summoned" % [count, "line" if count == 1 else "lines", outcome.recruited]
-	if outcome.get("frames", []).any(func(frame): return frame.kind == "resolve" and frame.lines.size() == Run.LINES.size()):
+	if count == Run.LINES.size() and outcome.bonus_essence >= 4 or outcome.get("frames", []).any(func(frame): return frame.kind == "resolve" and frame.lines.size() == Run.LINES.size()):
 		payout = "Jackpot · " + payout
 	if outcome.bonus_essence > 0:
 		payout += " · +%d Essence" % outcome.bonus_essence

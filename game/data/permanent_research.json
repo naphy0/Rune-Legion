@@ -1617,12 +1617,13 @@
         81,
         282
       ],
-      "benefit": "Unlock Memory Rune.",
+      "benefit": "Unlock Memory Rune. Also unlocks Dark Note.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
-          "memory"
+          "memory",
+          "dark_note"
         ]
       }
     },
@@ -1639,13 +1640,14 @@
         212,
         328
       ],
-      "benefit": "Unlock Refund Rune and Rebound Rune.",
+      "benefit": "Unlock Refund Rune and Rebound Rune. Also unlocks Golden Chalice.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
           "refund",
-          "rebound"
+          "rebound",
+          "golden_chalice"
         ]
       }
     },
@@ -1662,13 +1664,14 @@
         124,
         371
       ],
-      "benefit": "Unlock Chaos Rune and Mirror Rune.",
+      "benefit": "Unlock Chaos Rune and Mirror Rune. Also unlocks Trickster's Cube.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
           "chaos",
-          "mirror"
+          "mirror",
+          "tricksters_cube"
         ]
       }
     },
@@ -1727,13 +1730,14 @@
         298,
         507
       ],
-      "benefit": "Unlock Symbol Ban and Corner Rune.",
+      "benefit": "Unlock Symbol Ban and Corner Rune. Also unlocks Fortune Clover.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
           "ban",
-          "corner"
+          "corner",
+          "fortune_clover"
         ]
       },
       "clear": {
@@ -1777,12 +1781,13 @@
         341,
         596
       ],
-      "benefit": "Unlock Free Motion.",
+      "benefit": "Unlock Free Motion. Also unlocks Cycle Rune.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
-          "free_motion"
+          "free_motion",
+          "cycle_rune"
         ]
       }
     },
@@ -1818,12 +1823,13 @@
         384,
         685
       ],
-      "benefit": "Unlock Wild Spirit.",
+      "benefit": "Unlock Wild Spirit. Also unlocks Joker's Blessing.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
-          "wild"
+          "wild",
+          "jokers_blessing"
         ]
       },
       "clear": {
@@ -1920,13 +1926,14 @@
         470,
         863
       ],
-      "benefit": "Unlock Triple Crown and Ascension Rune.",
+      "benefit": "Unlock Triple Crown and Ascension Rune. Also unlocks Golden Destiny.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
           "triple",
-          "ascension"
+          "ascension",
+          "golden_destiny"
         ]
       },
       "clear": {
@@ -1971,12 +1978,13 @@
         513,
         953
       ],
-      "benefit": "Unlock Echo Crystal.",
+      "benefit": "Unlock Echo Crystal. Also unlocks Joker Candle.",
       "effect": {
         "type": "core_unlock",
         "amount": 0,
         "key": [
-          "echo_crystal"
+          "echo_crystal",
+          "joker_candle"
         ]
       },
       "clear": {
@@ -2853,7 +2861,7 @@
     },
     "slots_jackpot_mastery_i": {
       "branch": "slots",
-      "name": "Jackpot Mastery I",
+      "name": "Core Reroll Mastery I",
       "tier": 5,
       "levels": 1,
       "cost": 80,
@@ -2864,20 +2872,19 @@
         -489,
         -327
       ],
-      "benefit": "+5% existing jackpot Gold reward.",
+      "benefit": "One additional free Rune Core offer reroll per run.",
       "effect": {
-        "type": "jackpot_gold_rate",
-        "amount": 0.05
+        "type": "core_free_rerolls",
+        "amount": 1
       },
       "clear": {
         "chapter": "frozen_citadel",
         "difficulty": "Hard"
-      },
-      "unavailable": "Jackpots currently award Essence and a rarity guarantee, with no Gold payout to boost."
+      }
     },
     "slots_jackpot_mastery_ii": {
       "branch": "slots",
-      "name": "Jackpot Mastery II",
+      "name": "Core Reroll Mastery II",
       "tier": 5,
       "levels": 1,
       "cost": 120,
@@ -2888,16 +2895,15 @@
         -428,
         -404
       ],
-      "benefit": "Additional +5% jackpot Gold reward.",
+      "benefit": "One additional free Rune Core offer reroll per run.",
       "effect": {
-        "type": "jackpot_gold_rate",
-        "amount": 0.05
+        "type": "core_free_rerolls",
+        "amount": 1
       },
       "clear": {
         "chapter": "abyssal_realm",
         "difficulty": "Hard"
-      },
-      "unavailable": "Jackpots currently award Essence and a rarity guarantee, with no Gold payout to boost."
+      }
     }
   }
 }

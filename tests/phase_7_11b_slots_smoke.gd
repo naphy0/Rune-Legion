@@ -66,6 +66,7 @@ func _run() -> void:
 	check(protection.grid == Fixtures.HEALER_LINES and corrected.recruited == 3, "Exact reproduction of the reported protection board pays all three")
 
 	var run := fresh()
+	run.cores.equip(0, "cycle_rune")
 	var initial := run.spin(Fixtures.BOARDS[Fixtures.NUDGE_FIXTURE])
 	check(initial.recruited == 5, "Nudge fixture starts with five wins")
 	var nudged := run.nudge(0)
@@ -88,6 +89,7 @@ func _run() -> void:
 	check(screen.grid.wins.size() == 3 and screen.summon_rows.get_child_count() == 3, "All three paylines and three rarity rows appear on screen")
 	run.reset_reels()
 	run.army.fill({})
+	run.cores.equip(0, "cycle_rune")
 	await screen.spin_reels(Fixtures.BOARDS[Fixtures.NUDGE_FIXTURE])
 	screen._nudge(0)
 	check(screen.grid.wins == [Run.LINES[1], Run.LINES[2], Run.LINES[7]] and screen.summon_rows.get_child_count() == 3,
