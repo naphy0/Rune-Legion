@@ -171,10 +171,10 @@ func show_shop() -> void:
 			allowed.append(buy)
 	var recycle := _art_button(card, "recycle", "Recycle", Vector2(760, 352), _begin_recycling)
 	recycle.name = "TacticalRecycle"
+	recycle.mouse_entered.connect(_describe_recycling)
 	var dice := _art_button(card, "reroll", "%d Essence" % shop.reroll_cost(), Vector2(910, 352), _reroll)
 	dice.name = "TacticalReroll"
-	dice.disabled = int(shop.state.essence) < shop.reroll_cost()
-	dice.tooltip_text = "Reroll offers · %d Essence" % shop.reroll_cost()
+	dice.mouse_entered.connect(_describe_reroll)
 	dice_button = dice
 	for slot in shop.state.slots.size():
 		var item: Dictionary = shop.state.slots[slot]
@@ -228,7 +228,6 @@ func _offer(card: Panel, index: int, at: Vector2) -> Button:
 	preview.mouse_entered.connect(func():
 		if not recycling:
 			_select_offer(index))
-	preview.tooltip_text = skill.name + " · " + skill.rarity
 	var name_label := _label(tile, skill.name, Rect2(5, 93, 182, 23), 15, tint)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -240,8 +239,7 @@ func _offer(card: Panel, index: int, at: Vector2) -> Button:
 	buy.add_theme_font_size_override("font_size", 15)
 	buy.name = "RelicOffer%d" % index
 	buy.disabled = not shop.can_buy(index)
-	if buy.disabled and not offer.sold and not capped:
-		buy.tooltip_text = "Recycle a skill to free a slot." if shop.empty_slot() == -1 and level == 0 else "Not enough Essence."
+	buy.mouse_entered.connect(_select_offer.bind(index))
 	return buy
 
 func _label(parent: Control, text: String, rect: Rect2, pixels: int, tint := UI.IVORY) -> Label:
@@ -313,6 +311,21 @@ func _select_owned(slot: int) -> void:
 			_place.bind(item.id), 0, 0, 245, "gold")
 		placement.name = "TacticalPlace"
 
+func _describe_recycling() -> void:
+	if not recycling:
+		_set_details("Recycle a Tactical Skill", "Select an equipped skill, then confirm. Refund: %d%% of invested Essence." %
+			roundi(screen.run.shop.refund_fraction * 100))
+
+func _describe_reroll() -> void:
+	if recycling:
+		return
+	var shop: Run.Shop = screen.run.shop
+	var cost := shop.reroll_cost()
+	var details := "Refresh the three offers for %d Essence. Each reroll increases the cost." % cost
+	if int(shop.state.essence) < cost:
+		details += " Not enough Essence."
+	_set_details("Reroll offers", details)
+
 func _begin_recycling() -> void:
 	if recycling:
 		_cancel_recycling()
@@ -340,11 +353,14 @@ func _cancel_recycling() -> void:
 func _reroll() -> void:
 	if recycling:
 		return
-	if screen.run.reroll_tactical_shop():
-		screen.refresh()
-		show_shop()
-	else:
-		feedback.text = "Reroll unavailable. Essence and stock are unchanged."
+	var shop: Run.Shop = screen.run.shop
+	if int(shop.state.essence) >= shop.reroll_cost():
+		if screen.run.reroll_tactical_shop():
+			screen.refresh()
+			show_shop()
+		else:
+			feedback.text = "Reroll unavailable. Essence and stock are unchanged."
+	_describe_reroll()
 
 func _recycle() -> void:
 	if recycling and recycle_slot >= 0 and screen.run.recycle_tactical_skill(recycle_slot):

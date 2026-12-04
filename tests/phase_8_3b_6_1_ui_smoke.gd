@@ -76,7 +76,10 @@ func _run() -> void:
 		and run.shop.state.stock.size() == 3, "Dice rerolls three offers and escalates cost")
 	run.shop.state.essence = 0
 	screen.relic_shop_panel.show_shop()
-	check(screen.overlay.find_child("TacticalReroll", true, false).disabled, "Unaffordable reroll is disabled")
+	var rerolls: int = run.shop.state.rerolls
+	_press(screen, "TacticalReroll")
+	check(run.shop.state.rerolls == rerolls and run.shop.state.essence == 0,
+		"Unaffordable reroll shows details without changing stock or cost")
 	merchant = _loops(screen.overlay, "merchant")[0]
 	screen._close()
 	check(not merchant.is_processing(), "Merchant stops immediately when the shop closes")

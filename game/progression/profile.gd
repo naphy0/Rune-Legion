@@ -20,6 +20,8 @@ var stage := 1
 var levels: Dictionary = {}
 var milestones: Array = []
 var campaign_records := {}
+var speed_two_unlocked := false
+var speed_three_unlocked := false
 var saved_profile := {}
 var unreadable := false
 var wave_receipts: Dictionary = {}
@@ -113,6 +115,8 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 	if receipt.get("terminal", false) or int(receipt.get("wave", 0)) >= wave:
 		return receipt if int(receipt.wave) == wave and not receipt.get("defeat", false) else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
+	if wave >= 5 and chapter in Campaign.CHAPTERS:
+		speed_two_unlocked = true
 	var bonus := 0
 	if not chapter.is_empty():
 		var key := Campaign.key(chapter, difficulty)
@@ -260,8 +264,29 @@ func reset() -> bool:
 	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": []})
 	return _commit(previous, true)
 
+func apply_verified_speed_purchase(result: Dictionary) -> bool:
+	if result.get("status") != "verified" or result.get("product") != preload("res://game/progression/speed_services.gd").PRODUCT:
+		return false
+	if speed_three_unlocked:
+		return true
+	return _save_speed_unlocks(speed_two_unlocked, true)
+
+func _save_speed_unlocks(two: bool, three: bool) -> bool:
+	var previous := _snapshot()
+	speed_two_unlocked = two
+	speed_three_unlocked = three
+	return _commit(previous)
+
+func _has_qualifying_campaign_record() -> bool:
+	for chapter: String in Campaign.CHAPTERS:
+		for mode: String in Campaign.MODES:
+			var record: Dictionary = campaign_records.get(Campaign.key(chapter, mode), {})
+			if int(record.get("highest", 0)) > 5 or (int(record.get("clears", 0)) > 0 and Campaign.stage_limit(chapter, mode) >= 5):
+				return true
+	return false
+
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "campaign_records": campaign_records.duplicate(true), "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "campaign_records": campaign_records.duplicate(true), "speed_two_unlocked": speed_two_unlocked, "speed_three_unlocked": speed_three_unlocked, "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
 	core_unlocks = data.get("core_unlocks", []).duplicate()
@@ -273,6 +298,8 @@ func _apply(data: Dictionary) -> void:
 	milestones = data.milestones.duplicate()
 	campaign_records = data.get("campaign_records", {}).duplicate(true)
 	wave_receipts = data.get("wave_receipts", {}).duplicate(true)
+	speed_two_unlocked = data.get("speed_two_unlocked", false) == true
+	speed_three_unlocked = data.get("speed_three_unlocked", false) == true
 
 static func _integer(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floorf(float(value))
@@ -393,6 +420,9 @@ func _load_profile() -> void:
 			_migrate_legacy_stage_records()
 		if data.version < 3:
 			_migrate_campaign_difficulties()
+		var migrate_speed := not data.has("speed_two_unlocked") and _has_qualifying_campaign_record()
+		if migrate_speed and data.version < VERSION:
+			speed_two_unlocked = true
 		if data.version < VERSION:
 			var before := _snapshot()
 			var refund := research_refund()
@@ -404,7 +434,8 @@ func _load_profile() -> void:
 				return
 			if refund > 0:
 				notice = "%d Rune Crystals refunded from previous research." % refund
-
+		elif migrate_speed:
+			_save_speed_unlocks(true, speed_three_unlocked)
 		return
 	if Store.exists(path):
 		unreadable = true

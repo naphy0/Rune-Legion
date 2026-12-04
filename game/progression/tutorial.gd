@@ -3,6 +3,8 @@ extends RefCounted
 const LESSONS: Array = preload("res://game/data/tutorial_lessons.json").data
 const ABSORPTION_LESSON := "absorb_drag_v2"
 const WATCHTOWER_LESSON := "mount_watchtower"
+const SPEED_LESSON := "speed_unlock"
+const CONTEXTUAL_LESSONS := [WATCHTOWER_LESSON, SPEED_LESSON]
 const LEGACY_LESSONS := ["welcome", "summon", "formation", "nudge", "battle", "absorb", "capacity", "core", "shop", "upgrade", "relic", "promotion", "imprint", "crystals", "research_tree"]
 const Profile := preload("res://game/progression/profile.gd")
 
@@ -11,7 +13,7 @@ var profile: Profile
 func _init(player: Profile, existing_campaign: bool) -> void:
 	profile = player
 	if profile.tutorial.is_empty():
-		var skipped := ids().filter(func(id): return id != WATCHTOWER_LESSON) if existing_campaign else []
+		var skipped := ids().filter(func(id): return id not in CONTEXTUAL_LESSONS) if existing_campaign else []
 		profile.save_tutorial({
 			"completed": [], "skipped": skipped, "encountered": [], "skip_all": existing_campaign
 		})
@@ -29,10 +31,11 @@ func _skipped_old_course() -> bool:
 	if progress.has("skip_all"):
 		return progress.skip_all == true
 	# Prior saves recorded Skip All by resolving every remaining lesson.
-	var skipped: Array = progress.get("skipped", []).filter(func(id): return id != WATCHTOWER_LESSON)
+	var skipped: Array = progress.get("skipped", []).filter(func(id): return id not in CONTEXTUAL_LESSONS)
 	var resolved: Array = progress.get("completed", []) + skipped
-	resolved.erase(WATCHTOWER_LESSON)
-	var phase_67 := ids().filter(func(id): return id not in [ABSORPTION_LESSON, WATCHTOWER_LESSON])
+	for id: String in CONTEXTUAL_LESSONS:
+		resolved.erase(id)
+	var phase_67 := ids().filter(func(id): return id != ABSORPTION_LESSON and id not in CONTEXTUAL_LESSONS)
 	return not skipped.is_empty() and (phase_67.all(func(id): return id in resolved)
 		or (resolved.all(func(id): return id in LEGACY_LESSONS) and LEGACY_LESSONS.all(func(id): return id in resolved)))
 

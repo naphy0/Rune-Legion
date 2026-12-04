@@ -51,3 +51,6 @@ func reset_sandbox_research() -> bool:
 	var reset_ok := reset_research()
 	campaign_active = previously_active
 	return reset_ok
+
+func set_test_speeds(two: bool, three: bool) -> bool:
+	return can_edit() and _save_speed_unlocks(two, three)

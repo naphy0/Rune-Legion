@@ -237,7 +237,7 @@ func _run() -> void:
 	check(run.overflow() == 1 and lesson(screen, "capacity"), "Overflow offers an eligible recovery lesson")
 	await click(screen.absorb_button, touch)
 	await click(screen.formation_row.get_child(0), touch)
-	unit_point = field_point(screen, promoted)
+	var unit_point := field_point(screen, promoted)
 	await press(unit_point, true, touch)
 	await press(unit_point, false, touch)
 	await click(screen.imprint_convert, touch)

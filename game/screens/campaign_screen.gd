@@ -82,6 +82,9 @@ var imprint_levels: Label
 var imprint_research: Label
 var imprint_icon: TextureRect
 var imprint_scroll: ScrollContainer
+var imprint_content: VBoxContainer
+var imprint_title: Label
+var imprint_footer: HBoxContainer
 var imprint_transfer_buttons: Array[Button] = []
 var imprint_effect: Label
 var imprint_convert: Button
@@ -108,6 +111,9 @@ var wave_button: Button
 var pause_button: Button
 var quit_button: Button
 var quit_dialog := false
+const SpeedServices := preload("res://game/progression/speed_services.gd")
+var speed_services := SpeedServices.new()
+var speed_request_pending := false
 var speed_button: Button
 var lock_button: Button
 var inspection_absorb_button: Button
@@ -186,7 +192,7 @@ func _ready() -> void:
 			profile = run.profile
 		profile_path = profile.path
 		campaign_path = run.save_path
-	speed = Visuals.battle_speed
+	speed = 1 if developer_session or not run.speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
 	add_child(ui)
 	ui.add_child(context_tooltip)
 	resized.connect(_fit)
@@ -444,6 +450,16 @@ func _ready() -> void:
 	speed_button = prep_button(lower_bar, "×1", _speed, Rect2(1290, 11, 138, 53), "secondary", "speed")
 	for chrome: Button in [help_button, research_button, campaign_button, shop_button, pause_button, quit_button, speed_button, absorb_button]:
 		Premium.premium_button(chrome, "panel_background", Vector2(22, 16))
+	for button: Button in [shop_button, pause_button, quit_button, speed_button]:
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_constant_override("icon_max_width", 17)
+		button.add_theme_constant_override("h_separation", 7)
+		button.add_theme_font_size_override("font_size", 18)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+			var patch := button.get_theme_stylebox(state)
+			patch.set_content_margin(SIDE_LEFT, 16)
+			patch.set_content_margin(SIDE_RIGHT, 13)
 	boss_panel = premium_panel(stage_panel, Rect2(31, 33, 456, 132), "panel_background", Vector2(32, 23))
 	boss_portrait = Art.image(null)
 	place(boss_panel, boss_portrait, 11, 8, 110, 112)
@@ -761,6 +777,7 @@ func _update_tutorial() -> void:
 				break
 	var facts := {
 		"mount_watchtower": tower_archer >= 0,
+		"speed_unlock": profile.speed_two_unlocked and not absorption_mode,
 		"safe": safe, "preparation": preparation and run.can_spin(), "hero": run.army_count() > 0,
 		"victory": run.wave > 1, "reinforce": run.wave > 1 and run.can_spin(),
 		"essence": _has_tutorial_offer(false), "judgment": run.wave_kind() != "Wave",
@@ -795,7 +812,7 @@ func _update_tutorial() -> void:
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else reels_return,
 		"formation": field, "watchtower": field, "wave": wave_button, "overflow_field": field, "nudge": nudge_buttons[1], "battle": wave_button,
 		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
-		"research": research_button, "cores": core_panel.sockets[0], "promotion": field}
+		"research": research_button, "speed": speed_button, "cores": core_panel.sockets[0], "promotion": field}
 	for socket in core_panel.sockets:
 		if not socket.disabled:
 			anchors.cores = socket if machine.visible else reels_return
@@ -949,14 +966,17 @@ func _build_imprint_panel() -> void:
 	imprint_panel.hide()
 	var layout := UI.stack(true, 7)
 	UI.place(imprint_panel, layout, 0, 0, 1, 1, 18, 10, -18, -12)
-	layout.add_child(UI.label("Absorption Preview", 27, UI.GOLD, true))
+	imprint_title = UI.label("Absorption Preview", 27, UI.GOLD, true)
+	layout.add_child(imprint_title)
 	imprint_scroll = ScrollContainer.new()
 	imprint_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	imprint_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(imprint_scroll)
-	var content := UI.stack(true, 6)
+	imprint_content = UI.stack(true, 6)
+	var content := imprint_content
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	imprint_scroll.add_child(content)
+	content.minimum_size_changed.connect(_fit_absorption_preview.call_deferred)
 	imprint_source = _imprint_preview_label(content, UI.IVORY)
 	imprint_levels = _imprint_preview_label(content, UI.GOLD)
 	imprint_research = _imprint_preview_label(content, UI.MUTED)
@@ -975,7 +995,8 @@ func _build_imprint_panel() -> void:
 		var transfer := _imprint_preview_button(transfers, "", _apply_imprint.bind(slot), "magic")
 		transfer.hide()
 		imprint_transfer_buttons.append(transfer)
-	var buttons := UI.stack(false, 12)
+	imprint_footer = UI.stack(false, 12)
+	var buttons := imprint_footer
 	layout.add_child(buttons)
 	imprint_convert = _imprint_preview_button(buttons, "", _convert_to_absorb, "gold")
 	imprint_cancel = _imprint_preview_button(buttons, "Cancel", _cancel_preview, "secondary")
@@ -1076,11 +1097,17 @@ func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bo
 	imprint_convert.text = "Convert · +%d LV" % review.conversion_gain
 	imprint_convert.disabled = not pending
 	imprint_cancel.disabled = not pending
-	# Keep the common case compact. Extra replacement rows or research details
-	# get just enough room below the banner, with scrolling for longer text.
-	var extra_rows := maxi(0, ceili(options.size() / 2.0) - 1)
-	imprint_panel.size.y = 300 + extra_rows * 49 + (28 if imprint_research.visible else 0)
-	imprint_panel.position.y = maxf(absorb_banner.position.y + absorb_banner.size.y + 15, 343.0 - imprint_panel.size.y * 0.5)
+	_fit_absorption_preview.call_deferred()
+
+func _fit_absorption_preview() -> void:
+	if not imprint_panel.is_visible_in_tree():
+		return
+	var chrome := 36.0 + imprint_title.get_combined_minimum_size().y + imprint_footer.get_combined_minimum_size().y
+	var field_bottom := field.position.y + field.size.y * field.scale.y
+	# Keep the title below the active banner and use the field below it before scrolling.
+	var available := field_bottom - imprint_panel.position.y - 14.0
+	var needed := imprint_content.get_combined_minimum_size().y + chrome + 4.0
+	imprint_panel.size.y = clampf(ceilf(needed), 300.0, available)
 
 func _refresh_imprint_card(index: int, hero: Dictionary) -> void:
 	var row := inspection_cards[index]
@@ -1729,24 +1756,99 @@ func _refresh_battle_controls() -> void:
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
 	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
+	if not run.speed_allowed(speed):
+		speed = 1
 	speed_button.text = "Speed ×%d" % speed
-	speed_button.tooltip_text = "Battle speed · tap to cycle ×1, ×2, ×3"
+	speed_button.tooltip_text = "Battle speed · tap to change"
 
 func _speed() -> void:
-	speed = speed % 3 + 1
-	Visuals.battle_speed = speed
-	if Visuals.save() != OK:
-		status("Battle speed preference could not be saved.")
+	if speed_button.disabled or is_instance_valid(overlay):
+		return
+	if _tutorial_enabled() and profile.speed_two_unlocked and not tutorial.is_done(Tutorial.SPEED_LESSON):
+		_set_speed(2)
+	elif speed == 1 and run.speed_allowed(2):
+		_set_speed(2)
+	elif speed < 3 and run.speed_allowed(3):
+		_set_speed(3)
+	elif speed == 3:
+		_set_speed(1)
+	else:
+		_open_speed_unlock()
+
+func _set_speed(multiplier: int) -> bool:
+	if not run.speed_allowed(multiplier):
+		return false
+	speed = multiplier
+	if not developer_session:
+		Visuals.battle_speed = speed
+		if Visuals.save() != OK:
+			status("Battle speed preference could not be saved.")
 	_refresh_battle_controls()
+	if speed == 2:
+		_tutorial_event(Tutorial.SPEED_LESSON)
+	return true
+
+func _open_speed_unlock() -> void:
+	var price := speed_services.localized_price()
+	if price.is_empty():
+		price = "$9.99 target price"
+	var card := _confirmation("Unlock Speed ×3", "Speed ×2 %s. An ad unlocks ×3 for this campaign, or purchase a permanent unlock." % (
+		"is available" if run.speed_allowed(2) else "unlocks after clearing Stage 5"), Vector2(650, 370))
+	var feedback := UI.label("", 19, UI.MUTED)
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, feedback, 32, 287, 588, 58)
+	var ad := button(card, "Watch Advertisement", _request_speed.bind("reward", feedback), 32, 164, 255, "gold")
+	var buy := button(card, "Permanent Unlock · " + price, _request_speed.bind("purchase", feedback), 299, 164, 320, "gold")
+	ad.disabled = not run.active or not speed_services.rewarded_available()
+	buy.disabled = not speed_services.billing_available()
+	buy.add_theme_font_size_override("font_size", 17)
+	if speed_services.billing_available():
+		button(card, "Restore purchase", _request_speed.bind("restore", feedback), 299, 225, 190)
+	if ad.disabled and buy.disabled:
+		feedback.text = "Rewarded ads and billing are unavailable in this build."
+	if speed != 1:
+		button(card, "Use ×1", func(): _set_speed(1); _close(), 170, 225, 117)
+	button(card, "Cancel", _close, 32, 225, 128).grab_focus()
+
+func _request_speed(action: String, feedback: Label) -> void:
+	if speed_request_pending or developer_session:
+		return
+	var requested_run := run
+	var requested_profile := profile
+	var requested_id := run.run_id
+	var result := {}
+	speed_request_pending = true
+	match action:
+		"reward":
+			result = await speed_services.request_reward(requested_id)
+		"purchase":
+			result = await speed_services.purchase(SpeedServices.PRODUCT)
+		"restore":
+			result = await speed_services.restore(SpeedServices.PRODUCT)
+	speed_request_pending = false
+	var granted := false
+	if action == "reward":
+		if run == requested_run and run.run_id == requested_id:
+			granted = run.apply_verified_speed_reward(result)
+	elif profile == requested_profile:
+		granted = profile.apply_verified_speed_purchase(result)
+	if granted:
+		_set_speed(3)
+		if is_instance_valid(feedback) and feedback.is_inside_tree():
+			_close()
+	elif is_instance_valid(feedback):
+		feedback.text = "Speed remains locked. No verified reward or purchase was received."
 
 func _combat_delta(delta: float) -> float:
-	return minf(delta, 0.25) * speed * (2.0 / 3.0)
+	return minf(delta, 0.25) * (speed if run.speed_allowed(speed) else 1) * (2.0 / 3.0)
 
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
+	if speed == 3 and not run.speed_allowed(3):
+		_refresh_battle_controls()
 	if menu_glow != null:
 		if Visuals.decorative():
 			menu_clock = fposmod(menu_clock + delta, TAU * 100.0)

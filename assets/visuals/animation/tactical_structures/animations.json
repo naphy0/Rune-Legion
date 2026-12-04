@@ -86,7 +86,7 @@
     "loop": false,
     "frames": [
       {
-        "path": "reinforced_barricade/barricade_hit_00.webp",
+        "path": "reinforced_barricade/barricade_idle.webp",
         "rect": [
           0,
           0,
@@ -113,7 +113,7 @@
         ]
       },
       {
-        "path": "reinforced_barricade/barricade_hit_03.webp",
+        "path": "reinforced_barricade/barricade_idle.webp",
         "rect": [
           0,
           0,

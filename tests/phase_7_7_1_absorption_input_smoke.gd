@@ -98,13 +98,20 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 			if guided and not use_touch:
 				check(screen.imprint_panel.size == Vector2(600, 300), "Standard preview is a compact 600 × 300")
 				await _capture("absorption-preview")
-			if not guided:
-				await _capture("absorption-replacements")
 			var dropped: Dictionary = screen.field.preparation_units().back()
 			check(dropped.slot == 0 and Vector2(dropped.position).is_equal_approx(run.deployment_position(1))
 				and not screen.field.interactive, "Donor stays at the drop point while input is locked")
 			if not guided:
 				check(screen.imprint_transfer_buttons.all(func(item): return item.visible), "All five full-slot replacements are listed")
+				screen.imprint_research.visible = true
+				screen.imprint_research.text = "Research +1 LV per absorption · +0 LV on conversion · 0.10 LV carried forward"
+				await process_frame
+				await process_frame
+				await process_frame
+				var normal_scroll: VScrollBar = screen.imprint_scroll.get_v_scroll_bar()
+				check(normal_scroll.max_value <= normal_scroll.page + 1.0,
+					"Wrapped research and replacement controls fit by expanding downward")
+				await _capture("absorption-replacements")
 				screen.imprint_effect.text = ("A long wrapped native skill effect for the scrolling preview. ").repeat(22)
 				await process_frame
 				await process_frame

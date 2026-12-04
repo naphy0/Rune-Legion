@@ -62,10 +62,13 @@ static func button(label: String, kind := "secondary", icon := "") -> Button:
 	return item
 
 const Artwork := preload("res://game/components/visual_assets.gd")
+static var patch_textures := {}
 
 static func premium_patch(file: String, margins: Vector2, tint := Color.WHITE, center := true) -> StyleBoxTexture:
 	var style := StyleBoxTexture.new()
-	style.texture = Artwork.premium_texture("ui/" + file + ".png")
+	if not patch_textures.has(file):
+		patch_textures[file] = Artwork.premium_texture("ui/" + file + ".png")
+	style.texture = patch_textures[file]
 	style.draw_center = center
 	style.modulate_color = tint
 	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:

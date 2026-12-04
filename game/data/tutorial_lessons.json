@@ -1,4 +1,5 @@
 [
+  {"id":"speed_unlock","priority":0,"trigger":"speed_unlock","action":"speed_unlock","target":"speed","title":"Battle speed unlocked","text":"Stage 5 is clear. Tap Speed to try ×2 in battle."},
   {"id":"campaign_select","priority":1,"trigger":"campaign_map","action":"choose_campaign","title":"Choose a campaign","text":"Open Campaign from the main menu. Choose an unlocked chapter and a difficulty, then tap Start Campaign."},
   {"id":"absorb_drag_v2","priority":4,"trigger":"absorb_drag_v2","action":"absorb_drag_v2","target":"absorb","required":true,"title":"Try absorption","text":"Tap the purple absorption icon. Then drag an unlocked character onto another and release to review the Absorb LV and native imprint, then confirm. Tap the icon again to return to placement."},
   {"id":"mount_watchtower","priority":3,"trigger":"mount_watchtower","action":"mount_watchtower","target":"watchtower","title":"Use the Wooden Watchtower","text":"Drag your Archer into the Watchtower to increase their attack range. Enemies will target the mounted Archer last."},

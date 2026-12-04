@@ -651,7 +651,7 @@ func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 		var anchor: Rect2 = health.rect
 		var bar := anchor
 		# Move only colliding readouts. Sprite and interaction anchors stay fixed.
-		while occupied.any(func(other: Rect2): return other.intersects(bar.grow(2))):
+		while _health_bar_overlaps(bar.grow(2), occupied):
 			bar.position.y -= 9.0
 		occupied.append(bar)
 		if bar.position.y != anchor.position.y:
@@ -661,6 +661,12 @@ func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 		draw_rect(bar, Color("#30263c"))
 		bar.size.x *= health.ratio
 		draw_rect(bar, Color("#91dbab") if health.friendly else Color("#ed7793"))
+
+static func _health_bar_overlaps(bounds: Rect2, occupied: Array[Rect2]) -> bool:
+	for other in occupied:
+		if other.intersects(bounds):
+			return true
+	return false
 
 static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
 	if outlines.has(asset) and (not with_glow or outlines[asset].has("glow")):
@@ -689,12 +695,13 @@ static func silhouette(asset: Texture2D, with_glow := false) -> Dictionary:
 static func _outline_mask(image: Image) -> Image:
 	image.convert(Image.FORMAT_RGBA8)
 	var pixels := image.get_data()
-	for index in range(0, pixels.size(), 4):
-		pixels[index] = 255
-		pixels[index + 1] = 255
-		pixels[index + 2] = 255
-		pixels[index + 3] = 255 if pixels[index + 3] >= 90 else 0
-	return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, pixels)
+	var white := PackedByteArray()
+	white.resize(pixels.size())
+	white.fill(255)
+	for alpha in range(3, pixels.size(), 4):
+		if pixels[alpha] < 90:
+			white[alpha] = 0
+	return Image.create_from_data(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8, white)
 
 static func outline_texture(mask: Image, padded: Vector2i, padding: Vector2i, radius: int) -> ImageTexture:
 	var outline := Image.create_empty(padded.x, padded.y, false, Image.FORMAT_RGBA8)

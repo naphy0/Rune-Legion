@@ -108,7 +108,7 @@ func music(key: String) -> void:
 	var previous := music_players[music_index]
 	music_index = 1 - music_index
 	var next := music_players[music_index]
-	next.stop()
+	_release_player(next)
 	var recording := stream("music/" + key + ".ogg")
 	var outcome := key in ["victory", "defeat"]
 	if recording == null and not previous.playing:
@@ -117,7 +117,7 @@ func music(key: String) -> void:
 	if outcome or recording == null:
 		if previous.playing:
 			transition.tween_property(previous, "volume_db", -45.0, FADE)
-			transition.tween_callback(previous.stop)
+			transition.tween_callback(_release_player.bind(previous))
 		if recording != null:
 			transition.tween_callback(_play_music.bind(next, recording, false, 0.0))
 	else:
@@ -126,7 +126,7 @@ func music(key: String) -> void:
 		transition.tween_property(next, "volume_db", 0.0, FADE)
 		if previous.playing:
 			transition.tween_property(previous, "volume_db", -45.0, FADE)
-			transition.chain().tween_callback(previous.stop)
+			transition.chain().tween_callback(_release_player.bind(previous))
 
 func _play_music(player: AudioStreamPlayer, recording: AudioStreamOggVorbis, loop: bool, db: float) -> void:
 	player.stream = recording
@@ -174,7 +174,7 @@ func preview_cue(cue: String) -> bool:
 	return true
 
 func stop_preview() -> void:
-	preview.stop()
+	_release_player(preview)
 	for player in music_players:
 		player.stream_paused = backgrounded
 
@@ -187,7 +187,7 @@ func finish_combat(cue: String, wait: float) -> void:
 func stop_combat() -> void:
 	combat_generation += 1
 	for player in combat:
-		player.stop()
+		_release_player(player)
 	last_combat.clear()
 	pause_combat(false)
 
@@ -223,14 +223,17 @@ func _notification(what: int) -> void:
 	preview.stream_paused = backgrounded
 
 
+func _release_player(player: AudioStreamPlayer) -> void:
+	player.stop()
+	player.stream = null
+
 func stop_all() -> void:
 	combat_generation += 1
 	if transition != null:
 		transition.kill()
 	for player: AudioStreamPlayer in music_players + effects + combat + [preview]:
 		if is_instance_valid(player):
-			player.stop()
-			player.stream = null
+			_release_player(player)
 
 func request_quit() -> void:
 	if closing:
