@@ -69,6 +69,12 @@ func _tower_platform() -> Vector2:
 	return _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower).position \
 		+ Vector2(tower.mount_anchor[0], tower.mount_anchor[1]) * TOWER_ART_SCALE
 
+func watchtower_drop_bounds() -> Rect2:
+	return Rect2(_tower_platform() - Vector2(52, 60), Vector2(104, 82))
+
+func hero_guide_bounds(slot: int) -> Rect2:
+	return Rect2(_hero_anchor(slot) - Vector2(56, 116), Vector2(112, 158))
+
 func _structure_bounds(id: String, position: Vector2) -> Rect2:
 	var art: Dictionary = TacticalArt.STRUCTURES[id]
 	var scale_px := TOWER_ART_SCALE if id == "wooden_watchtower" else BARRICADE_ART_SCALE
@@ -331,8 +337,7 @@ func _release_pointer(point: Vector2) -> void:
 	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
-	var tower_drop := not absorbing and run.shop.slot_of("wooden_watchtower") >= 0 and Rect2(
-		_tower_platform() - Vector2(52, 60), Vector2(104, 82)).has_point(point)
+	var tower_drop := not absorbing and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_drop_bounds().has_point(point)
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:

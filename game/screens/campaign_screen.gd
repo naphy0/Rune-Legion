@@ -727,7 +727,15 @@ func _update_tutorial() -> void:
 	var promotion_ready := run.next_promotion() >= 0
 	var teaching_absorption := safe and not tutorial.is_done(Tutorial.ABSORPTION_LESSON)
 	var pair := _absorption_pair() if teaching_absorption else Vector2i(-1, -1)
+	var tower_archer := -1
+	if safe and field.interactive and not absorption_mode and not promotion_ready and not tutorial.is_done(Tutorial.WATCHTOWER_LESSON) \
+			and run.shop.slot_of("wooden_watchtower") >= 0 and run.watchtower_slot() < 0:
+		for slot in run.combat_slots():
+			if run.hero_at(slot).get("class") == "Archer":
+				tower_archer = slot
+				break
 	var facts := {
+		"mount_watchtower": tower_archer >= 0,
 		"safe": safe, "preparation": preparation and run.can_spin(), "hero": run.army_count() > 0,
 		"victory": run.wave > 1, "reinforce": run.wave > 1 and run.can_spin(),
 		"essence": _has_tutorial_offer(false), "judgment": run.wave_kind() != "Wave",
@@ -742,6 +750,7 @@ func _update_tutorial() -> void:
 	tutorial.observe(facts)
 	var lesson := tutorial.next_lesson(facts)
 	guide.absorption_pair = Vector2i(-1, -1)
+	guide.watchtower_archer = tower_archer if lesson.get("id") == Tutorial.WATCHTOWER_LESSON else -1
 	var lesson_id: String = lesson.get("id", "")
 	if safe and manual_absorption and not forced_absorption and tutorial_absorption_levels > 0 and not tutorial.profile.tutorial.get("skip_all", false):
 		lesson = {"title": "+%d Absorb LV" % tutorial_absorption_levels, "text": "Tap the absorption icon again to return to normal placement.",
@@ -759,7 +768,7 @@ func _update_tutorial() -> void:
 		lesson = {}
 	var reels_return := odds_return_button if odds_panel.visible else return_button
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else reels_return,
-		"formation": field, "wave": wave_button, "overflow_field": field, "nudge": nudge_buttons[1], "battle": wave_button,
+		"formation": field, "watchtower": field, "wave": wave_button, "overflow_field": field, "nudge": nudge_buttons[1], "battle": wave_button,
 		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
 		"research": research_button, "cores": core_panel.sockets[0], "promotion": field}
 	for socket in core_panel.sockets:
@@ -1106,6 +1115,7 @@ func _mount_watchtower(key: String) -> void:
 		return
 	if run.mount_watchtower(key):
 		status("Archer deployed in the Wooden Watchtower.")
+		_tutorial_event(Tutorial.WATCHTOWER_LESSON)
 		_tutorial_event("arrange")
 		refresh()
 	else:

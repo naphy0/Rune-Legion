@@ -13,6 +13,7 @@ var body: Label
 var clock := 0.0
 const CARD_POSITION := Vector2(1041, 444)
 var absorption_pair := Vector2i(-1, -1)
+var watchtower_archer := -1
 var skip_button: Button
 var targets: Array[Control] = []
 var readable: Array[Control] = []
@@ -52,6 +53,8 @@ func show_lesson(lesson: Dictionary, anchor: Control, allowed: Array[Control] = 
 	visible = active
 	set_process(active)
 	set_process_input(active)
+	if lesson.get("id") != Tutorial.WATCHTOWER_LESSON:
+		watchtower_archer = -1
 	if not active:
 		absorption_pair = Vector2i(-1, -1)
 	if active:
@@ -59,7 +62,7 @@ func show_lesson(lesson: Dictionary, anchor: Control, allowed: Array[Control] = 
 		title.text = lesson.title
 		body.text = lesson.text
 		card.position = CARD_POSITION
-		var occupied := _rects(targets + readable)
+		var occupied := _watchtower_holes() if watchtower_archer >= 0 else _rects(targets + readable)
 		for candidate in [CARD_POSITION, Vector2(1438, 810), Vector2(24, 20), Vector2(700, 858), Vector2(24, 810), Vector2(1438, 20)]:
 			var bounds := Rect2(candidate, card.size)
 			if not occupied.any(func(rect: Rect2): return bounds.intersects(rect)):
@@ -75,7 +78,14 @@ func _rects(items: Array[Control]) -> Array[Rect2]:
 			rects.append((inverse * item.get_global_transform_with_canvas()) * Rect2(Vector2.ZERO, item.size))
 	return rects
 
+func _watchtower_holes() -> Array[Rect2]:
+	var field: Control = screen.field
+	var to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+	return [to_guide * field.hero_guide_bounds(watchtower_archer), to_guide * field.watchtower_drop_bounds()]
+
 func _input(event: InputEvent) -> void:
+	if watchtower_archer >= 0:
+		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		get_viewport().set_input_as_handled()
 		return
@@ -112,7 +122,9 @@ func _draw() -> void:
 		return
 	var remaining: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
 	var holes := _rects(targets + readable)
-	if absorption_pair.x >= 0:
+	if watchtower_archer >= 0:
+		holes = _watchtower_holes()
+	elif absorption_pair.x >= 0:
 		holes = _rects(readable)
 		var field: Control = screen.field
 		var field_to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
@@ -134,6 +146,12 @@ func _draw() -> void:
 	for rect: Rect2 in remaining:
 		if rect.has_area():
 			draw_rect(rect, Color("#090611a6"))
+	if watchtower_archer >= 0:
+		for hole: Rect2 in holes:
+			draw_rect(hole, UI.GOLD, false, 3)
+		if not screen.field.dragging:
+			_draw_drag_arrow(holes[0].get_center(), holes[1].get_center())
+		return
 	if absorption_pair.x >= 0:
 		if not screen.field.dragging:
 			_draw_absorption_path()
@@ -160,6 +178,11 @@ func _draw_absorption_path() -> void:
 	var to: Vector2 = to_guide * field.ground_point(screen.run.deployment_position(absorption_pair.y))
 	draw_arc(from, 38, 0, TAU, 32, UI.PURPLE, 3, true)
 	draw_arc(to, 43, 0, TAU, 34, UI.GOLD, 3, true)
+	_draw_drag_arrow(from, to)
+	draw_string(ThemeDB.fallback_font, from + Vector2(-29, -58), "SOURCE", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.PURPLE)
+	draw_string(ThemeDB.fallback_font, to + Vector2(-29, 49), "TARGET", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD)
+
+func _draw_drag_arrow(from: Vector2, to: Vector2) -> void:
 	var progress := fposmod(clock / (TAU / 3), 1.0)
 	var lift := clampf(108.0 - from.distance_to(to) * 0.23, 38, 108)
 	var tip := from.lerp(to, progress) + Vector2(0, -sin(progress * PI) * lift)
@@ -168,8 +191,6 @@ func _draw_absorption_path() -> void:
 	var wing := direction.orthogonal() * 10
 	draw_colored_polygon(PackedVector2Array([tip, tail + wing, tail - wing]), UI.GOLD)
 	draw_line(tail, tail - direction * 15, UI.GOLD, 4, true)
-	draw_string(ThemeDB.fallback_font, from + Vector2(-29, -58), "SOURCE", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.PURPLE)
-	draw_string(ThemeDB.fallback_font, to + Vector2(-29, 49), "TARGET", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.GOLD)
 
 func _draw_rune() -> void:
 	var center := Vector2(41, 35)
@@ -182,6 +203,10 @@ func _draw_rune() -> void:
 	card.draw_circle(center, 3.0 + pulse * 1.8, UI.GOLD, true, -1, true)
 
 func _skip_all() -> void:
+	if current.get("id") == Tutorial.WATCHTOWER_LESSON:
+		model.resolve(Tutorial.WATCHTOWER_LESSON, true)
+		screen._update_tutorial()
+		return
 	model.skip_all()
 	show_lesson({}, null)
 	if screen.absorption_mode and not screen.growth_dialog:
