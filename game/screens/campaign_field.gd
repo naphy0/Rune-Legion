@@ -34,6 +34,7 @@ const SPRITE_EXTENT := 108.0
 const STRUCTURE_FOOT_OFFSET := Vector2(0, 21)
 const TOWER_ART_SCALE := 0.325
 const TOWER_ARCHER_SCALE := 0.60
+const TOWER_CABIN_ART_BOUNDS := Rect2(192, 251, 542, 313)
 const BARRICADE_ART_SCALE := 0.335
 const STRUCTURE_HEIGHT := {
 	"decoy_dummy": 138.0,
@@ -70,10 +71,15 @@ func _tower_platform() -> Vector2:
 		+ Vector2(tower.mount_anchor[0], tower.mount_anchor[1]) * TOWER_ART_SCALE
 
 func watchtower_drop_bounds() -> Rect2:
-	return Rect2(_tower_platform() - Vector2(52, 60), Vector2(104, 82))
+	var bounds := _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower)
+	return Rect2(bounds.position + TOWER_CABIN_ART_BOUNDS.position * TOWER_ART_SCALE,
+		TOWER_CABIN_ART_BOUNDS.size * TOWER_ART_SCALE)
 
 func hero_guide_bounds(slot: int) -> Rect2:
 	return Rect2(_hero_anchor(slot) - Vector2(56, 116), Vector2(112, 158))
+
+func drag_guide_bounds() -> Rect2:
+	return Rect2(ground_point(drag_visual_point) - Vector2(84, 135), Vector2(168, 177))
 
 func _structure_bounds(id: String, position: Vector2) -> Rect2:
 	var art: Dictionary = TacticalArt.STRUCTURES[id]
@@ -84,7 +90,8 @@ func _structure_bounds(id: String, position: Vector2) -> Rect2:
 
 func _tower_offset(unit: Dictionary) -> Vector2:
 	var display := battle if battle != null else preview
-	if display != null and display.tactical.occupies_tower(unit) and not unit.get("visual_detached", false):
+	if unit.get("visual_tower_preview", false) or (display != null and display.tactical.occupies_tower(unit)
+			and not unit.get("visual_detached", false)):
 		return _tower_platform() - ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) - Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
 	return Vector2.ZERO
 
@@ -96,6 +103,8 @@ var drag_move_at := -INF
 var drag_walk_started := 0.0
 var drag_direction := Vector2.RIGHT
 var dragged_slot := -1
+var tower_hover := false
+var drag_visual_point := Vector2.ZERO
 var absorption_drop_slot := -1
 var absorption_drop_position := Vector2.ZERO
 var drop_slot := -1
@@ -308,6 +317,9 @@ func _move_pointer(point: Vector2) -> void:
 		return
 	var next := world_point(point) if absorbing or dragged_slot == run.watchtower_slot() else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
 	next = next.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
+	tower_hover = _can_hover_tower(point)
+	# Keep the mouse/touch preview separate from the clamped deployment coordinates.
+	drag_visual_point = world_point(Vector2(watchtower_drop_bounds().end.x + 92, point.y + 42)) if tower_hover else next
 	var prior := run.deployment_position(dragged_slot) if drag_move_at == -INF else drag_point
 	if not next.is_equal_approx(prior):
 		if visual_time - drag_move_at > Motion.MOVE_GRACE:
@@ -325,6 +337,12 @@ func _move_pointer(point: Vector2) -> void:
 			absorption_hover.emit(drag_key, target if not drop_preview.is_empty() else "")
 	queue_redraw()
 
+func _can_hover_tower(point: Vector2) -> bool:
+	if absorbing or dragged_slot < 0 or run.shop.slot_of("wooden_watchtower") < 0 or not watchtower_drop_bounds().has_point(point):
+		return false
+	var occupant := run.watchtower_slot()
+	return (occupant < 0 or occupant == dragged_slot) and run.hero_at(dragged_slot).get("class") == "Archer"
+
 func _release_pointer(point: Vector2) -> void:
 	if not structure_to_place.is_empty():
 		cancel_pointer()
@@ -337,12 +355,15 @@ func _release_pointer(point: Vector2) -> void:
 	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
-	var tower_drop := not absorbing and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_drop_bounds().has_point(point)
+	var tower_drop := tower_hover
+	var invalid_tower_drop := not absorbing and not tower_drop and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_drop_bounds().has_point(point)
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
 		if tower_drop:
 			watchtower_dropped.emit(key)
+		elif invalid_tower_drop:
+			return
 		elif absorbing and not empty_ground:
 			absorption_dropped.emit(key, target, world_point(point))
 		elif not absorbing or empty_ground:
@@ -354,6 +375,7 @@ func cancel_pointer() -> void:
 	var had_preview := not drop_preview.is_empty()
 	pointer = -2
 	dragged_slot = -1
+	tower_hover = false
 	drag_move_at = -INF
 	drag_direction = Vector2.RIGHT
 	drop_slot = -1
@@ -375,7 +397,7 @@ func preparation_units() -> Array:
 		if unit.slot == moving_slot:
 			var moving: Dictionary = unit.duplicate()
 			moving.visual_detached = true
-			moving.position = drag_point if dragging else absorption_drop_position
+			moving.position = drag_visual_point if dragging else absorption_drop_position
 			if dragging:
 				moving.visual_move_at = drag_move_at
 				moving.visual_walk_started = drag_walk_started
@@ -516,11 +538,19 @@ func _draw() -> void:
 			_draw_special_effects(time)
 		else:
 			render_units.assign(preparation_units())
+			if tower_hover and dragging and not render_units.is_empty():
+				var ghost: Dictionary = render_units.back().duplicate()
+				ghost.position = Run.FIXED_STRUCTURES.wooden_watchtower
+				ghost.visual_tower_preview = true
+				_draw_unit(ghost, health_bars)
+				_draw_tower_foreground()
+				var cabin := watchtower_drop_bounds()
+				draw_rect(cabin, Color(UI.GOLD, 0.10))
+				draw_rect(cabin, Color(UI.GOLD, 0.94), false, 3)
 		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if not _tower_offset(unit).is_zero_approx():
-				draw_texture_rect(TacticalArt.tower_foreground(),
-					_structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower), false)
+				_draw_tower_foreground()
 			if battle != null and unit.hp > 0:
 				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
 	if battle == null and not dragging and not preview_stats.is_empty() and preview != null:
@@ -565,6 +595,10 @@ func _draw_ground_effect(id: String, feet: Vector2, width: float, age: float, an
 	if texture != null:
 		var extent := texture.get_size() * width / texture.get_width()
 		draw_texture_rect(texture, Rect2(feet - extent * Vector2(0.5, anchor), extent), false)
+
+func _draw_tower_foreground() -> void:
+	draw_texture_rect(TacticalArt.tower_foreground(),
+		_structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower), false)
 
 func _draw_structures(display: Battle) -> void:
 	for item: Dictionary in display.tactical.structures:
@@ -697,10 +731,13 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var facing := -1.0 if direction.x < -0.06 else 1.0
 	var stretch := Vector2.ONE
 	var actor := Motion.actor_for(unit)
-	var animation := Motion.state(unit, phase)
+	var ghost: bool = unit.get("visual_tower_preview", false)
+	var animation := "idle" if ghost else Motion.state(unit, phase)
 	var frame := Motion.frame_for(actor, unit, animation, phase)
 	if frame.get("empty", false):
-		return
+		if not dragging or unit.slot != dragged_slot:
+			return
+		frame = {}
 	if not frame.is_empty():
 		var age: float = phase - unit.get("visual_death_at", -INF)
 		if not alive:
@@ -767,6 +804,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		return
 	if unit.get("jester_reserve", false):
 		flash = flash.lerp(Color("#b1a0ca"), 0.5)
+	if ghost:
+		fade *= 0.68
 	var visual_factor := factor * COMBATANT_VISUAL_SCALE
 	var elevation := _tower_offset(unit)
 	var mounted := not elevation.is_zero_approx()
@@ -831,7 +870,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		var bubble := Rect2(sprite_bounds.get_center() - Vector2.ONE * side / 2.0, Vector2.ONE * side)
 		draw_texture_rect(shield, bubble, false)
 	draw_set_transform(Vector2.ZERO)
-	if not alive:
+	if not alive or ghost:
 		return
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * visual_factor - 7)), Vector2(bar_width, 5))

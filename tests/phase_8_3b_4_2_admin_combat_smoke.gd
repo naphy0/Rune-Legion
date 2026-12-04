@@ -102,6 +102,18 @@ func _developer_fight(screen: Control) -> void:
 		_advance_to_preparation(sandbox)
 		check(battle.finished and battle.victory and sandbox.battle == null and run.wave == 2 and run.battle_id.is_empty(),
 			"Developer battle completes and settles through the campaign screen")
+		var lives := run.lives
+		sandbox.wave_button.pressed.emit()
+		var retry: Variant = sandbox.battle
+		check(retry != null, "Admin can Fight the next ordinary wave")
+		if retry != null:
+			for unit: Dictionary in retry.units:
+				if unit.friendly:
+					retry._damage(unit, 1e6)
+			_advance_to_preparation(sandbox)
+			check(retry.finished and not retry.victory and run.lives == lives - 1 and run.wave == 2
+				and run.active and sandbox.battle == null,
+				"Admin with God Mode off spends one life and retries the ordinary wave")
 
 	admin.exit_admin()
 	await process_frame

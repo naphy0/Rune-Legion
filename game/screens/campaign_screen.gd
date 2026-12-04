@@ -1414,7 +1414,7 @@ func _play_spin(final_grid: Array) -> void:
 		_tutorial_event("reinforce")
 	refresh()
 	var initial_notices: Array = outcome.notices.filter(func(entry):
-		return run.cores.definition(entry.id).trigger in ["before_paid_spin", "after_initial_symbols_generated", "initial_board_transformed", "absorption_completed"])
+		return run.cores.definition(entry.id).get("trigger", "") in ["before_paid_spin", "after_initial_symbols_generated", "initial_board_transformed", "absorption_completed"])
 	core_panel.notify(initial_notices)
 	await _animate_reels(outcome.initial, 10, int(outcome.memory_cell))
 	var displayed: Array = []
@@ -1450,7 +1450,7 @@ func _play_spin(final_grid: Array) -> void:
 	run.preparation_locked = false
 	rolling = false
 	_show_recruits(outcome, false)
-	core_panel.notify(outcome.notices.filter(func(entry): return run.cores.definition(entry.id).trigger == "spin_transaction_completed"))
+	core_panel.notify(outcome.notices.filter(func(entry): return run.cores.definition(entry.id).get("trigger", "") == "spin_transaction_completed"))
 	if run.has_core_offer():
 		core_panel.show_offer()
 
@@ -1767,6 +1767,8 @@ func sync_audio_music() -> void:
 		Audio.instance.music(run.chapter_id if not run.chapter_id.is_empty() else "whispering_forest")
 
 func _settle() -> void:
+	if battle == null or not battle.finished or battle.settlement_committed:
+		return
 	var gold_before := run.gold
 	var essence_before := int(run.shop.state.essence)
 	var crystals_before := profile.crystals
@@ -1776,6 +1778,7 @@ func _settle() -> void:
 		pause_button.text = "Retry Save"
 		quit_button.disabled = true
 		return
+	battle.settlement_committed = true
 	_show_wave_rewards(run.gold - gold_before if battle.victory else 0,
 		int(run.shop.state.essence) - essence_before, profile.crystals - crystals_before)
 	if battle.victory:
@@ -1810,6 +1813,8 @@ func _settle() -> void:
 	_finish_battle()
 
 func _finish_battle() -> void:
+	if battle == null or not battle.settlement_committed:
+		return
 	for event: Dictionary in battle.audio_events:
 		Audio.instance.finish_combat(event.cue, (event.due - battle.elapsed - field.finish_animation_time) / _combat_delta(1.0 / 60.0) / 60.0)
 	var won := battle.victory
@@ -2382,7 +2387,10 @@ func _results() -> void:
 	var title := UI.label(run.result, 54, heading_tint, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(card, title, 30, 24, 750, 68)
-	var campaign := UI.label("%s  ·  %s" % [run.chapter_name(), run.difficulty], 23, UI.IVORY)
+	var campaign_detail := "%s  ·  %s" % [run.chapter_name(), run.difficulty]
+	if not won:
+		campaign_detail += "  ·  " + ("No lives remaining" if run.lives == 0 else "%s defeat ends the run" % run.wave_kind())
+	var campaign := UI.label(campaign_detail, 23, UI.IVORY)
 	campaign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(card, campaign, 30, 92, 750, 36)
 

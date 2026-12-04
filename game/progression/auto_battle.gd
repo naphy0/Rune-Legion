@@ -30,6 +30,7 @@ func _audio(cue: String, delay := 0.0) -> void:
 	if audio_enabled and audio_events.size() < 32:
 		audio_events.append({"cue": "combat/" + cue, "due": elapsed + delay})
 var finished := false
+var settlement_committed := false
 var victory := false
 var kills := 0
 var essence_kills := 0

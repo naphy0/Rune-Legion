@@ -124,6 +124,10 @@ func _draw() -> void:
 	var holes := _rects(targets + readable)
 	if watchtower_archer >= 0:
 		holes = _watchtower_holes()
+		if screen.field.dragging:
+			var field: Control = screen.field
+			var to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+			holes.append(to_guide * field.drag_guide_bounds())
 	elif absorption_pair.x >= 0:
 		holes = _rects(readable)
 		var field: Control = screen.field
@@ -147,7 +151,7 @@ func _draw() -> void:
 		if rect.has_area():
 			draw_rect(rect, Color("#090611a6"))
 	if watchtower_archer >= 0:
-		for hole: Rect2 in holes:
+		for hole: Rect2 in holes.slice(0, 2):
 			draw_rect(hole, UI.GOLD, false, 3)
 		if not screen.field.dragging:
 			_draw_drag_arrow(holes[0].get_center(), holes[1].get_center())

@@ -34,7 +34,8 @@ func _run() -> void:
 		var profile := Run.Profile.new("user://watchtower-lesson-%s.dat" % str(use_touch))
 		if not restarting:
 			check(profile.save_tutorial({
-				"completed": ["summon"], "skipped": [], "encountered": [], "skip_all": false
+				"completed": Tutorial.ids().filter(func(id): return id != LESSON),
+				"skipped": [], "encountered": [], "skip_all": false
 			}), "Store an existing tutorial record")
 		var screen := _campaign(profile)
 		await process_frame
@@ -52,6 +53,11 @@ func _run() -> void:
 			check(screen.guide.current.get("id") != LESSON, "A new campaign does not repeat the lesson")
 			check(screen.tutorial.replay(), "Replay Tutorial resets the progress through the existing API")
 			screen.refresh()
+			check(screen.guide.current.get("id") == LESSON, "Replay re-enables the Watchtower lesson")
+			for id in Tutorial.ids():
+				if id != LESSON:
+					screen.tutorial.resolve(id, true)
+			screen.refresh()
 		check(screen.guide.current.get("id") == LESSON and screen.guide.watchtower_archer == 1,
 			"The lesson activates for a deployed Archer and highlights two targets")
 		check(screen.guide._watchtower_holes().size() == 2, "The Archer and cabin have separate cutouts")
@@ -63,9 +69,16 @@ func _run() -> void:
 			await _drag(screen, 0, use_touch)
 			check(screen.run.watchtower_slot() < 0 and not screen.tutorial.is_done(LESSON),
 				"An unsuccessful Knight drop does not finish the lesson")
-			await _drag(screen, 1, use_touch)
-			check(screen.run.watchtower_slot() == 1 and LESSON in profile.tutorial.completed,
-				"A successful pointer drag completes the lesson")
+			var bounds: Rect2 = screen.field.watchtower_drop_bounds()
+			for fraction in [Vector2(0.05, 0.05), Vector2(0.95, 0.05), Vector2(0.05, 0.95), Vector2(0.95, 0.95)]:
+				await _drag(screen, 1, use_touch, bounds.position + bounds.size * fraction)
+				check(screen.run.watchtower_slot() == 1 and LESSON in profile.tutorial.completed,
+					"A cabin corner mounts the Archer and completes the lesson")
+				var field: Control = screen.field
+				var from: Vector2 = field._tower_platform() - Vector2(0, 28)
+				var to: Vector2 = field.ground_point(screen.run.deployment_position(1))
+				await _drag_between(field, from, to, use_touch)
+				check(screen.run.watchtower_slot() == -1, "The mounted Archer can dismount")
 		check(screen.guide.current.get("id") != LESSON, "A resolved lesson closes")
 		screen.queue_free()
 		await process_frame
@@ -75,20 +88,33 @@ func _run() -> void:
 	print("Watchtower tutorial (restart=%s): %d failures" % [restarting, failures])
 	quit(failures)
 
-func _drag(screen: Control, slot: int, use_touch: bool) -> void:
+func _drag(screen: Control, slot: int, use_touch: bool, destination := Vector2.INF) -> void:
 	var field: Control = screen.field
+	var from: Vector2 = field.ground_point(screen.run.deployment_position(slot))
+	var to: Vector2 = destination if destination.is_finite() else field.watchtower_drop_bounds().get_center()
+	await _drag_between(field, from, to, use_touch)
+	if slot == 0:
+		check(not field.tower_hover, "An ineligible drop leaves no preview")
+
+func _drag_between(field: Control, from: Vector2, to: Vector2, use_touch: bool) -> void:
 	var to_canvas := field.get_global_transform_with_canvas()
-	var from: Vector2 = to_canvas * field.ground_point(screen.run.deployment_position(slot))
-	var to: Vector2 = to_canvas * field.watchtower_drop_bounds().get_center()
-	await _pointer(from, use_touch, true)
+	await _pointer(to_canvas * from, use_touch, true)
 	var motion: InputEvent
 	if use_touch:
 		motion = InputEventScreenDrag.new()
 	else:
 		motion = InputEventMouseMotion.new()
 		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	await _send(motion, to)
-	await _pointer(to, use_touch, false)
+	await _send(motion, to_canvas * to)
+	if field.tower_hover:
+		var preview: Dictionary = field.preparation_units().back()
+		check(preview.visual_detached and not field.drag_guide_bounds().intersects(field.watchtower_drop_bounds()),
+			"The active drag preview stays above the scene and clear of the cabin preview")
+		var captures := OS.get_environment("RUNE_WATCHTOWER_PREVIEW")
+		if not captures.is_empty() and not FileAccess.file_exists(captures):
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(captures)
+	await _pointer(to_canvas * to, use_touch, false)
 
 func _pointer(point: Vector2, touch: bool, pressed: bool) -> void:
 	if touch:
