@@ -221,12 +221,9 @@ func _run() -> void:
 	screen._close()
 
 	var promoted := run.slot_for(recipient)
-	run.army[promoted].xp = 25
+	run.army[promoted].absorb_lv = run.promotion_threshold(promoted)
 	isolate(screen, "promotion")
-	var unit_point := field_point(screen, promoted)
-	await press(unit_point, true, touch)
-	await press(unit_point, false, touch)
-	await click(screen.promotion_button, touch)
+	screen.refresh()
 	await capture("promotion")
 	var option: String = run.promotion_options(promoted)[0].name
 	await click(control(screen.overlay, "Choose " + option), touch)

@@ -76,7 +76,7 @@ func toggle() -> void:
 		close()
 		return
 	if not is_instance_valid(sandbox):
-		if normal.rolling or normal.loading_transition or normal.progress_reset_pending:
+		if normal.rolling or normal.loading_transition or normal.progress_reset_pending or normal.growth_dialog:
 			return
 		if DirAccess.make_dir_recursive_absolute(Access.DIRECTORY) != OK:
 			normal.status("Could not create the developer save directory.")
@@ -91,7 +91,7 @@ func toggle() -> void:
 		sandbox.developer_session = true
 		# A sibling keeps the developer screen independent of the suspended campaign.
 		get_tree().root.add_child(sandbox)
-	if sandbox.rolling or sandbox.loading_transition or sandbox.progress_reset_pending:
+	if sandbox.rolling or sandbox.loading_transition or sandbox.progress_reset_pending or sandbox.growth_dialog:
 		return
 	sandbox.field.cancel_pointer()
 	sandbox.process_mode = Node.PROCESS_MODE_DISABLED
@@ -112,6 +112,7 @@ func close() -> void:
 	if is_instance_valid(sandbox):
 		sandbox.process_mode = Node.PROCESS_MODE_INHERIT
 		Audio.instance.pause_combat(sandbox.paused)
+		sandbox.refresh()
 	_update_badge()
 
 func exit_admin() -> void:
@@ -398,8 +399,11 @@ func _set_character(summon: bool) -> void:
 	var placed := _run().set_character(_choice(kinds), _choice(rarities), int(level.value), form.x, form.y, slot)
 	_result(placed >= 0, "Character saved.", "Select the unit's class and a valid evolution.")
 	if placed >= 0:
-		_sync_units(placed)
-		_load_unit()
+		if _run().next_promotion() >= 0:
+			close()
+		else:
+			_sync_units(placed)
+			_load_unit()
 
 func _formation(action: String, input: SpinBox) -> void:
 	if _prep():

@@ -22,10 +22,6 @@ func _settlement_grid(board: Array) -> Array:
 func free_spin() -> bool:
 	return (unlimited_spins or not forced_board.is_empty()) and Access.isolated(self)
 
-# The explicit appearance picker may leave a high-level unit at an earlier star.
-func next_promotion() -> int:
-	return -1 if Access.isolated(self) else super.next_promotion()
-
 func set_character(kind: String, rarity: String, level: int, evolution: int, branch: int, slot := -1) -> int:
 	if not Access.isolated(self) or not can_manage_cores():
 		return -1

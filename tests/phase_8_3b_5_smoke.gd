@@ -19,6 +19,7 @@ func _run() -> void:
 	run.start_campaign("whispering_forest", "Easy")
 	run.wave = run.wave_limit()
 	run._spin_transaction(JOKERS, -1)
+	run.army[0].absorb_lv = 12
 	for slot in range(1, 5):
 		run.army[slot] = Run.new_recruit(run.pools["Knight:N"][0])
 	var screen := Screen.instantiate()
@@ -37,6 +38,8 @@ func _run() -> void:
 	check(run.slot_for(donor) == 1 and screen.forced_absorption, "Cancel preserves donor and weighted overflow")
 	_drag(screen, 1, 0)
 	_confirm(screen, target, donor)
+	check(screen.growth_dialog, "Normal campaign absorption automatically opens the evolution")
+	_press(screen.overlay, "Choose Arcane Showman")
 	await process_frame
 	check(not screen.capacity_notice.visible and run.occupied_slots() == 5 and not screen.forced_absorption,
 		"Resolving overflow removes the warning and absorption requirement")
@@ -44,7 +47,7 @@ func _run() -> void:
 	screen.queue_free()
 	root.get_node("GameAudio").stop_all()
 	await create_timer(0.25).timeout
-	print("Phase 8.3B.5: %d failures" % failures)
+	print("Phase 8.3B.5 and 8.3B.5.1: %d failures" % failures)
 	quit(failures)
 
 func _warning(screen: Control) -> void:
@@ -78,22 +81,17 @@ func _admin(normal: Control) -> void:
 	run.start_campaign("whispering_forest", "Easy")
 	screen._resume_campaign()
 	_summon(admin, Run.Jester.CLASS, 16, 0)
+	check(not is_instance_valid(admin.get("sheet")) and screen.growth_dialog, "Admin summon opens the mandatory evolution automatically")
+	_press(screen.overlay, "Choose Chaos Harlequin")
+	check(run.hero_at(0).subclass == "Chaos Harlequin", "Choose Jester evolution through the shared popup")
+
+	admin.toggle()
 	_summon(admin, "Knight", 1, 0)
 	_summon(admin, "Knight", 1, 0)
 	admin.close()
-
 	screen.absorb_button.pressed.emit()
 	var jester_key := run.unit_key(0)
 	var donor := run.unit_key(1)
-	_drag(screen, 1, 0)
-	check(screen.action_notice.visible and screen.action_notice.body.text.contains("recipient’s pending evolution") and
-		screen.absorb_target.is_empty() and run.slot_for(donor) == 1, "Pending Admin evolution blocks transfer with a readable reason")
-	screen._pick(0)
-	check(screen.absorption_mode, "Selecting a promotion-ready Jester preserves manual absorption mode")
-	screen.promotion_button.pressed.emit()
-	_press(screen.overlay, "Choose Chaos Harlequin")
-	check(run.hero_at(0).subclass == "Chaos Harlequin" and screen.absorption_mode, "Choose evolution and resume manual absorption")
-
 	run.army[1].locked = true
 	_drag(screen, 1, 0)
 	check(screen.action_notice.body.text.contains("Unlock the source"), "Locked donor explains the block")
@@ -134,6 +132,22 @@ func _admin(normal: Control) -> void:
 	_drag(screen, 1, 0)
 	_confirm(screen, jester_key, duplicate)
 	check(run.army_count() == 1 and run.occupied_slots() == 2, "Duplicate Jester transfer frees two slots")
+	check(screen.growth_dialog, "Admin absorption automatically opens the evolution")
+	if screen.growth_dialog:
+		_press(screen.overlay, "Choose Phantom Maestro")
+
+	admin.toggle()
+	_summon(admin, "Knight", 1, 0)
+	admin.level.value = 12
+	_press(admin.sheet, "Apply to selected")
+	check(screen.growth_dialog and not is_instance_valid(admin.get("sheet")), "Admin level edit opens the mandatory evolution")
+	_press(screen.overlay, "Choose Royal Guardian")
+	check(screen.growth_dialog and run.hero_at(1).visual_stage == 1, "Second earned threshold queues immediately")
+	_press(screen.overlay, "Choose Divine Guardian")
+	check(not screen.growth_dialog and run.hero_at(1).visual_stage == 2 and screen.absorption_mode,
+		"Ordinary Admin evolution queue completes and restores manual absorption")
+	for button: Button in screen.hero_panel.find_children("*", "Button", true, false):
+		check(button.text != "Upgrade", "Inspection has no manual Upgrade button")
 	admin.exit_admin()
 	await process_frame
 

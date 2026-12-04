@@ -1,0 +1,22 @@
+# Phase 8.3B.5.1 audit
+
+## Admin and campaign evolution
+
+The sandbox previously returned an empty pending-evolution queue while the shared absorption check still enforced each character’s thresholds. The inspection button was the only route to a blocked evolution in that situation. Both modes now use the campaign queue. An Admin summon or edit that leaves an earned evolution closes the Admin sheet and presents the same mandatory choices as a campaign absorption. Preparation refreshes present the next queued choice after each selection. The inspection panel has Absorb and Reels controls.
+
+The audit also found intentional sandbox differences. The developer campaign uses separate save paths, skips the interactive tutorial, pauses while the Admin sheet is open, and keeps direct form selection, level and loadout edits, forced Joker boards, free spins, stage and roster tools, battle fixtures, and God Mode. Direct form selection applies the matching thresholds and may still leave a later choice pending. Normal and developer combat share the same damage and absorption calculations, with the isolated God Mode guard as an explicit exception.
+
+## Approved combat VFX inventory
+
+Reviewed the active asset tree, available Git history, Phase 6.10D/6.10F provenance, class effect manifests, and workspace attachments. The generic premium images have documented gameplay assignments. The supplied files and records contain no manifest or approval reference tying them to the six exact requested package names. No new VFX was integrated.
+
+| Requested effect | Exact package and closest verified asset | Existing gameplay integration and fallback |
+| --- | --- | --- |
+| Protective Shield Bubble V2 | Exact package unverified. [Premium shield crest](../../assets/visuals/premium/combat_effects/shield.png) is the documented Phase 6.10 shield image. Its artwork depicts a shield crest. | Premium art briefly accompanies shield and protection events, including Divine Barrier or Aegis activation and damage absorption. A procedural fill and outline represent sustained non-Tank protection. Tank guard uses its own [class art](../../assets/visuals/animation/class_vfx/tank/special.png) and animation. |
+| Healing Magic Circle | Exact package unverified. [Premium healing art](../../assets/visuals/premium/combat_effects/healing.png) is the documented Phase 6.10 healing treatment. | Healing Spring regeneration and eligible healing events use the premium treatment. The Healer also has dedicated class art. Regeneration falls back to procedural particles when no premium illustration is drawn. |
+| Attack Buff Aura | Exact package unverified. No dedicated matching texture located. | The legacy attack-speed relic emits a procedural ring at encounter start and a trail on attack. Tactical War Drum and other speed modifiers change attack cadence. Jester’s support cast has separate burst feedback. |
+| Shield Break | Exact package unverified. No dedicated matching texture located. The premium shield crest is reused on shield events. | Depleting a relic shield or a chalice shield can emit a shield event with phase `break`. Radial lines and an arc provide the break treatment. Shattered Aegis can emit a separate shield transfer event when a qualifying shield is consumed. |
+| Hunter’s Mark | Exact package unverified. No matching combat texture located. The Tactical Shop uses the [Ricochet Crystal icon](../../assets/visuals/relics/ricochet_crystal.webp). | The equipped skill makes allied ranged attackers prioritize higher-HP foes and can grant ranged damage according to rank. It emits no dedicated mark art or procedural marker. |
+| Phoenix Revival | Exact package unverified. [Premium revival art](../../assets/visuals/premium/combat_effects/revival.png) is the documented Phoenix Feather treatment. | A spent Phoenix Feather or Phoenix Egg charge revives an eligible fallen ally. The revival emits the premium treatment when decorative effects are enabled. Procedural wings and particles are the fallback. |
+
+Please upload the approved originals or provide a manifest that maps the approved versions to these files: **Protective Shield Bubble V2**, **Healing Magic Circle**, **Attack Buff Aura**, **Shield Break**, **Hunter’s Mark**, and **Phoenix Revival**. If any are animated, include their frame order, timing, and anchor metadata so the runtime implementation can preserve the authored playback.

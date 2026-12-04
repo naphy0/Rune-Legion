@@ -125,7 +125,6 @@ var tutorial_absorption_levels := 0
 var absorption_mode := false
 var manual_absorption := false
 var forced_absorption := false
-var promotion_button: Button
 var growth_dialog := false
 var covered_focus: Array[Control] = []
 const UNIT_SKILL_ICONS := {
@@ -336,11 +335,10 @@ func _ready() -> void:
 		effect.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		place(card, effect, 67, 31, 228, 41)
 		inspection_cards.append({"card": card, "icon": icon, "title": title, "effect": effect})
-	promotion_button = prep_button(hero_panel, "Upgrade", _show_promotion, Rect2(16, 607, 101, 38), "gold")
-	inspection_absorb_button = prep_button(hero_panel, "Absorb", _choose_absorption, Rect2(121, 607, 93, 38), "magic")
-	return_button = prep_button(hero_panel, "Reels", _show_machine, Rect2(218, 607, 103, 38))
+	inspection_absorb_button = prep_button(hero_panel, "Absorb", _choose_absorption, Rect2(16, 607, 148, 38), "magic")
+	return_button = prep_button(hero_panel, "Reels", _show_machine, Rect2(174, 607, 147, 38))
 	return_button.tooltip_text = "Return to reels"
-	for control: Button in [promotion_button, inspection_absorb_button, return_button]:
+	for control: Button in [inspection_absorb_button, return_button]:
 		control.add_theme_font_size_override("font_size", 16)
 	_show_machine()
 
@@ -593,7 +591,7 @@ func refresh() -> void:
 		notice_body = "%d %s over capacity.\nAbsorb an ally or fight." % [overflow, "slot" if overflow == 1 else "slots"]
 	elif battle == null and pending_promotion:
 		notice_title = "Evolution ready"
-		notice_body = "Select the highlighted character to choose an evolution."
+		notice_body = "Choose the next evolution before continuing."
 	if battle == null and run.has_jester_reserves():
 		if notice_title.is_empty():
 			notice_title = "Jester reserves"
@@ -666,6 +664,14 @@ func refresh() -> void:
 		grid.clover_cell = int(run.cores.state.clover) if run.cores.equipped("fortune_clover") and run.cores.available("fortune_clover") else -1
 		grid.show_symbols(run.grid, grid.wins if grid.symbols == run.grid else [], -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
+	if preparing and not reviewing and battlefield_enabled and gameplay_canvas.visible and can_process():
+		_open_pending_evolution(promotion_slot)
+
+func _open_pending_evolution(slot: int) -> void:
+	if slot < 0 or growth_dialog or is_instance_valid(overlay):
+		return
+	selected = slot
+	_show_promotion()
 
 func _refresh_boss_panel() -> void:
 	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
@@ -751,7 +757,7 @@ func _update_tutorial() -> void:
 	var anchors := {"hud": hud, "spin": spin_button if machine.visible else reels_return,
 		"formation": field, "wave": wave_button, "overflow_field": field, "nudge": nudge_buttons[1], "battle": wave_button,
 		"absorb": absorb_button, "absorb_drag": field, "shop": shop_button,
-		"research": research_button, "cores": core_panel.sockets[0], "promotion": promotion_button if promotion_button.is_visible_in_tree() and not promotion_button.disabled else field}
+		"research": research_button, "cores": core_panel.sockets[0], "promotion": field}
 	for socket in core_panel.sockets:
 		if not socket.disabled:
 			anchors.cores = socket if machine.visible else reels_return
@@ -968,7 +974,6 @@ func _refresh_character_panel(preparing: bool) -> void:
 	lock_button.tooltip_text = "Unlock character" if hero.locked else "Protect character"
 	lock_button.modulate = UI.GOLD if hero.locked else Color.WHITE
 	var can_promote := not run.promotion_options(slot).is_empty()
-	promotion_button.disabled = not preparing or not can_promote or pending
 	inspection_absorb_button.disabled = not preparing or can_promote or pending
 	inspection_absorb_button.text = "Stop" if absorption_mode else "Absorb"
 	return_button.disabled = pending
@@ -1272,7 +1277,6 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 			refresh()
 		return
 	_close()
-	growth_dialog = false
 	source_key = ""
 	selected = run.slot_for(target)
 	absorb_target = ""
@@ -1289,12 +1293,10 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	_show_harvest(run.last_harvest)
 	status("Source absorbed. +%d Absorb LV." % gain)
 	refresh()
-	var next := run.next_promotion()
-	if next >= 0:
-		selected = next
-		_show_promotion()
 
 func _show_promotion() -> void:
+	if growth_dialog:
+		return
 	var options := run.promotion_options(selected)
 	if options.is_empty():
 		return
@@ -1339,17 +1341,12 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 		status("Promotion could not be saved.")
 		return
 	_close()
-	growth_dialog = false
 	selected = run.slot_for(key)
 	status("Promoted to %s." % run.hero_at(selected).subclass)
 	Audio.instance.sfx("progression/evolve")
 	field.celebrate(selected, UI.GOLD)
 	_tutorial_event("promotion")
 	refresh()
-	var next := run.next_promotion()
-	if next >= 0:
-		selected = next
-		_show_promotion()
 
 func _lock() -> void:
 	if selected >= 0 and not run.army[selected].is_empty():
@@ -1864,6 +1861,7 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
+	growth_dialog = false
 	context_tooltip.dismiss_inspection()
 	quit_dialog = false
 	if guide != null:
@@ -2188,10 +2186,6 @@ func _resume_campaign() -> void:
 	elif run.has_core_offer():
 		refresh()
 		core_panel.show_offer()
-	elif run.next_promotion() >= 0:
-		selected = run.next_promotion()
-		refresh()
-		_show_promotion()
 	else:
 		refresh()
 

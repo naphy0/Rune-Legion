@@ -65,9 +65,10 @@ func _admin(screen: Control) -> void:
 	for form in admin.forms.item_count:
 		admin.forms.select(form)
 		var expected: String = ["Jester", "Chaos Harlequin", "Arcane Showman", "Phantom Maestro", "Grand Illusionist"][form]
-		admin.level.value = 30
+		var level: int = [1, 16, 16, 28, 28][form]
+		admin.level.value = level
 		admin._set_character(true)
-		check(run.hero_at(form).subclass == expected and run.hero_at(form).level == 30, "Admin summon and level: " + expected)
+		check(run.hero_at(form).subclass == expected and run.hero_at(form).level == level, "Admin summon and level: " + expected)
 	check(run.occupied_slots() == 10 and run.combat_slots().size() == 1, "Five Jesters occupy ten slots and one fights")
 	check(run.give_imprint(0, "echo_thread", 2, -1) and run.army[0].imprint_ranks.echo_thread == 2,
 		"Admin grants inherited Imprint to Jester")
@@ -120,6 +121,7 @@ func _layouts(screen: Control) -> void:
 		screen._close()
 		run.army[0].id = run.pools["Jester:Special"][0]
 		run.army[0].absorb_lv = 16
+		run.army[1].id = run.pools["Knight:N"][0]
 		run.army[1].absorb_lv = 5
 		run.army[0].promotions.clear()
 		run.army[1].promotions.clear()
