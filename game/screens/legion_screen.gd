@@ -1,5 +1,6 @@
 extends Control
 
+const Jester := preload("res://game/progression/jester.gd")
 const Display := preload("res://game/components/unit_display.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const HeroTile := preload("res://game/components/hero_tile.gd")
@@ -428,7 +429,7 @@ func _roster() -> void:
 		var preview := hero.duplicate()
 		preview.rank = 1
 		tile.setup(preview, ATLASES[int(hero.portrait) / 6], false)
-		var locked: bool = not profile.rarity_unlocked(CONFIG.rarities.find(hero.rarity)) or not profile.faction_unlocked(hero.faction)
+		var locked: bool = hero.rarity != Jester.RARITY and (not profile.rarity_unlocked(CONFIG.rarities.find(hero.rarity)) or not profile.faction_unlocked(hero.faction))
 		if locked:
 			tile.modulate = Color("#8d849a")
 		tile.pressed.connect(_show_hero.bind(hero, locked))
@@ -442,6 +443,8 @@ func _show_hero(hero: Dictionary, locked: bool) -> void:
 	_place(panel, tile, 35, 170, 420, 420)
 	_place(panel, UI.label("%s\nHP %d   •   ATK %d   •   DEF %d   •   SPD %d" % [
 		hero.ability, hero.hp, hero.attack, hero.defense, hero.speed], 32), 500, 178, 900, 140)
+	if hero.rarity == Jester.RARITY:
+		_place(panel, UI.label("Three Jokers on a payline · 2 army slots · One Jester per battle\n" + Jester.description(Jester.CLASS), 24), 500, 406, 900, 205)
 	var back := UI.button("Return to Codex")
 	back.pressed.connect(_roster)
 	_place(panel, back, 500, 335, 290, 58)

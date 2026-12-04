@@ -3,7 +3,7 @@ extends Button
 const Display := preload("res://game/components/unit_display.gd")
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
-const TINTS := {"N": Display.RARITIES.N[1], "R": Display.RARITIES.R[1], "SR": Display.RARITIES.SR[1], "SSR": Display.RARITIES.SSR[1], "UR": Display.RARITIES.UR[1]}
+const TINTS := {"N": Display.RARITIES.N[1], "R": Display.RARITIES.R[1], "SR": Display.RARITIES.SR[1], "SSR": Display.RARITIES.SSR[1], "UR": Display.RARITIES.UR[1], "Special": Display.RARITIES.Special[1]}
 
 var rarity_color := Color("#514265")
 

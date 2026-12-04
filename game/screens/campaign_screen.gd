@@ -138,7 +138,8 @@ const BASE_SKILLS := {
 	"Mage": "Spells pierce part of the enemy’s armor",
 	"Assassin": "Rapid close-range attacks",
 	"Healer": "Restores health to injured allies",
-	"Tank": "Draws attacks toward the frontline"
+	"Tank": "Draws attacks toward the frontline",
+	"Jester": "Rune Card · Ranged magical damage"
 }
 var rolling := false
 var paused := false
@@ -545,7 +546,7 @@ func refresh() -> void:
 	var promotion_slot := run.next_promotion()
 	var pending_promotion := promotion_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
-	hud.text = "Army  %d / %d" % [run.army_count(), run.capacity]
+	hud.text = "Army slots  %d / %d" % [run.occupied_slots(), run.capacity]
 	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
 	lives_label.tooltip_text = "%d lives remaining" % run.lives
 	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
@@ -563,9 +564,11 @@ func refresh() -> void:
 	cascade_label.visible = not starter_button.visible
 	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
-	overflow_label.text = "%d over capacity · Absorb an ally or fight" % overflow if overflow > 0 and battle == null else ""
+	overflow_label.text = "%d slots over capacity · Absorb an ally or fight" % overflow if overflow > 0 and battle == null else ""
 	if pending_promotion and overflow == 0:
 		overflow_label.text = "Promotion ready · Select the highlighted character"
+	if battle == null and run.has_jester_reserves():
+		overflow_label.text += ("  ·  " if not overflow_label.text.is_empty() else "") + "One Jester fights · Absorb duplicates"
 	if odds_panel.visible:
 		_update_odds()
 	spin_button.text = "Spin  ·  Free (Admin)" if run.free_spin() else "Spin  ·  %d Gold" % run.spin_cost()
@@ -932,12 +935,24 @@ func _refresh_character_panel(preparing: bool) -> void:
 	character_name.text = Display.unit_name(hero)
 	character_name.tooltip_text = Display.unit_name(hero)
 	character_rarity.text = "%s  %s" % [Display.rarity_label(hero.rarity), "★".repeat(hero.stars)]
+	if hero["class"] == Run.Jester.CLASS:
+		character_rarity.text += " · 2 slots"
 	character_rarity.modulate = Color(Display.RARITIES[hero.rarity][1])
 	character_level_text.text = "Absorb LV %d%s" % [hero.level, " · Evolution ready" if can_promote else ""]
 	var native_text := run.imprint_text(hero.native_imprint, hero.native_rank)
+	character_stats.size.y = 460 if hero["class"] == Run.Jester.CLASS else 345
+	detail.size.y = character_stats.size.y - 20
 	detail.text = _character_text(hero) + "\n\nNative · " + native_text
 	character_native_text.text = "Native · " + Growth.DATA.imprints[hero.native_imprint].name
 	character_native_text.tooltip_text = native_text
+	if hero["class"] == Run.Jester.CLASS:
+		var passive := "Rune Card · 100% ATK magic\nTrickster’s Luck · Every 4th attack weakens enemy damage by 15% for 3s"
+		var special := Run.Jester.description(hero.subclass)
+		detail.text = _character_text(hero) + "\n\n" + passive + "\n\n" + special
+		character_native_text.text = "Rune Card · Trickster’s Luck"
+		character_native_text.tooltip_text = passive + "\n\n" + special + "\n\nInheritable · " + native_text
+		if slot not in run.combat_slots():
+			character_name.tooltip_text += " · Reserve duplicate"
 	if imprint_panel.visible:
 		character_stats.hide()
 		_refresh_source_imprints(run.hero_at(run.slot_for(donor)), review, pending)
@@ -1256,11 +1271,13 @@ func _show_promotion() -> void:
 		place(column, Art.image(Art.premium_reward_icon("promotion")), 13, 16, 37, 37)
 		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
 		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
-		place(column, UI.label("Passive   +%d%% %s" % [
-			roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 111, 331, 44)
-		var effect := UI.label(Growth.effect_text(option), 21)
+		var is_jester: bool = hero["class"] == Run.Jester.CLASS
+		if not is_jester:
+			place(column, UI.label("Passive   +%d%% %s" % [
+				roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 111, 331, 44)
+		var effect := UI.label(Run.Jester.description(option.name) if is_jester else Growth.effect_text(option), 21)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		place(column, effect, 16, 159, 331, 96)
+		place(column, effect, 16, 110 if is_jester else 159, 331, 145 if is_jester else 96)
 		var branch: int = index if tier == 0 else run.army[selected].promotions[0]
 		choices.append(button(column, "Choose " + option.name, _commit_promotion.bind(key, tier, branch), 16, 265, 331, "gold"))
 	var later := button(card, "Decide later", _stop_absorption, 25, 511, 230)
@@ -1435,7 +1452,9 @@ func _show_summons(results: Array) -> void:
 		copy.add_child(UI.label(result["class"], 22, UI.IVORY, true))
 		var rarity_text := Display.rarity_label(result.rarity)
 		var original: String = result.get("original_rarity", result.rarity)
-		if result.get("guaranteed_ur", false):
+		if result.rarity == Run.Jester.RARITY:
+			rarity_text += " · 2 slots · Three Jokers"
+		elif result.get("guaranteed_ur", false):
 			rarity_text += " · Jackpot guarantee"
 		elif original != result.rarity:
 			rarity_text = "%s → %s" % [Display.rarity_label(original), rarity_text]

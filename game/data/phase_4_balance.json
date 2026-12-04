@@ -25,6 +25,7 @@
     "Knight": {"range": 74, "period": 0.84, "motion": 175},
     "Archer": {"range": 380, "period": 0.94, "motion": 140},
     "Mage": {"range": 300, "period": 1.26, "motion": 135},
+    "Jester": {"range": 300, "period": 1.26, "motion": 135},
     "Assassin": {"range": 63, "period": 0.56, "motion": 240},
     "Healer": {"range": 400, "period": 1.1, "motion": 145},
     "Tank": {"range": 70, "period": 1.20, "motion": 125}

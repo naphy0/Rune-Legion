@@ -5,7 +5,8 @@ const RARITIES := {
 	"R": ["Rare", "#3eabff"],
 	"SR": ["Super Rare", "#bd6fff"],
 	"SSR": ["SSR", "#ffd052"],
-	"UR": ["Ultra Rare", "#ff4b52"]
+	"UR": ["Ultra Rare", "#ff4b52"],
+	"Special": ["Special", "#efb2ff"]
 }
 
 static func unit_name(hero: Dictionary) -> String:

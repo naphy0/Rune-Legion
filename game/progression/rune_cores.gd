@@ -184,6 +184,8 @@ func dispatch(event: Event, context: Dictionary = {}, only_id := "") -> void:
 		var core := definition(id)
 		if not available(id) or (core.has("requires_core") and not equipped(core.requires_core)):
 			continue
+		if context.get("special", false) and core.effect in ["twin", "triple", "absorption_guarantee"]:
+			continue
 		var conditions: Dictionary = core.get("conditions", {})
 		if conditions.has("paid_spin") and int(conditions.paid_spin) != state.wave_paid:
 			continue

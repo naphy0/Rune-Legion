@@ -25,7 +25,7 @@ func _run() -> void:
 	check(run.start_campaign("whispering_forest", "Easy"), "Start a campaign")
 	var ids := {}
 	var rarities := Run.Growth.RARITIES
-	for kind: String in Run.Growth.DATA.native_imprints:
+	for kind: String in Run.CATALOG.classes:
 		for index in rarities.size():
 			var rarity: String = rarities[index]
 			run.army[0] = recruit(run, "Knight", "N")

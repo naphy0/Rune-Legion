@@ -77,7 +77,7 @@ func _run() -> void:
 	run.grid = [Run.Cores.WILD, "Knight", "Knight", Run.Cores.WILD, "Knight", "Knight", Run.Cores.WILD, "Knight", "Knight"]
 	var wild_summons := run._resolve_lines(Run.board_lines(run.grid))
 	check(wild_summons.size() == 8 and wild_summons.back().rarity == "UR", "Wild supports mixed and all-Wild lines and jackpots")
-	check(wild_summons.all(func(unit): return unit["class"] in Run.CATALOG.classes), "Wild recruits existing classes")
+	check(wild_summons.filter(func(unit): return unit["class"] == Run.Jester.CLASS).size() == 1, "Only the all-Joker column recruits Jester")
 	check(run._resolve_lines(Run.board_lines(run.grid)).is_empty(), "Resolved lines cannot pay twice in one settlement")
 
 	run = fresh()

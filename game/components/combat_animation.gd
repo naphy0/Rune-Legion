@@ -22,8 +22,8 @@ static func visible_health(unit: Dictionary, time: float) -> float:
 		return unit.get("visual_hp_before", unit.hp)
 	return unit.hp
 
-static func archer_windup(unit: Dictionary, time: float) -> bool:
-	return unit.kind == "Archer" and is_equal_approx(unit.get("visual_windup_at", -INF), time)
+static func projectile_windup(unit: Dictionary, time: float) -> bool:
+	return unit.kind in ["Archer", "Jester"] and is_equal_approx(unit.get("visual_windup_at", -INF), time)
 
 static func state(unit: Dictionary, time: float) -> String:
 	if visible_health(unit, time) <= 0.0:
@@ -43,10 +43,10 @@ static func state(unit: Dictionary, time: float) -> String:
 		return "special"
 	if unit.has("ability_warning") or (cast_at >= action_at and time - cast_at < action_duration(unit)):
 		return "cast"
-	if archer_windup(unit, time):
+	if projectile_windup(unit, time):
 		return "special" if unit.get("visual_bow_special", false) else "ranged"
 	var duration := action_duration(unit)
-	if unit.kind == "Archer" and unit.get("visual_action", "") == "ranged":
+	if unit.kind in ["Archer", "Jester"] and unit.get("visual_action", "") == "ranged":
 		duration *= 1.0 - BOW_RELEASE
 	if time - action_at < duration:
 		return unit.visual_action
@@ -93,7 +93,7 @@ static var recent_frame_image: Image
 
 static func actor_for(unit: Dictionary) -> String:
 	if unit.friendly:
-		return ALLIES.get(unit.kind, "")
+		return "Jester" if unit.kind == "Jester" else ALLIES.get(unit.kind, "")
 	return ENEMIES.get(unit.get("art_id", ""), "")
 
 static func action_duration(unit: Dictionary) -> float:
@@ -152,9 +152,13 @@ static func _original_frame(actor: String, unit: Dictionary, pose: String, time:
 			var start: float = special_start(unit, time) if pose == "special" else unit.get("visual_action_at", time)
 			age = time - start
 			window = action_duration(unit)
-			if actor == "Archer" and pose in ["ranged", "special"]:
-				age = window * BOW_RELEASE + (-float(unit.visual_release_in) if archer_windup(unit, time) else age + 0.001)
+			if (actor == "Archer" and pose in ["ranged", "special"]) or (actor == "Jester" and pose == "ranged"):
+				age = window * BOW_RELEASE + (-float(unit.visual_release_in) if projectile_windup(unit, time) else age + 0.001)
 	var stage: int = unit.get("visual_stage", 0)
+	if actor == "Jester":
+		var clip: String = EVOLUTION_CLIPS.get(pose, "idle")
+		var appearance := "jester/base" if stage == 0 else Sprites.evolution_id(actor, unit.display_name, stage)
+		return sample(appearance, clip, age, window)
 	if stage > 0:
 		var evolved_clip: String = EVOLUTION_CLIPS.get(pose, "")
 		if evolved_clip.is_empty():
@@ -203,7 +207,7 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 		# The approved Tank attack and hurt art was rendered at a smaller scale.
 		if actor == "Tank" and clip in ["attack", "hurt"]:
 			height = 279.0
-		data.cache[index] = _cache_frame(image, row.anchor, height, ALLIES.has(actor) or actor.begins_with("appearances/"))
+		data.cache[index] = _cache_frame(image, row.anchor, height, ALLIES.has(actor) or actor.begins_with("appearances/") or actor.begins_with("jester/"))
 		# Release the decoded sheet as soon as all its frames are cached.
 		if data.cache.size() == data.frames.size():
 			_release_sheet(data.get("sheet_path", ""))
@@ -274,14 +278,15 @@ static func _load_original_clip(actor: String, clip: String) -> Dictionary:
 	var frames: Array[Dictionary] = []
 	var edges := PackedFloat32Array()
 	var duration := 0.0
-	for path: String in spec.frame_paths:
-		frames.append({"path": directory + path, "anchor": pivot})
-		duration += 1.0 / float(spec.fps)
+	for index in spec.frame_paths.size():
+		frames.append({"path": directory + spec.frame_paths[index], "anchor": pivot})
+		duration += float(spec.duration_ms[index]) / 1000.0 if spec.has("duration_ms") else 1.0 / float(spec.fps)
 		edges.append(duration)
-	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {}}
+	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {},
+		"standing_height": manifest.get("standing_height", STANDING_HEIGHT.get(actor, 0.0))}
 
 static func _load_clip(actor: String, clip: String) -> Dictionary:
-	if ALLIES.has(actor):
+	if ALLIES.has(actor) or actor.begins_with("jester/"):
 		return _load_original_clip(actor, clip)
 	var filename := clip if actor.begins_with("appearances/") else actor + "-" + clip
 	var path := SHEETS.path_join(actor).path_join(filename)

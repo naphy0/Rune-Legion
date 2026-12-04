@@ -5,7 +5,8 @@ const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 13
+const SAVE_VERSION := 14
+const Jester := preload("res://game/progression/jester.gd")
 const Campaign := Profile.Campaign
 const Store := Profile.Store
 
@@ -408,8 +409,32 @@ func can_spin() -> bool:
 func army_count() -> int:
 	return army.size() - army.count({})
 
+func occupied_slots() -> int:
+	var total := 0
+	for entry in army:
+		if not entry.is_empty():
+			total += int(CATALOG.heroes[entry.id].get("slots", 1))
+	return total
+
+func combat_slots() -> Array[int]:
+	var slots: Array[int] = []
+	var jester_deployed := false
+	for slot in army.size():
+		var entry := army[slot]
+		if entry.is_empty():
+			continue
+		if CATALOG.heroes[entry.id]["class"] == Jester.CLASS:
+			if jester_deployed:
+				continue
+			jester_deployed = true
+		slots.append(slot)
+	return slots
+
+func has_jester_reserves() -> bool:
+	return combat_slots().size() < army_count()
+
 func overflow() -> int:
-	return maxi(0, army_count() - capacity)
+	return maxi(0, occupied_slots() - capacity)
 
 func symbol_probability(index: int) -> float:
 	var weights := class_weights()
@@ -679,7 +704,8 @@ func rotate_core_section(section: int) -> Dictionary:
 	if not cores.equipped("tricksters_cube") or not cores.available("tricksters_cube"):
 		return {}
 	var before := snapshot().duplicate(true)
-	var previous := board_lines(grid)
+	var previous_board := grid.duplicate()
+	var previous := board_lines(previous_board)
 	var cells := [section, section + 1, section + 4, section + 3]
 	if int(cores.state.memory_cell) in cells:
 		return {}
@@ -690,7 +716,8 @@ func rotate_core_section(section: int) -> Dictionary:
 	cores.begin_action()
 	cores.activate("tricksters_cube", "Rotated four symbols.")
 	var wins := board_lines(grid)
-	var fresh := wins.filter(func(line): return line not in previous)
+	var fresh := wins.filter(func(line):
+		return line not in previous or (natural_class(grid, line) == Cores.WILD and natural_class(previous_board, line) != Cores.WILD))
 	var jackpot: bool = wins.size() == 8 and not cores.state.jackpot_paid
 	var eligible := wins if jackpot else fresh
 	var recruits := _resolve_lines(eligible, -1, wins, {}, jackpot, not jackpot)
@@ -871,19 +898,32 @@ func _resolve_lines(wins: Array, preferred := -1, nudge_board: Variant = null, p
 	var board := {"lines": matched.map(func(line: Array): return LINES.find(line)),
 		"fresh": [], "classes": {}, "bonus": [], "gold": 0}
 	var jackpot := forced_jackpot or (nudge_board == null and wins.size() == LINES.size())
+	var guarantee_line: Array = []
+	if jackpot:
+		for index in range(wins.size() - 1, -1, -1):
+			var candidate: Array = wins[index]
+			var kind := natural_class(grid, candidate)
+			if kind != Cores.WILD and not ((nudge_board == null or deduplicate) and credited_lines.has("%d:%s" % [LINES.find(candidate), kind])):
+				guarantee_line = candidate
+				break
 	for line: Array in wins:
 		var line_index := LINES.find(line)
 		var symbol := natural_class(grid, line)
 		if symbol == Cores.WILD:
-			var cache_key := str(line_index)
-			if not cores.state.wild_classes.has(cache_key):
-				cores.state.wild_classes[cache_key] = _pick_symbol()
-			symbol = cores.state.wild_classes[cache_key]
+			symbol = Jester.CLASS
 		var key := "%d:%s" % [line_index, symbol]
-		if (nudge_board == null or deduplicate) and credited_lines.has(key):
+		if (nudge_board == null or deduplicate or symbol == Jester.CLASS) and credited_lines.has(key):
 			continue
 		credited_lines[key] = true
 		board.fresh.append(line_index)
+		if symbol == Jester.CLASS:
+			var context := {"class": symbol, "line": line, "line_index": line_index, "gold": 0, "special": true}
+			cores.dispatch(Cores.Event.SUCCESSFUL_MATCHING_LINE, context)
+			gold += _payline_gold(int(context.gold))
+			summons.append(_place_summon(new_recruit(pools["Jester:Special"][0]), preferred, {
+				"class": symbol, "role": symbol, "rarity": Jester.RARITY, "original_rarity": Jester.RARITY,
+				"basis_points": 10000, "extra": false, "guaranteed_ur": false}))
+			continue
 		board.classes[symbol] = int(board.classes.get(symbol, 0)) + 1
 		var joker_assisted := line.any(func(cell): return grid[cell] == Cores.WILD) and line.any(func(cell): return grid[cell] != Cores.WILD)
 		var context := {"class": symbol, "line": line, "line_index": line_index, "gold": 0, "count": 1, "random": rng}
@@ -893,11 +933,11 @@ func _resolve_lines(wins: Array, preferred := -1, nudge_board: Variant = null, p
 		if golden:
 			cores.state.destiny = -1
 			cores.activate("golden_destiny", "Golden mark resolved.")
-		var better: bool = joker_assisted and cores.equipped("jokers_blessing") and cores.available("jokers_blessing") and not (jackpot and line == wins.back())
+		var better: bool = joker_assisted and cores.equipped("jokers_blessing") and cores.available("jokers_blessing") and line != guarantee_line
 		if better:
 			cores.activate("jokers_blessing", "Kept the better rarity roll.")
 		for index in int(context.count):
-			var guaranteed_ur: bool = jackpot and line == wins.back() and index == 0
+			var guaranteed_ur: bool = line == guarantee_line and index == 0
 			summons.append(_summon(symbol, base, distribution, preferred, index > 0, true, guaranteed_ur, golden and index == 0, better and index == 0))
 		if joker_assisted and cores.equipped("wild"):
 			board.bonus.append(symbol)
@@ -910,6 +950,8 @@ func _resolve_lines(wins: Array, preferred := -1, nudge_board: Variant = null, p
 				board.bonus.append(symbol)
 				paid_classes.echo_used = true
 			paid_classes[symbol] = true
+	if jackpot and guarantee_line.is_empty() and (forced_jackpot or not board.fresh.is_empty()):
+		summons.append(_summon(_pick_symbol(), base, distribution, preferred, false, true, true))
 	cores.dispatch(Cores.Event.BOARD_RESOLVED, board)
 	gold += _payline_gold(int(board.gold))
 	for symbol: String in board.bonus:
@@ -951,6 +993,11 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 	if not imprint.is_empty():
 		entry.imprints.append(imprint)
 		entry.imprint_ranks[imprint] = 1
+	return _place_summon(entry, preferred, {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
+		"original_rarity": rarity, "basis_points": 10000 if guaranteed_ur else roundi(float(distribution[index]) * 10000),
+		"extra": extra, "guaranteed_ur": guaranteed_ur})
+
+func _place_summon(entry: Dictionary, preferred: int, summon: Dictionary) -> Dictionary:
 	var slot := preferred if _valid_slot(preferred) and army[preferred].is_empty() else army.find({})
 	if slot < 0:
 		slot = army.size()
@@ -958,9 +1005,6 @@ func _summon(symbol: String, base: Array, distribution: Array, preferred: int, e
 	else:
 		army[slot] = entry
 	_place_new_recruit(entry, slot)
-	var summon := {"class": symbol, "role": CATALOG.heroes[entry.id].role, "rarity": final_rarity,
-		"original_rarity": rarity, "basis_points": 10000 if guaranteed_ur else roundi(float(distribution[index]) * 10000),
-		"extra": extra, "guaranteed_ur": guaranteed_ur}
 	cores.dispatch(Cores.Event.CHARACTER_SUMMONED, {"summon": summon, "slot": slot})
 	return summon
 
@@ -1123,8 +1167,11 @@ func absorb_value(source: int, target: int) -> int:
 	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
 		return 0
 	var donor := army[source]
+	var rarity: String = CATALOG.heroes[donor.id].rarity
 	@warning_ignore("integer_division")
 	var gain := 1 + int(donor.absorb_lv) / 3
+	if rarity == Jester.RARITY or CATALOG.heroes[army[target].id].rarity == Jester.RARITY:
+		gain = Jester.absorption_base(rarity) + int(donor.absorb_lv) - 1
 	for id: String in donor.imprints:
 		gain += Growth.unlocked_slots(Growth.DATA.imprints[id].rarity) + int(donor.imprint_ranks.get(id, 1)) - 1
 	return gain
@@ -1209,7 +1256,7 @@ func confirm_absorption(target_key: String, source_key: String, imprint := "", r
 	army[source] = {}
 	_trim_empty_slots()
 	cores.begin_action()
-	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class})
+	cores.dispatch(Cores.Event.ABSORPTION_COMPLETED, {"class": donor_class, "special": donor_class == Jester.CLASS})
 	var random_state := rng.state
 	last_harvest.clear()
 	if not defer_harvest:
@@ -1240,6 +1287,8 @@ func stat_growth(entry: Dictionary) -> Dictionary:
 	# Attack cadence uses the unrounded growth factor in Battle.attack_period.
 	multiplier.speed = 1.0
 	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]]
+	if CATALOG.heroes[entry.id]["class"] == Jester.CLASS:
+		return multiplier
 	for tier in entry.promotions.size():
 		var choice: Dictionary = options[tier][entry.promotions[tier]]
 		multiplier[choice.stat] *= 1.0 + float(choice.bonus)
@@ -1265,12 +1314,13 @@ func hero_at(slot: int) -> Dictionary:
 	hero.unit_skills = hero.imprint_skills.duplicate()
 	for id: String in hero.imprint_skills:
 		_add_effect(hero.combat_effects, imprint_effect(id, hero.imprint_skills[id]))
-	_add_effect(hero.combat_effects, imprint_effect(hero.native_imprint, hero.native_rank))
-	if not hero.unit_skills.has(hero.native_imprint):
-		hero.unit_skills[hero.native_imprint] = hero.native_rank
-	for tier in entry.promotions.size():
-		var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
-		_add_effect(hero.combat_effects, choice)
+	if hero["class"] != Jester.CLASS:
+		_add_effect(hero.combat_effects, imprint_effect(hero.native_imprint, hero.native_rank))
+		if not hero.unit_skills.has(hero.native_imprint):
+			hero.unit_skills[hero.native_imprint] = hero.native_rank
+		for tier in entry.promotions.size():
+			var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
+			_add_effect(hero.combat_effects, choice)
 	hero.hp = roundi(hero.hp * (1.0 + hero.combat_effects.get("fortitude", 0.0)) * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
 	hero.attack = roundi(hero.attack * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))
 	hero.defense = roundi(hero.defense * (1.0 + bonus("army_defense")) * (1.0 + bonus("promoted_defense") if not entry.promotions.is_empty() else 1.0))
@@ -1628,7 +1678,7 @@ func load_run() -> bool:
 	return false
 
 func _validate_run(data: Dictionary) -> bool:
-	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, SAVE_VERSION]:
+	if not Profile._integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, SAVE_VERSION]:
 		return false
 	if data.version < 7:
 		data.merge({"chapter_id": "", "modifier_id": "", "wave_essence": 0, "battle_id": "", "battle_seed": "", "rng_state": str(hash(data.get("run_id", "")))})
@@ -1815,6 +1865,11 @@ func _validate_run(data: Dictionary) -> bool:
 		data.rune_cores.merge(Cores.EXPANSION_DEFAULTS.duplicate(true))
 		if data.version < 13:
 			data.rune_cores.jackpot_paid = board_lines(data.grid).size() == 8
+		if data.version < 14 and data.rune_cores.get("wild_classes") is Dictionary:
+			for cache_key in data.rune_cores.wild_classes:
+				var ordinary: Variant = data.rune_cores.wild_classes[cache_key]
+				if cache_key is String and ordinary is String and data.credited_lines.has(cache_key + ":" + ordinary):
+					data.credited_lines[cache_key + ":" + Jester.CLASS] = true
 	if not cores.valid_state(data.get("rune_cores"), CATALOG.classes):
 		return false
 	var ongoing: bool = data.result.is_empty()

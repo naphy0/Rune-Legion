@@ -516,6 +516,7 @@
       "class": "Tank",
       "ability": "Iron Ward",
       "faction": "Veil Order"
-    }
+    },
+    {"rarity": "Special", "role": "Jester", "portrait": 8, "class": "Jester", "ability": "Chaos Deck", "faction": "Dawn Covenant", "hp": 295, "attack": 102, "defense": 27, "speed": 86, "slots": 2}
   ]
 }

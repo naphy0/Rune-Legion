@@ -1,0 +1,125 @@
+{
+  "anchor": [
+    320,
+    580
+  ],
+  "standing_height": 495,
+  "animations": {
+    "idle": {
+      "version": "V2",
+      "loop": true,
+      "duration_ms": [
+        180,
+        180,
+        180,
+        180,
+        180,
+        180
+      ],
+      "frame_paths": [
+        "frames/idle/01.png",
+        "frames/idle/02.png",
+        "frames/idle/03.png",
+        "frames/idle/04.png",
+        "frames/idle/05.png",
+        "frames/idle/06.png"
+      ]
+    },
+    "walk": {
+      "version": "V1",
+      "loop": true,
+      "duration_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "frame_paths": [
+        "frames/walk/01.png",
+        "frames/walk/02.png",
+        "frames/walk/03.png",
+        "frames/walk/04.png",
+        "frames/walk/05.png",
+        "frames/walk/06.png",
+        "frames/walk/07.png",
+        "frames/walk/08.png"
+      ]
+    },
+    "normal_attack": {
+      "version": "V1",
+      "loop": false,
+      "duration_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "frame_paths": [
+        "frames/normal_attack/01.png",
+        "frames/normal_attack/02.png",
+        "frames/normal_attack/03.png",
+        "frames/normal_attack/04.png",
+        "frames/normal_attack/05.png",
+        "frames/normal_attack/06.png",
+        "frames/normal_attack/07.png",
+        "frames/normal_attack/08.png"
+      ]
+    },
+    "special_attack": {
+      "version": "V1",
+      "loop": false,
+      "duration_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "frame_paths": [
+        "frames/special_attack/01.png",
+        "frames/special_attack/02.png",
+        "frames/special_attack/03.png",
+        "frames/special_attack/04.png",
+        "frames/special_attack/05.png",
+        "frames/special_attack/06.png",
+        "frames/special_attack/07.png",
+        "frames/special_attack/08.png",
+        "frames/special_attack/09.png",
+        "frames/special_attack/10.png",
+        "frames/special_attack/11.png",
+        "frames/special_attack/12.png"
+      ]
+    },
+    "hit": {
+      "version": "V1",
+      "loop": false,
+      "duration_ms": [
+        160,
+        160,
+        160,
+        160
+      ],
+      "frame_paths": [
+        "frames/hit_reaction/01.png",
+        "frames/hit_reaction/02.png",
+        "frames/hit_reaction/03.png",
+        "frames/hit_reaction/04.png"
+      ]
+    }
+  }
+}

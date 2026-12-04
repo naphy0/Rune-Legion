@@ -30,7 +30,7 @@ static func milestone(rarity: String, tier: int) -> int:
 	return int(thresholds[tier]) if tier < thresholds.size() else 0
 
 static func unlocked_slots(rarity: String) -> int:
-	return RARITIES.find(rarity) + 1
+	return 5 if rarity == "Special" else RARITIES.find(rarity) + 1
 
 static func level_growth(level: int) -> Dictionary:
 	var early := clampi(level - 1, 0, 29)

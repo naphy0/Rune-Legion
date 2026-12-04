@@ -226,10 +226,11 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 			var hero := run.hero_at(slot)
 			var multiplier := REGULAR_FACTOR * FRIENDLY_SCALE * COMBATANT_VISUAL_SCALE
 			var feet := anchor + Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
-			var frame := Motion.frame_for(Motion.ALLIES.get(hero["class"], ""), {
+			var unit := {
 				"kind": hero["class"], "display_name": hero.subclass, "visual_stage": hero.visual_stage,
 				"friendly": true, "slot": slot,
-			}, "idle", visual_time)
+			}
+			var frame := Motion.frame_for(Motion.actor_for(unit), unit, "idle", visual_time)
 			var bounds: Rect2
 			if frame.has("bounds"):
 				var local: Rect2 = frame.bounds
@@ -358,7 +359,7 @@ func _draw_premium_effects() -> Array[int]:
 	var drawn := illustrated.size()
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
-		if not _class_effect(event).is_empty():
+		if event.has("jester_burst") or not _class_effect(event).is_empty():
 			continue
 		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
 		var delay: float = event.get("impact_delay", 0.0)
@@ -667,6 +668,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		return
 	if fade <= 0.0:
 		return
+	if unit.get("jester_reserve", false):
+		flash = flash.lerp(Color("#b1a0ca"), 0.5)
 	var visual_factor := factor * COMBATANT_VISUAL_SCALE
 	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
 	point = ground_point(point)
@@ -888,6 +891,15 @@ func _draw_effect(effect: Dictionary) -> void:
 	if age >= delay + maxf(0.54, effect.get("visual_duration", 0.0)):
 		return
 	var target := _impact_point(effect)
+	if effect.has("jester_burst"):
+		var color: Color = effect.jester_burst
+		var progress := clampf(age / 0.54, 0.0, 1.0)
+		color.a *= 1.0 - progress
+		draw_arc(target, lerpf(24.0, 100.0, progress), 0.0, TAU, 36, color, 4.0, true)
+		for index in 6:
+			var offset := Vector2.from_angle(index * TAU / 6.0 + progress) * lerpf(20.0, 92.0, progress)
+			_draw_rune_card(target + offset, offset.angle(), color)
+		return
 	var kind := _class_effect(effect)
 	if not kind.is_empty():
 		_draw_class_effect(kind, effect, target, age, delay)
@@ -898,6 +910,9 @@ func _draw_effect(effect: Dictionary) -> void:
 		var travel := age / delay
 		var tip := source.lerp(target, travel)
 		var attacker: Dictionary = effect.get("source", {})
+		if attacker.get("kind") == "Jester":
+			_draw_rune_card(tip, (target - source).angle(), Color("#dbadff"))
+			return
 		if attacker.get("kind") == "Mage":
 			_draw_class_texture("Mage", "normal", tip, age, delay, 48.0, (target - source).angle())
 			return
@@ -918,3 +933,10 @@ func _draw_effect(effect: Dictionary) -> void:
 		return
 	var value := ("+" if effect.heal else "−") + str(effect.amount)
 	draw_string(ThemeDB.fallback_font, target + Vector2(12, -18 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)
+
+func _draw_rune_card(point: Vector2, angle: float, tint: Color) -> void:
+	var corners := PackedVector2Array()
+	for corner in [Vector2(-10, -6), Vector2(10, -6), Vector2(10, 6), Vector2(-10, 6)]:
+		corners.append(point + corner.rotated(angle))
+	draw_colored_polygon(corners, tint)
+	draw_circle(point, 2.5, Color(0.24, 0.08, 0.40, tint.a), true, -1, true)

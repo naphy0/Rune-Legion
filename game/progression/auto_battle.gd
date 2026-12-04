@@ -15,8 +15,9 @@ var skill_events: Array[Dictionary] = []
 const SKILL_FEEDBACK_TIME := 0.9
 const SPECIAL_VFX_TIME := 1.0
 const SPECIAL_EFFECTS := {"Knight": "strike", "Mage": "chain", "Assassin": "pierce", "Tank": "push"}
+const Jester := Run.Jester
 const ATTACK_AUDIO := {"Knight": "sword", "Archer": "body_hit_alt", "Mage": "magic_cast",
-	"Assassin": "dagger", "Healer": "magic_cast", "Tank": "shield"}
+	"Assassin": "dagger", "Healer": "magic_cast", "Tank": "shield", "Jester": "magic_cast"}
 
 var audio_enabled := false
 var audio_events: Array[Dictionary] = []
@@ -67,7 +68,8 @@ func _init(run: Run, preview := false) -> void:
 		attempt_id = run.battle_id
 		rng.seed = int(run.battle_seed)
 		relic_rng.seed = hash(run.battle_seed + ":relic")
-	for slot in run.army.size():
+	var combat_slots := run.combat_slots()
+	for slot in range(run.army.size()) if preview else combat_slots:
 		var hero := run.hero_at(slot)
 		if hero.is_empty():
 			continue
@@ -84,6 +86,9 @@ func _init(run: Run, preview := false) -> void:
 			"cooldown": 0.25, "boss": false, "modifiers": modifiers, "unit_skills": hero.unit_skills,
 			"attack_count": 0, "imprint_shield": hero.hp * (modifiers.get("barrier", 0.0) + starting_barrier)
 		})
+		if hero["class"] == Jester.CLASS:
+			units.back().jester_due = Jester.SPECIALS[hero.subclass].cooldown
+			units.back().jester_reserve = slot not in combat_slots
 	tactical = Tactical.new(run, units)
 	if not run.chapter_id.is_empty():
 		_build_encounter(run)
@@ -248,7 +253,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 				_summon_enemy(unit)
 	if cast.radius <= 0:
 		return
-	var damage := float(unit.attack) * (1.10 if cast.ability == "sandstorm" or cast.phase == 2 else 0.72)
+	var damage := Jester.damage_factor(unit, elapsed) * float(unit.attack) * (1.10 if cast.ability == "sandstorm" or cast.phase == 2 else 0.72)
 	for structure in tactical.structures:
 		if (structure.id in ["decoy_dummy", "reinforced_barricade", "wooden_watchtower"] or structure.id in Tactical.NEW_STRUCTURES) and Vector2(structure.position).distance_to(cast.point) <= float(cast.radius):
 			_damage(structure, damage * (1.0 + enemy_magic))
@@ -320,6 +325,7 @@ func advance(dt: float) -> void:
 				_enemy_ability(unit)
 			if not unit.friendly:
 				attack_speed *= tactical.slow_factor(unit, elapsed, false)
+			attack_speed *= 1.0 + Jester.effect(unit, "jester_haste", elapsed)
 			unit.cooldown -= dt * speed * attack_speed
 			_act(unit, dt * speed, speed * attack_speed)
 	units.append_array(reinforcements)
@@ -330,6 +336,12 @@ func advance(dt: float) -> void:
 	victory = finished and allies and not foes
 
 func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
+	if unit.has("jester_cast"):
+		if elapsed >= float(unit.jester_cast.due):
+			_jester_special(unit)
+		return
+	if unit.kind == Jester.CLASS and elapsed - unit.get("visual_special_at", -INF) < CombatAnimation.action_duration(unit):
+		return
 	var target := {}
 	var healing := false
 	if unit.kind == "Healer":
@@ -352,7 +364,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 				return
 			tactical.leave_tower()
 		if not unit.friendly:
-			dt *= tactical.slow_factor(unit, elapsed, true)
+			dt *= tactical.slow_factor(unit, elapsed, true) * (1.0 - Jester.effect(unit, "jester_slow", elapsed))
 		else:
 			dt *= 1.0 + tactical.value("runic_boots")
 			if elapsed < 8.0 and unit.kind in ["Knight", "Tank"]:
@@ -372,10 +384,18 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 				unit.visual_walk_started = elapsed
 			unit.visual_move_at = elapsed
 		return
+	if elapsed >= unit.get("jester_due", INF):
+		var special: Dictionary = Jester.SPECIALS[unit.display_name]
+		var card: Dictionary = Jester.CARDS[rng.randi_range(0, Jester.CARDS.size() - 1)] if unit.visual_stage == 0 else special
+		unit.visual_special_at = elapsed
+		unit.jester_due = elapsed + float(special.cooldown)
+		unit.jester_cast = {"due": elapsed + CombatAnimation.action_duration(unit) * Jester.RELEASE_FRACTION,
+			"card": card, "point": end}
+		return
 	if unit.friendly and unit.kind == "Archer":
 		unit.visual_bow_special = unit.modifiers.get("opening_strike", 0.0) > 0.0 and target.hp > target.max_hp * 0.75
 	if unit.cooldown > 0:
-		if unit.kind == "Archer" and not healing and cooldown_rate > 0:
+		if unit.kind in ["Archer", Jester.CLASS] and not healing and cooldown_rate > 0:
 			var remaining: float = unit.cooldown / cooldown_rate
 			if remaining <= CombatAnimation.action_duration(unit) * CombatAnimation.BOW_RELEASE:
 				unit.visual_windup_at = elapsed
@@ -397,7 +417,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		_audio(ATTACK_AUDIO.get(unit.kind, "body_hit_alt"))
 	var shot: bool = unit.visual_action in ["ranged", "cast"] and ranged
 	var impact_delay := CombatAnimation.PROJECTILE_TIME if shot else 0.0
-	var impact := "magic_impact" if unit.visual_action == "cast" else ("arrow_impact" if shot else "")
+	var impact := "magic_impact" if unit.visual_action == "cast" or unit.kind == Jester.CLASS else ("arrow_impact" if shot else "")
 	var visual_duration := CombatAnimation.action_duration(unit)
 	if healing:
 		var offered: float = float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0))
@@ -431,13 +451,14 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			attack *= 0.58
 		if not unit.friendly and unit.kind == "Mage":
 			attack *= 1.0 + enemy_magic
+		attack *= Jester.damage_factor(unit, elapsed)
 		if elapsed < unit.get("weakened_until", 0.0):
 			attack *= 0.72
 		if target.hp < target.max_hp * float(Run.Growth.DATA.imprints.execution.threshold):
 			attack *= 1.0 + unit.modifiers.get("execution", 0.0)
 		if target.boss:
 			attack *= 1.0 + unit.modifiers.get("hunter", 0.0)
-		var armor := float(target.defense) * (0.45 if unit.kind == "Mage" else 1.0)
+		var armor := float(target.defense) * (0.45 if unit.kind in ["Mage", Jester.CLASS] else 1.0)
 		var pierce: float = clampf(unit.modifiers.get("pierce", 0.0), 0.0, 1.0)
 		armor *= 1.0 - pierce
 		amount = maxf(1.0, attack * 100.0 / (100.0 + armor))
@@ -450,6 +471,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		var primary_amount := amount * (1.0 + buildup)
 		var shield_bonus := tactical.value("shieldbreaker") if unit.friendly else 0.0
 		var actual := _damage(target, primary_amount, impact_delay, impact, shield_bonus, unit, ranged)
+		if unit.kind == Jester.CLASS and unit.attack_count % 4 == 0 and target.hp > 0.0:
+			Jester.weaken(target, "jester_trick", 0.15, 3.0, elapsed)
 		if unit.friendly and actual > 0.0:
 			tactical.on_primary_hit(self, target, float(unit.attack), primary_amount, ranged)
 		if unit.friendly:
@@ -499,6 +522,33 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,
 		"source": unit, "target": target, "nature_arrow": unit.get("visual_bow_special", false),
 		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0})
+
+func _jester_special(unit: Dictionary) -> void:
+	var cast: Dictionary = unit.jester_cast
+	unit.erase("jester_cast")
+	var card: Dictionary = cast.card
+	var support := card.has("haste")
+	var center: Vector2 = unit.position if support else cast.point
+	var recipients := units.filter(func(other: Dictionary) -> bool:
+		return other.hp > 0.0 and other.friendly == support and center.distance_to(other.position) <= Jester.AREA_RADIUS)
+	recipients.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return center.distance_squared_to(a.position) < center.distance_squared_to(b.position))
+	var duration: float = card.get("duration", 0.0)
+	_audio("magic_cast")
+	effects.append({"from": unit.position, "to": center, "age": 0.0, "heal": false, "ranged": false,
+		"amount": 0, "jester_burst": card.get("color", Color("#ffdb76") if support else Color("#c28dff"))})
+	for other: Dictionary in recipients.slice(0, int(card.get("limit", recipients.size()))):
+		if support:
+			other.jester_haste = Vector2(card.haste, elapsed + duration)
+			if card.has("shield"):
+				other.jester_shield = Vector2(other.max_hp * float(card.shield), elapsed + duration)
+			continue
+		if card.has("damage"):
+			_damage(other, float(unit.attack) * float(card.damage), 0.0, "magic_impact", 0.0, null, false, true)
+		if other.hp > 0.0 and card.has("weakness"):
+			Jester.weaken(other, "jester_weakness", card.weakness, duration, elapsed)
+		if other.hp > 0.0 and card.has("slow"):
+			Jester.weaken(other, "jester_slow", card.slow, duration, elapsed)
 
 func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0, attacker: Variant = null, ranged := false, area := false) -> float:
 	if target.hp <= 0 or amount <= 0:
@@ -551,6 +601,11 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		if transferred > 0.0:
 			target.transferred_shield -= transferred
 			amount -= transferred
+		var jester_shield := Jester.effect(target, "jester_shield", elapsed)
+		if jester_shield > 0.0:
+			var absorbed := minf(amount, jester_shield)
+			target.jester_shield.x -= absorbed
+			amount -= absorbed
 		amount = tactical.stop_lethal(self, target, amount)
 	var actual := minf(float(target.hp), amount)
 	if guarding or shield > 0.0:

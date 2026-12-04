@@ -38,9 +38,9 @@ static func evolution_id(kind: String, subclass: String, stage: int) -> String:
 
 static func evolution_texture(hero: Dictionary) -> Texture2D:
 	var stage: int = hero.get("visual_stage", 0)
-	if stage <= 0:
+	if stage <= 0 and hero["class"] != "Jester":
 		return null
-	var id := evolution_id(hero["class"], hero.subclass, stage)
+	var id := "jester/base" if stage <= 0 else evolution_id(hero["class"], hero.subclass, stage)
 	if not evolution_textures.has(id):
 		var path := "res://assets/visuals/evolution/" + id + ".png"
 		if not ResourceLoader.exists(path):
@@ -51,6 +51,8 @@ static func evolution_texture(hero: Dictionary) -> Texture2D:
 	return evolution_textures[id]
 
 static func portrait(kind: String) -> Texture2D:
+	if kind == "Jester":
+		return icon({"class": kind})
 	return Art.texture("portraits", kind.to_lower(), fallback(kind))
 
 static func fallback(kind: String, hostile := false) -> AtlasTexture:
