@@ -153,7 +153,10 @@ func show_shop() -> void:
 		var selected: Dictionary = shop.state.slots[selected_shop_slot]
 		var recycle: Button = screen.button(card, "Recycle · +%d Essence" % shop.refund(selected_shop_slot), _recycle, 28, 556, 300)
 		recycle.name = "TacticalRecycle"
-		if shop.definition(selected.id).get("structure", false):
+		if selected.id in Run.FIXED_STRUCTURES:
+			var placement_hint := "Drag an Archer onto the platform." if selected.id == "wooden_watchtower" else "Deploys automatically."
+			screen.place(card, UI.label(placement_hint, 19, UI.IVORY), 345, 565, 450, 38)
+		elif shop.definition(selected.id).get("structure", false):
 			var placement: Button = screen.button(card, "Move on battlefield" if selected.has("position") else "Place on battlefield",
 				_place.bind(selected.id), 345, 556, 300, "gold")
 			placement.name = "TacticalPlace"

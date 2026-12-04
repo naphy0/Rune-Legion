@@ -13,7 +13,7 @@ Runtime art comes from the owner-supplied `Rune_Legion_Phase_8.1_All_Recovered_A
 
 ## Structures and icons
 
-The five structures previously used shop or relic icons over procedural pedestal outlines. They now use the approved battlefield art. Wooden Watchtower loops at 150 ms per frame, Healing Fountain and Command Banner loop at 160 ms, and Decoy Dummy and Reinforced Barricade play their 140 ms frames after the actual damage impact. The two hit clips return to their static pose once complete. The renderer aligns each frame against the structure’s static footing. Lethal damage still removes the structure. The 26 animation frames and five static entries share 26 unique textures because all five static originals match their respective first frame.
+Wooden Watchtower loops at 150 ms per frame and Healing Fountain loops at 160 ms. Decoy Dummy and Reinforced Barricade play their 140 ms frames on damage and return to their static poses unless destroyed. The Command Banner uses a lossless crop of the banner from `sources/structures/approved_static_sheet.png` in the supplied recovery ZIP. The recovered Command Banner animation depicts shield bubbles. The approved waving frames are still needed.
 
 The 30 native Imprint images and 12 Tactical Shop images have no exact decoded-pixel matches in the prior runtime inventory. They now use their existing game-data IDs in inspection, absorption, and the shop. Jester’s shared Echo Thread uses the approved Echo Thread icon. The supplied decorative icon backgrounds were preserved.
 

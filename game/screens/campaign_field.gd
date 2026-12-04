@@ -20,6 +20,7 @@ const Display := preload("res://game/components/unit_display.gd")
 
 signal picked(slot: int)
 signal deployed(key: String, point: Vector2)
+signal watchtower_dropped(key: String)
 signal structure_placed(id: String, point: Vector2)
 var structure_to_place := ""
 signal absorption_dropped(donor: String, target: String)
@@ -30,6 +31,12 @@ const OUTLINE_PADDING := 6
 const FRIENDLY_SCALE := 1.24
 const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
+const TOWER_RAISE := 76.0
+const TOWER_PLATFORM := 186.0
+const STRUCTURE_HEIGHT := {
+	"wooden_watchtower": 298.0, "decoy_dummy": 138.0, "reinforced_barricade": 207.0,
+	"healing_fountain": 207.0, "command_banner": 220.0,
+}
 const FOOT_OFFSET := 33.0
 const REGULAR_FACTOR := 0.86
 const OUTLINE_CACHE_LIMIT := 256
@@ -49,6 +56,20 @@ static func ground_point(point: Vector2) -> Vector2:
 
 static func world_point(point: Vector2) -> Vector2:
 	return (point - GROUND_ORIGIN) / GROUND_SCALE
+
+func _hero_anchor(slot: int) -> Vector2:
+	if slot >= 0 and slot == run.watchtower_slot():
+		return _tower_platform() - Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
+	return ground_point(run.deployment_position(slot))
+
+func _tower_platform() -> Vector2:
+	return ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) + Vector2(0, 21.0 - TOWER_RAISE - TOWER_PLATFORM)
+
+func _tower_offset(unit: Dictionary) -> Vector2:
+	var display := battle if battle != null else preview
+	if display != null and display.tactical.occupies_tower(unit) and not (battle == null and dragging and unit.slot == dragged_slot):
+		return _tower_platform() - ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) - Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
+	return Vector2.ZERO
 
 var interactive := false
 var pointer := -2
@@ -184,8 +205,8 @@ func _begin_pointer(index: int, point: Vector2) -> void:
 		return
 	dragged_slot = _hit(point, -1, false, true)
 	if dragged_slot >= 0 and selected >= 0 and selected < run.army.size() and not run.unit_key(selected).is_empty():
-		var nearest := ground_point(run.deployment_position(dragged_slot)).distance_to(point)
-		if ground_point(run.deployment_position(selected)).distance_to(point) <= nearest + 7.0:
+		var nearest := _hero_anchor(dragged_slot).distance_to(point)
+		if _hero_anchor(selected).distance_to(point) <= nearest + 7.0:
 			dragged_slot = selected
 	drag_key = run.unit_key(dragged_slot)
 	accept_event()
@@ -216,15 +237,15 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 	for slot in run.army.size():
 		if slot == exclude or run.unit_key(slot).is_empty():
 			continue
-		var gap := ground_point(run.deployment_position(slot)).distance_to(point)
+		var gap := _hero_anchor(slot).distance_to(point)
 		if gap <= distance:
 			best = slot
 			distance = gap
 	if cycle and best >= 0 and selected >= 0 and not run.unit_key(selected).is_empty():
-		if ground_point(run.deployment_position(selected)).distance_to(point) <= distance + 7.0:
+		if _hero_anchor(selected).distance_to(point) <= distance + 7.0:
 			for offset in range(1, run.army.size() + 1):
 				var slot := (selected + offset) % run.army.size()
-				if not run.unit_key(slot).is_empty() and ground_point(run.deployment_position(slot)).distance_to(point) <= distance + 7.0:
+				if not run.unit_key(slot).is_empty() and _hero_anchor(slot).distance_to(point) <= distance + 7.0:
 					return slot
 	if best < 0 and include_sprite:
 		# Keep the existing ground hit priority. A tap higher on the art
@@ -233,7 +254,7 @@ func _hit(point: Vector2, exclude := -1, cycle := false, include_sprite := false
 		for slot in run.army.size():
 			if slot == exclude or run.unit_key(slot).is_empty():
 				continue
-			var anchor := ground_point(run.deployment_position(slot))
+			var anchor := _hero_anchor(slot)
 			if anchor.y < front:
 				continue
 			var hero := run.hero_at(slot)
@@ -266,7 +287,7 @@ func _move_pointer(point: Vector2) -> void:
 	dragging = dragging or point.distance_to(press_point) >= DRAG_DISTANCE
 	if not dragging:
 		return
-	var next := world_point(point) if absorbing else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
+	var next := world_point(point) if absorbing or dragged_slot == run.watchtower_slot() else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
 	next = next.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
 	var prior := run.deployment_position(dragged_slot) if drag_move_at == -INF else drag_point
 	if not next.is_equal_approx(prior):
@@ -297,10 +318,14 @@ func _release_pointer(point: Vector2) -> void:
 	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
+	var tower_drop := not absorbing and run.shop.slot_of("wooden_watchtower") >= 0 and Rect2(
+		_tower_platform() - Vector2(52, 60), Vector2(104, 82)).has_point(point)
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
-		if absorbing and not empty_ground:
+		if tower_drop:
+			watchtower_dropped.emit(key)
+		elif absorbing and not empty_ground:
 			absorption_dropped.emit(key, target)
 		elif not absorbing or empty_ground:
 			deployed.emit(key, destination)
@@ -386,7 +411,7 @@ func _body_scale(unit: Dictionary) -> float:
 
 func _body_point(world: Vector2, unit: Dictionary, socket: Vector2) -> Vector2:
 	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
-	return ground_point(world) + Vector2(0, FOOT_OFFSET * base) + socket * _body_scale(unit)
+	return ground_point(world) + _tower_offset(unit) + Vector2(0, FOOT_OFFSET * base) + socket * _body_scale(unit)
 
 func _impact_point(event: Dictionary) -> Vector2:
 	var target: Dictionary = event.get("target", {})
@@ -475,7 +500,7 @@ func _draw() -> void:
 			if battle != null and unit.hp > 0:
 				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
 	if battle == null and not dragging and not preview_stats.is_empty() and preview != null:
-		var point := ground_point(run.deployment_position(selected))
+		var point := _hero_anchor(selected)
 		var feet := point + Vector2(0, 29)
 		draw_arc(feet, 31, 0, TAU, 32, Color("#26182a"), 6.0, true)
 		draw_arc(feet, 31, 0, TAU, 32, UI.GOLD, 2.8, true)
@@ -484,7 +509,7 @@ func _draw() -> void:
 		draw_rect(card, UI.LINE, false, 1.0)
 		draw_string(ThemeDB.fallback_font, card.position + Vector2(9, 22), preview_stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, UI.IVORY)
 	if battle == null and not drop_preview.is_empty():
-		var point := ground_point(run.deployment_position(drop_slot))
+		var point := _hero_anchor(drop_slot)
 		draw_arc(point, minf(46.0, size.y - point.y - 3.0), 0, TAU, 40, UI.GOLD, 4, true)
 		var badge := Rect2(point + Vector2(-56, -108), Vector2(112, 30))
 		draw_rect(badge, Color("#211631"))
@@ -522,6 +547,14 @@ func _draw_structures(display: Battle) -> void:
 		if item.hp <= 0.0:
 			continue
 		var point := ground_point(item.position) + Vector2(0, 21)
+		if item.id == "wooden_watchtower":
+			point.y -= TOWER_RAISE
+		if item.id == "healing_fountain":
+			var radius: float = display.tactical.AURA_RADIUS
+			draw_set_transform(point, 0.0, GROUND_SCALE)
+			draw_circle(Vector2.ZERO, radius, Color("#96f3ba24"), true, -1, true)
+			draw_arc(Vector2.ZERO, radius, 0, TAU, 64, Color("#a9f8c4ae"), 2.5, true)
+			draw_set_transform(Vector2.ZERO)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
 		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
 		var artwork := TacticalArt.structure_frame(item.id, time, item.get("visual_hit_at", -INF))
@@ -533,7 +566,7 @@ func _draw_structures(display: Battle) -> void:
 			draw_set_transform(Vector2.ZERO)
 		var bar_offset := -51.0
 		if not artwork.is_empty():
-			var scale_px := 104.0
+			var scale_px: float = float(STRUCTURE_HEIGHT.get(item.id, 104.0)) / float(TacticalArt.STRUCTURES[item.id].static.rect[3])
 			var source_rect: Rect2 = artwork.rect
 			var bounds := Rect2(point + Vector2(-scale_px / 2.0, -scale_px * artwork.baseline) + source_rect.position * scale_px,
 				source_rect.size * scale_px)
@@ -702,8 +735,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if unit.get("jester_reserve", false):
 		flash = flash.lerp(Color("#b1a0ca"), 0.5)
 	var visual_factor := factor * COMBATANT_VISUAL_SCALE
-	pivot = ground_point(point) + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
-	point = ground_point(point)
+	var elevation := _tower_offset(unit)
+	pivot = ground_point(point) + elevation + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
+	point = ground_point(point) + elevation
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
 	if unit.friendly:

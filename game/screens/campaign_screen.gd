@@ -353,6 +353,7 @@ func _ready() -> void:
 	field.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
+	field.watchtower_dropped.connect(_mount_watchtower)
 	field.structure_placed.connect(_place_structure)
 	field.absorption_dropped.connect(_drop_absorption)
 	field.absorption_hover.connect(_hover_absorption)
@@ -1097,6 +1098,16 @@ func _pick(slot: int) -> void:
 	if selected >= 0:
 		_tutorial_event("select_hero")
 	refresh()
+
+func _mount_watchtower(key: String) -> void:
+	if not absorb_target.is_empty() or is_instance_valid(overlay):
+		return
+	if run.mount_watchtower(key):
+		status("Archer deployed in the Wooden Watchtower.")
+		_tutorial_event("arrange")
+		refresh()
+	else:
+		warn_action("Watchtower unavailable", "The platform holds one Archer. Drag its occupant to the ground to free it.")
 
 func _deploy_hero(key: String, point: Vector2) -> void:
 	if not absorb_target.is_empty() or is_instance_valid(overlay):

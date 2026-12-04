@@ -2,7 +2,7 @@ extends RefCounted
 
 const Run := preload("res://game/progression/campaign_run.gd")
 const AURA_RADIUS := 150.0
-const TOWER_ENTRY_RADIUS := 67.0
+const COMMAND_INTERVAL := 3.0
 const BARRICADE_RADIUS := 43.0
 const NEW_STRUCTURES := ["arcane_circle", "guardian_totem", "guardian_golem", "astral_rift"]
 const TRANSFER_RADIUS := 150.0
@@ -17,6 +17,8 @@ var structures: Array[Dictionary] = []
 var unity_bonus := 0.0
 var crossfire_bonus := 0.0
 var fountain_due := 3.0
+var command_due := 0.0
+var command_slot := -1
 var meteor_due := 10.0
 var meteor_target: Variant = null
 var scepter_due := 12.0
@@ -34,9 +36,11 @@ func _init(run: Run, heroes: Array[Dictionary]) -> void:
 			continue
 		var id: String = item.id
 		levels[id] = int(item.level)
-		if not item.has("position"):
+		if structure(id) != null or (not Run.FIXED_STRUCTURES.has(id) and not item.has("position")):
 			continue
-		var position := Run.DEPLOYMENT.position + Vector2(item.position[0], item.position[1]) * Run.DEPLOYMENT.size
+		var position: Vector2 = Run.FIXED_STRUCTURES.get(id, Vector2.ZERO)
+		if not Run.FIXED_STRUCTURES.has(id):
+			position = Run.DEPLOYMENT.position + Vector2(item.position[0], item.position[1]) * Run.DEPLOYMENT.size
 		var hp := value(id) if id in ["decoy_dummy", "reinforced_barricade"] else 380.0
 		if id in NEW_STRUCTURES:
 			hp = float(Run.Shop.DATA.relics[id].structure_hp[int(item.level) - 1])
@@ -67,15 +71,11 @@ func _init(run: Run, heroes: Array[Dictionary]) -> void:
 		crossfire_bonus = value("crossfire_emblem")
 	unity_bonus = value("necklace_of_unity") * classes.size()
 	var tower: Variant = structure("wooden_watchtower")
-	var closest := TOWER_ENTRY_RADIUS
 	if tower != null:
+		var slot := run.watchtower_slot()
 		for hero in heroes:
-			var distance: float = hero.position.distance_to(tower.position)
-			if hero.range > 100.0 and distance < closest:
-				closest = distance
-				tower.occupant = hero.slot
-		for hero in heroes:
-			if hero.slot == tower.get("occupant", -1):
+			if hero.slot == slot:
+				tower.occupant = slot
 				hero.position = tower.position
 				break
 
@@ -94,11 +94,6 @@ func occupies_tower(unit: Dictionary) -> bool:
 	var tower: Variant = structure("wooden_watchtower")
 	return tower != null and tower.get("occupant", -1) == unit.slot
 
-func leave_tower() -> void:
-	var tower: Variant = structure("wooden_watchtower")
-	if tower != null:
-		tower.erase("occupant")
-
 func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 	var decoy: Variant = structure("decoy_dummy")
 	var target: Dictionary = decoy if decoy != null else hero
@@ -109,12 +104,14 @@ func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 		var point := Geometry2D.get_closest_point_to_segment(wall.position, unit.position, target.position)
 		if Vector2(wall.position).distance_to(point) <= BARRICADE_RADIUS:
 			return wall
+	if decoy != null:
+		return target
 	var best := Vector2(unit.position).distance_squared_to(target.position)
 	for candidate: Dictionary in structures:
 		if candidate.hp <= 0 or candidate.id not in NEW_STRUCTURES:
 			continue
 		var distance := Vector2(unit.position).distance_squared_to(candidate.position)
-		if distance < best:
+		if occupies_tower(target) or distance < best:
 			best = distance
 			target = candidate
 	return target
@@ -239,8 +236,30 @@ func overheal(battle, unit: Dictionary, excess: float) -> void:
 	unit.chalice_until = battle.elapsed + 5.0
 	battle.relics.emit(battle, "shield", unit.position, unit.position, "", 0.0, 0.0, 0, true)
 
+func command_target(unit: Dictionary, units: Array[Dictionary]) -> Dictionary:
+	if command_slot < 0 or not _in_aura("command_banner", unit):
+		return {}
+	for enemy in units:
+		if not enemy.friendly and enemy.hp > 0.0 and enemy.slot == command_slot:
+			return enemy
+	return {}
+
+func _update_command(battle) -> void:
+	if not levels.has("command_banner") or battle.elapsed < command_due:
+		return
+	command_due = battle.elapsed + COMMAND_INTERVAL
+	command_slot = -1
+	if structure("command_banner") == null:
+		return
+	var foremost := INF
+	for enemy: Dictionary in battle.units:
+		if not enemy.friendly and enemy.hp > 0.0 and enemy.position.x < foremost:
+			foremost = enemy.position.x
+			command_slot = enemy.slot
+
 func update(battle, dt := 1.0 / 60.0) -> void:
 	_update_fountain(battle)
+	_update_command(battle)
 	if advanced_effects:
 		for unit: Dictionary in battle.units:
 			if unit.friendly:
@@ -298,7 +317,7 @@ func _in_aura(id: String, unit: Dictionary) -> bool:
 	if not levels.has(id):
 		return false
 	var placed: Variant = structure(id)
-	return placed != null and Vector2(placed.position).distance_squared_to(unit.position) <= 22500.0
+	return placed != null and Vector2(placed.position).distance_squared_to(unit.position) <= AURA_RADIUS * AURA_RADIUS
 
 func _nearest(units: Array[Dictionary], origin: Vector2, enemies: bool, radius: float,
 		exclude: Dictionary = {}, second_exclude: Dictionary = {}) -> Dictionary:

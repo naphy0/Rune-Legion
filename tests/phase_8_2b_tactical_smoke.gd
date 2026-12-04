@@ -140,23 +140,43 @@ func _structures() -> void:
 	var run := roster(["Archer", "Knight"])
 	equip(run, {"decoy_dummy": 2, "reinforced_barricade": 2, "wooden_watchtower": 1,
 		"healing_fountain": 1, "first_aid": 2, "phoenix_egg": 1})
-	for i in 4:
-		run.shop.state.slots[i].position = [0.52, 0.5]
-	run.army[0].deployment = [0.52, 0.5]
+	check(run.mount_watchtower(run.unit_key(0)), "Archer enters an available Watchtower")
+	check(not run.mount_watchtower(run.unit_key(1)), "Knight cannot enter the platform")
 	var battle := Battle.new(run)
 	var hero := battle.units[0]
 	var enemy := battle.units[2]
 	var tactical := battle.tactical
 	near(tactical.structure("decoy_dummy").hp, 400.0, "Decoy has ranked HP")
 	near(tactical.structure("reinforced_barricade").hp, 565.0, "Barricade has ranked HP")
-	check(tactical.occupies_tower(hero), "Ranged hero occupies Watchtower")
-	check(tactical.enemy_target(enemy, hero).id == "reinforced_barricade", "Barricade intercepts approach to decoy")
+	check(tactical.occupies_tower(hero) and hero.position == Run.FIXED_STRUCTURES.wooden_watchtower, "Archer occupies stationary Watchtower")
+	enemy.position = Vector2(hero.position) + Vector2(float(hero.range) * 1.25, 0.0)
+	hero.cooldown = 0.0
+	var before_shot: float = enemy.hp
+	battle._act(hero, 0.0)
+	check(enemy.hp < before_shot, "Tower preserves Archer range bonus")
+	enemy.position = Vector2(940, 565)
+	check(battle._target(enemy, false) == battle.units[1], "Tower occupant is deprioritized against a living ground ally")
+	check(tactical.enemy_target(enemy, battle.units[1]).id == "decoy_dummy", "Decoy attracts enemies ahead of the army")
+	tactical.structure("decoy_dummy").hp = 0.0
+	enemy.position = Vector2(830, 491)
+	battle.units[1].position = Vector2(350, 491)
+	check(tactical.enemy_target(enemy, battle.units[1]).id == "reinforced_barricade", "Barricade intercepts the enemy's approach")
 	tactical.structure("reinforced_barricade").hp = 0.0
-	check(tactical.enemy_target(enemy, hero).id == "decoy_dummy", "Decoy attracts enemy after barricade falls")
+	check(tactical.enemy_target(enemy, battle.units[1]) == battle.units[1], "Destroyed wall clears the approach")
+	battle.units[1].hp = 0.0
+	check(battle._target(enemy, false) == hero, "Tower occupant becomes a valid target when ground allies fall")
+	var in_range := battle.units[1]
+	in_range.hp = in_range.max_hp * 0.5
+	in_range.position = Run.FIXED_STRUCTURES.healing_fountain
 	hero.hp = hero.max_hp * 0.5
 	battle.elapsed = 3
 	tactical.update(battle)
-	near(hero.hp, hero.max_hp * 0.52, "Fountain heals nearby ally")
+	near(in_range.hp, in_range.max_hp * 0.52, "Fountain heals nearby ally")
+	near(hero.hp, hero.max_hp * 0.5, "Fountain excludes distant tower occupant")
+	in_range.position = Run.FIXED_STRUCTURES.healing_fountain + Vector2(151, 0)
+	battle.elapsed = 6
+	tactical.update(battle)
+	near(in_range.hp, in_range.max_hp * 0.52, "Fountain stops healing allies who leave its radius")
 	hero.hp = hero.max_hp * 0.20
 	tactical.first_aid(battle, hero)
 	near(hero.hp, hero.max_hp * 0.38, "First Aid triggers once")
@@ -166,20 +186,45 @@ func _structures() -> void:
 	near(hero.hp, hero.max_hp * 0.30, "Phoenix Egg revives first casualty")
 	battle._damage(hero, 100000.0)
 	check(battle.relics.revivals.is_empty(), "Phoenix Egg cannot revive twice")
+	_check_banner()
+
+func _check_banner() -> void:
+	var run := roster(["Knight"])
+	equip(run, {"command_banner": 1})
+	var battle := Battle.new(run)
+	var ally := battle.units[0]
+	ally.position = Run.FIXED_STRUCTURES.command_banner
+	var first := battle.units[1]
+	first.position = Vector2(640, 105)
+	var second := first.duplicate(true)
+	second.slot = 99
+	second.position = Vector2(710, 560)
+	battle.units.append(second)
+	battle.tactical.update(battle)
+	check(battle._target(ally, false) == first, "Banner calls the foremost enemy over the nearer enemy")
+	second.position.x = 620.0
+	battle.elapsed = 2.9
+	battle.tactical.update(battle)
+	check(battle._target(ally, false) == first, "Banner holds its command until the next pulse")
+	battle.elapsed = battle.tactical.COMMAND_INTERVAL
+	battle.tactical.update(battle)
+	check(battle._target(ally, false) == second, "Banner retargets at the next pulse")
+	near(battle.tactical.damage_bonus(ally, false), run.Shop.skill_value("command_banner", 1), "Existing banner damage bonus")
 
 func _shop() -> void:
 	var path := "user://tactical-batch-smoke-%d.json" % Time.get_ticks_usec()
 	var run := roster(["Knight"], false, path)
 	check(run.shop.state.stock.size() == 3 and run.shop.next_refresh() == 3, "Existing offer count and refresh period")
 	equip(run, {"longbow_string": 3, "reinforced_barricade": 2, "phoenix_egg": 1})
-	check(run.place_tactical_structure("reinforced_barricade", Run.default_deployment(0)), "Save existing structure placement")
+	run.shop.state.slots[run.shop.slot_of("reinforced_barricade")].position = [0.1, 0.1]
+	check(run.save() and not run.place_tactical_structure("reinforced_barricade", Run.default_deployment(0)), "Legacy save loads, fixed barricade cannot be moved")
 	var legacy := Run.new(run.profile, path, false)
 	check(legacy.resumed_checkpoint and legacy.shop.level("longbow_string") == 3
 		and legacy.shop.level("phoenix_egg") == 1 and legacy.shop.level("reinforced_barricade") == 2,
 		"Restore original-item checkpoint ranks")
 	var restored_wall: Variant = Battle.new(legacy).tactical.structure("reinforced_barricade")
-	check(restored_wall != null and Vector2(restored_wall.position).is_equal_approx(Run.default_deployment(0)),
-		"Restore original-item structure placement")
+	check(restored_wall != null and Vector2(restored_wall.position).is_equal_approx(Run.FIXED_STRUCTURES.reinforced_barricade),
+		"Restored structure takes its automatic position")
 	run.shop.state.slots.fill({})
 	for id: String in NEW:
 		run.shop.state.essence = 100

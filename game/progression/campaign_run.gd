@@ -1039,6 +1039,42 @@ func finish_absorption_session() -> Array[Dictionary]:
 	return []
 
 const DEPLOYMENT := Rect2(60, 105, 400, 491)
+const FIXED_STRUCTURES := {
+	"wooden_watchtower": Vector2(143, 92),
+	"healing_fountain": Vector2(363, 500),
+	"command_banner": Vector2(145, 560),
+	"reinforced_barricade": Vector2(595, 491),
+	"decoy_dummy": Vector2(790, 365),
+}
+
+func watchtower_slot() -> int:
+	if shop.slot_of("wooden_watchtower") < 0:
+		return -1
+	return army.find_custom(func(entry):
+		return entry.get("watchtower", false) == true and CATALOG.heroes[entry.id]["class"] == "Archer")
+
+func mount_watchtower(key: String) -> bool:
+	var slot := slot_for(key)
+	var occupant := watchtower_slot()
+	if not can_manage_cores() or has_core_offer() or shop.slot_of("wooden_watchtower") < 0 or slot < 0:
+		return false
+	if CATALOG.heroes[army[slot].id]["class"] != "Archer" or (occupant >= 0 and occupant != slot):
+		return false
+	return _save_hero_deployment(army[slot], true)
+
+func _save_hero_deployment(entry: Dictionary, tower: bool, normalized := Vector2.ZERO) -> bool:
+	var before := entry.duplicate(true)
+	if tower:
+		entry.watchtower = true
+	else:
+		entry.erase("watchtower")
+		entry.deployment = [normalized.x, normalized.y]
+	if save():
+		return true
+	entry.clear()
+	entry.merge(before)
+	return false
+
 const LEGACY_DEPLOYMENT_HEIGHT := 475.0
 
 static func default_deployment(slot: int) -> Vector2:
@@ -1092,17 +1128,8 @@ func deploy(key: String, point: Vector2) -> bool:
 		return false
 	if not point.is_finite() or point != point.clamp(DEPLOYMENT.position, DEPLOYMENT.end):
 		return false
-	var entry: Dictionary = army[slot]
-	var previous: Variant = entry.get("deployment")
 	var normalized := (point - DEPLOYMENT.position) / DEPLOYMENT.size
-	entry.deployment = [normalized.x, normalized.y]
-	if save():
-		return true
-	if previous == null:
-		entry.erase("deployment")
-	else:
-		entry.deployment = previous
-	return false
+	return _save_hero_deployment(army[slot], false, normalized)
 
 func arrange(source: int, target: int) -> void:
 	if not can_manage_cores() or has_core_offer() or source == target or not _valid_slot(source) or not _valid_slot(target) or army[source].is_empty():
@@ -1440,9 +1467,21 @@ func recycle_tactical_skill(slot: int) -> bool:
 	if not can_manage_cores() or has_core_offer():
 		return false
 	var before := shop.state.duplicate(true)
-	return _save_shop_change(before) if shop.recycle(slot) else false
+	var old_occupant := watchtower_slot()
+	var removes_tower: bool = old_occupant >= 0 and shop.slot_of("wooden_watchtower") == slot
+	if not shop.recycle(slot):
+		return false
+	if removes_tower:
+		army[old_occupant].erase("watchtower")
+	if _save_shop_change(before):
+		return true
+	if removes_tower:
+		army[old_occupant].watchtower = true
+	return false
 
 func place_tactical_structure(id: String, point: Vector2) -> bool:
+	if FIXED_STRUCTURES.has(id):
+		return false
 	var slot := shop.slot_of(id)
 	if not can_manage_cores() or has_core_offer() or slot < 0 or not shop.definition(id).get("structure", false) or not point.is_finite():
 		return false

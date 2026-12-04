@@ -365,9 +365,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var reach := float(unit.get("healing_range", unit.range) if healing else unit.range) * (1.0 + tactical.value("wooden_watchtower") if occupied else 1.0)
 	if origin.distance_to(end) > reach:
 		if occupied:
-			if elapsed - unit.get("tower_last_attack", 0.0) < 8.0:
-				return
-			tactical.leave_tower()
+			return
 		if not unit.friendly:
 			dt *= tactical.slow_factor(unit, elapsed, true) * (1.0 - Jester.effect(unit, "jester_slow", elapsed))
 		else:
@@ -407,8 +405,6 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 				unit.visual_release_in = remaining
 		return
 	unit.cooldown = unit.period
-	if occupied:
-		unit.tower_last_attack = elapsed
 	if unit.friendly and relics.equipped.has("attack_speed"):
 		relics.emit(self, "attack_speed", origin, end, "trail")
 	var amount := 0.0
@@ -699,6 +695,11 @@ func _target(unit: Dictionary, healing: bool) -> Dictionary:
 	var origin: Vector2 = unit.position
 	var target_friendly := friendly == healing
 	var mark: bool = not healing and friendly and unit.range > 100.0 and tactical.levels.has("hunters_mark")
+	if friendly and not healing and not mark:
+		var called := tactical.command_target(unit, units)
+		if not called.is_empty():
+			return called
+	var tower_occupant := {}
 	var hunts_wounded: bool = unit.get("definition", {}).get("behavior") == "vulnerable"
 	for other: Dictionary in units:
 		if other.hp <= 0 or other.friendly != target_friendly:
@@ -713,7 +714,8 @@ func _target(unit: Dictionary, healing: bool) -> Dictionary:
 			continue
 		if not healing:
 			if not friendly and tactical.occupies_tower(other):
-				distance *= 2.0
+				tower_occupant = other
+				continue
 			if hunts_wounded:
 				distance += float(other.hp) * 3.0
 			elif other.kind == "Tank":
@@ -723,9 +725,9 @@ func _target(unit: Dictionary, healing: bool) -> Dictionary:
 			closest = other
 	if not healing and not friendly and not tactical.structures.is_empty():
 		var tower: Variant = tactical.structure("wooden_watchtower")
-		if tower != null and not closest.is_empty() and origin.distance_to(tower.position) * 3.0 < best:
+		if tower != null and not tower.has("occupant") and not closest.is_empty() and origin.distance_to(tower.position) * 3.0 < best:
 			return tower
-	return closest
+	return tower_occupant if closest.is_empty() else closest
 
 func survivors() -> Dictionary:
 	var ratios := {}
