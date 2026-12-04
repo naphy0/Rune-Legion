@@ -1040,7 +1040,7 @@ func finish_absorption_session() -> Array[Dictionary]:
 
 const DEPLOYMENT := Rect2(60, 105, 400, 491)
 const FIXED_STRUCTURES := {
-	"wooden_watchtower": Vector2(143, 92),
+	"wooden_watchtower": Vector2(452, 135),
 	"healing_fountain": Vector2(363, 500),
 	"command_banner": Vector2(145, 560),
 	"reinforced_barricade": Vector2(595, 491),

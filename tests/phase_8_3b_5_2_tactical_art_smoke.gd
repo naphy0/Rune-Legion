@@ -21,7 +21,14 @@ func _run() -> void:
 		check(clip.frame_paths.size() == 6, id + " has six authored frames")
 		for index in 6:
 			var texture := Art.frame(id, (index + 0.5) * float(clip.frame_ms) / 1000.0)
-			check(texture != null and texture.get_image().detect_alpha() != Image.ALPHA_NONE, id + " has alpha")
+			var image := texture.get_image()
+			check(image.detect_alpha() != Image.ALPHA_NONE, id + " has alpha")
+			if id == "protective_shield":
+				check(image.get_pixel(221, 218).a < 0.08, "Shield interior remains clear on every frame")
+				var rim_alpha := 0.0
+				for x in range(12, 55):
+					rim_alpha = maxf(rim_alpha, image.get_pixel(x, 218).a)
+				check(rim_alpha > 0.7, "Shield keeps a visible rim on every frame")
 		check((Art.frame(id, Art.duration(id) + 0.01) == Art.frame(id, 0.0)) if clip.loop else
 			Art.frame(id, Art.duration(id)) == null, id + " honors loop or end")
 	var frame_count := 0
@@ -154,3 +161,9 @@ func _battle(battle: Battle, screen: Control) -> void:
 		screen.field.queue_redraw()
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(output.path_join("tactical-heal-revival.png"))
+		archer.position = Vector2(865, 270)
+		archer.imprint_shield = 5.0
+		battle.elapsed += 2.0
+		screen.field.queue_redraw()
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(output.path_join("protected-hero.png"))

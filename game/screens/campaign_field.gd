@@ -31,7 +31,7 @@ const OUTLINE_PADDING := 6
 const FRIENDLY_SCALE := 1.24
 const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
-const TOWER_RAISE := 76.0
+const STRUCTURE_FOOT_OFFSET := Vector2(0, 21)
 const TOWER_PLATFORM := 186.0
 const STRUCTURE_HEIGHT := {
 	"wooden_watchtower": 298.0, "decoy_dummy": 138.0, "reinforced_barricade": 207.0,
@@ -63,7 +63,7 @@ func _hero_anchor(slot: int) -> Vector2:
 	return ground_point(run.deployment_position(slot))
 
 func _tower_platform() -> Vector2:
-	return ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) + Vector2(0, 21.0 - TOWER_RAISE - TOWER_PLATFORM)
+	return ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) + STRUCTURE_FOOT_OFFSET - Vector2(0, TOWER_PLATFORM)
 
 func _tower_offset(unit: Dictionary) -> Vector2:
 	var display := battle if battle != null else preview
@@ -546,9 +546,7 @@ func _draw_structures(display: Battle) -> void:
 	for item: Dictionary in display.tactical.structures:
 		if item.hp <= 0.0:
 			continue
-		var point := ground_point(item.position) + Vector2(0, 21)
-		if item.id == "wooden_watchtower":
-			point.y -= TOWER_RAISE
+		var point := ground_point(item.position) + STRUCTURE_FOOT_OFFSET
 		if item.id == "healing_fountain":
 			var radius: float = display.tactical.AURA_RADIUS
 			draw_set_transform(point, 0.0, GROUND_SCALE)
@@ -570,8 +568,26 @@ func _draw_structures(display: Battle) -> void:
 			var source_rect: Rect2 = artwork.rect
 			var bounds := Rect2(point + Vector2(-scale_px / 2.0, -scale_px * artwork.baseline) + source_rect.position * scale_px,
 				source_rect.size * scale_px)
-			draw_texture_rect(artwork.texture, bounds, false)
 			bar_offset = bounds.position.y - point.y - 7.0
+			if item.id == "decoy_dummy":
+				draw_set_transform(point, 0.0, Vector2(-1, 1))
+				draw_texture_rect(artwork.texture, Rect2(bounds.position - point, bounds.size), false)
+				draw_set_transform(Vector2.ZERO)
+			elif item.id == "reinforced_barricade":
+				# Project the palisade's width along the collision footprint and keep the spikes upright.
+				var depth: Vector2 = display.tactical.BARRICADE_HALF_DEPTH * GROUND_SCALE
+				var span: float = float(TacticalArt.STRUCTURES[item.id].static.rect[2]) * scale_px
+				var depth_axis := 2.0 * depth / span
+				var height_scale: float = (STRUCTURE_HEIGHT[item.id] - 2.0 * depth.y) / STRUCTURE_HEIGHT[item.id]
+				var static_rect: Array = TacticalArt.STRUCTURES[item.id].static.rect
+				var center_offset: float = (float(static_rect[0]) + float(static_rect[2]) * 0.5 - 0.5) * scale_px
+				var local_bounds := Rect2(bounds.position - point - Vector2(center_offset, 0), bounds.size)
+				draw_set_transform_matrix(Transform2D(depth_axis, Vector2(0, height_scale), point))
+				draw_texture_rect(artwork.texture, local_bounds, false)
+				draw_set_transform(Vector2.ZERO)
+				bar_offset = local_bounds.position.y * height_scale - depth.y - 7.0
+			else:
+				draw_texture_rect(artwork.texture, bounds, false)
 		elif texture != null:
 			draw_texture_rect(texture, Rect2(point + Vector2(-23, -48), Vector2(46, 46)), false)
 		if battle != null and item.hp < item.max_hp:
@@ -792,7 +808,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		var shield := TacticalArt.frame("protective_shield", phase)
 		var side := sprite_bounds.size.length() + 12.0
 		var bubble := Rect2(sprite_bounds.get_center() - Vector2.ONE * side / 2.0, Vector2.ONE * side)
-		draw_texture_rect(shield, bubble, false, Color(1, 1, 1, 0.57))
+		draw_texture_rect(shield, bubble, false)
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return

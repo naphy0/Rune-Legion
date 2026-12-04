@@ -3,7 +3,8 @@ extends RefCounted
 const Run := preload("res://game/progression/campaign_run.gd")
 const AURA_RADIUS := 150.0
 const COMMAND_INTERVAL := 3.0
-const BARRICADE_RADIUS := 43.0
+const BARRICADE_HALF_DEPTH := Vector2(36, 87)
+const BARRICADE_RADIUS := 14.0
 const NEW_STRUCTURES := ["arcane_circle", "guardian_totem", "guardian_golem", "astral_rift"]
 const TRANSFER_RADIUS := 150.0
 const METEOR_RADIUS := 120.0
@@ -101,8 +102,10 @@ func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 		return target
 	var wall: Variant = structure("reinforced_barricade")
 	if wall != null:
-		var point := Geometry2D.get_closest_point_to_segment(wall.position, unit.position, target.position)
-		if Vector2(wall.position).distance_to(point) <= BARRICADE_RADIUS:
+		var center: Vector2 = wall.position
+		var closest := Geometry2D.get_closest_points_between_segments(
+			unit.position, target.position, center - BARRICADE_HALF_DEPTH, center + BARRICADE_HALF_DEPTH)
+		if closest[0].distance_squared_to(closest[1]) <= BARRICADE_RADIUS * BARRICADE_RADIUS:
 			return wall
 	if decoy != null:
 		return target
