@@ -131,6 +131,8 @@ func show_shop() -> void:
 	var reroll: Button = screen.button(card, "Reroll · %d Essence" % shop.reroll_cost(), _reroll, 865, 350, 300, "gold")
 	reroll.name = "TacticalReroll"
 	reroll.disabled = int(shop.state.essence) < shop.reroll_cost()
+	if reroll.disabled:
+		reroll.tooltip_text = "Not enough Essence for this reroll."
 	for slot in shop.state.slots.size():
 		var item: Dictionary = shop.state.slots[slot]
 		var title := "Locked" if slot >= shop.state.unlocked else "Empty slot"
@@ -181,6 +183,8 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 	buy.add_theme_font_size_override("font_size", 19)
 	buy.name = "RelicOffer%d" % index
 	buy.disabled = not shop.can_buy(index)
+	if buy.disabled and not offer.sold and not capped and int(shop.state.essence) < shop.purchase_price(offer.id):
+		buy.tooltip_text = "Not enough Essence. This purchase costs %d Essence." % shop.purchase_price(offer.id)
 	return buy
 
 func _buy(index: int) -> void:

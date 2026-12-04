@@ -88,7 +88,10 @@ var machine: Control
 var odds_panel: Control
 var hero_panel: Control
 var odds_text: RichTextLabel
+const GameplayNotice := preload("res://game/components/gameplay_notice.gd")
 var overflow_label: Label
+var capacity_notice: GameplayNotice
+var action_notice: GameplayNotice
 var starter_button: Button
 var info_button: Button
 var return_button: Button
@@ -419,9 +422,16 @@ func _ready() -> void:
 	summon_scroll.add_child(summon_rows)
 	place(summon_panel, summon_scroll, 19, 66, 354, 54)
 	core_panel = CorePanel.new(self, machine, stage_panel)
-	overflow_label = UI.label("", 20, Color("#ffadb6"))
-	place(stage_panel, overflow_label, 690, 493, 696, 34)
-	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var notices := VBoxContainer.new()
+	notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notices.add_theme_constant_override("separation", 10)
+	notices.z_index = 5
+	place(gameplay_canvas, notices, DESIGN.x * 0.5 - 280, 490, 560, 0)
+	capacity_notice = GameplayNotice.new()
+	action_notice = GameplayNotice.new()
+	notices.add_child(capacity_notice)
+	notices.add_child(action_notice)
+	overflow_label = capacity_notice.body
 	status_label = UI.label("", 18, Premium.GOLD)
 	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	place(gameplay_canvas, status_label, 56, 1024, 1220, 43)
@@ -543,6 +553,10 @@ func status(message: String) -> void:
 	if run.save_failed:
 		status_label.text += "  •  Active checkpoint could not be saved."
 
+func warn_action(title: String, reason: String) -> void:
+	status(reason)
+	action_notice.flash(title, reason)
+
 func refresh() -> void:
 	var preparing := run.active and run.battle_id.is_empty() and battle == null and not rolling and run.pending.is_empty() and not run.has_core_offer()
 	var overflow := run.overflow()
@@ -572,15 +586,33 @@ func refresh() -> void:
 	cascade_label.visible = not starter_button.visible
 	wave_indicator.text = "%s · %s" % [run.wave_kind(), wave_text]
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
-	overflow_label.text = "%d slots over capacity · Absorb an ally or fight" % overflow if overflow > 0 and battle == null else ""
-	if pending_promotion and overflow == 0:
-		overflow_label.text = "Promotion ready · Select the highlighted character"
+	var notice_title := ""
+	var notice_body := ""
+	if battle == null and overflow > 0:
+		notice_title = "Army capacity exceeded"
+		notice_body = "%d %s over capacity.\nAbsorb an ally or fight." % [overflow, "slot" if overflow == 1 else "slots"]
+	elif battle == null and pending_promotion:
+		notice_title = "Evolution ready"
+		notice_body = "Select the highlighted character to choose an evolution."
 	if battle == null and run.has_jester_reserves():
-		overflow_label.text += ("  ·  " if not overflow_label.text.is_empty() else "") + "One Jester fights · Absorb duplicates"
+		if notice_title.is_empty():
+			notice_title = "Jester reserves"
+		notice_body += ("\n" if not notice_body.is_empty() else "") + "One Jester fights. Absorb duplicates, or keep them in reserve."
+	capacity_notice.update_message(notice_title, notice_body)
 	if odds_panel.visible:
 		_update_odds()
 	spin_button.text = "Spin  ·  Free (Admin)" if run.free_spin() else "Spin  ·  %d Gold" % run.spin_cost()
 	spin_button.disabled = not preparing or reviewing or (absorbing and not run.free_spin()) or not run.can_spin()
+	spin_button.tooltip_text = "Spin the reels"
+	if run.active and not rolling and not run.free_spin():
+		if overflow > 0:
+			spin_button.tooltip_text = "Resolve army overflow before spinning."
+		elif run.gold < run.spin_cost():
+			spin_button.tooltip_text = "Not enough Gold. This spin costs %d Gold." % run.spin_cost()
+		elif run.spins_remaining() <= 0:
+			spin_button.tooltip_text = "No spins remaining this wave."
+		elif absorbing:
+			spin_button.tooltip_text = "Finish absorption before spinning."
 	info_button.disabled = not preparing or absorbing
 	wave_button.disabled = not preparing or reviewing or pending_promotion or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
@@ -596,7 +628,7 @@ func refresh() -> void:
 		var item := nudge_buttons[reel]
 		item.disabled = not preparing or reviewing or run.nudges_remaining() == 0 or run.grid.is_empty()
 		item.text = "↓" if reverse else "Nudge"
-		item.tooltip_text = "Nudge down"
+		item.tooltip_text = "No Nudges remaining this wave." if nudges == 0 else ("Spin to fill the board before Nudging." if run.grid.is_empty() else "Nudge down")
 		if not item.disabled and ((run.cores.equipped("joker_candle") and int(run.cores.state.candle) == reel) or (run.cores.equipped("foresight_lens") and run.cores.state.foresight and reel == 0)):
 			var incoming := run.incoming_nudge(reel)
 			item.text = ("↓ " if reverse else "") + ("Joker" if incoming == Run.Cores.WILD else incoming)
@@ -1056,8 +1088,6 @@ func _pick(slot: int) -> void:
 		return
 	_show_summons([])
 	selected = slot if not run.hero_at(slot).is_empty() else -1
-	if not run.promotion_options(selected).is_empty() and absorption_mode:
-		_stop_absorption()
 	if selected >= 0:
 		_tutorial_event("select_hero")
 	refresh()
@@ -1081,9 +1111,11 @@ func _drop_absorption(donor: String, target: String) -> void:
 	if guide.visible and guide.absorption_pair.x >= 0:
 		if run.slot_for(donor) != guide.absorption_pair.x or run.slot_for(target) != guide.absorption_pair.y:
 			return
-	var preview := run.preview_absorption(target, donor)
-	if preview.is_empty():
+	var reason := run.absorption_block_reason(run.slot_for(donor), run.slot_for(target))
+	if not reason.is_empty():
+		warn_action("Absorption unavailable", reason)
 		return
+	action_notice.hide()
 	absorb_target = target
 	source_key = donor
 	_show_absorb_preview(donor)
@@ -1233,7 +1265,7 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	var preview := run.preview_absorption(target, donor)
 	var gain_key := "conversion_gain" if imprint.is_empty() else "gain"
 	if preview.get(gain_key, -1) != gain or not run.confirm_absorption(target, donor, imprint, replace):
-		status("Absorption is unavailable. Check the units and try again.")
+		warn_action("Absorption unavailable", "Check the characters and try again.")
 		if not growth_dialog:
 			absorb_target = ""
 			source_key = ""
@@ -1349,7 +1381,7 @@ func _play_spin(final_grid: Array) -> void:
 	var outcome := run.spin_random() if final_grid.is_empty() else run.spin(final_grid)
 	if outcome.is_empty():
 		rolling = false
-		status("Spin could not be saved. Gold and spin allowance restored.")
+		warn_action("Spin unavailable", "The spin could not be saved. Gold and spin allowance were restored.")
 		refresh()
 		return
 	run.preparation_locked = true
@@ -1425,7 +1457,9 @@ func _nudge(reel: int, reverse := false) -> void:
 			_reel_audio(outcome.lines, outcome.summons)
 			grid.show_symbols(run.grid, outcome.lines, -1, int(run.cores.state.memory_cell))
 			_tutorial_event("nudge")
-		_show_recruits(outcome)
+			_show_recruits(outcome)
+		else:
+			warn_action("Nudge unavailable", "Check the current board and remaining Nudges.")
 
 func _reel_audio(lines: Array, summons: Array) -> void:
 	if lines.is_empty():

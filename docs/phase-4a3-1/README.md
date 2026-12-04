@@ -26,15 +26,15 @@ The current Godot project was run with deterministic test fixtures at 1600 × 90
 
 | State | Screenshot |
 | --- | --- |
-| Foundry HUD, four unlocked sockets and four locked sockets | [Foundry](01-foundry-sockets.webp) |
-| Three distinct choices at five paid spins | [Selection](02-core-selection.webp) |
-| Equipped core and description | [Core inspection](03-equipped-description.webp) |
-| Class Magnet and adjusted class probabilities | [Class Magnet](04-class-magnet.webp) |
-| Cascade winning symbols and line highlight | [Winning line](05-cascade-winning-line.webp) |
-| Additional summon and simultaneous activation notifications | [Cascade rewards](06-cascade-summons-and-activations.webp) |
-| Fading winning symbols | [Removal](07-cascade-removal.webp) |
-| Surviving and newly generated symbols falling | [Refill](08-cascade-falling.webp) |
-| Total summons and overflow | [Overflow](09-cascade-overflow.webp) |
-| Equipped cores and reserves restored from a checkpoint | [Restored campaign](10-restored-campaign.webp) |
-| Four occupied sockets and replacement choices | [Choose socket](11-replacement-selection.webp) |
-| Outgoing and incoming core comparison | [Confirm replacement](12-replacement-confirmation.webp) |
+| Foundry HUD, four unlocked sockets and four locked sockets | [Foundry](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/01-foundry-sockets.webp) |
+| Three distinct choices at five paid spins | [Selection](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/02-core-selection.webp) |
+| Equipped core and description | [Core inspection](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/03-equipped-description.webp) |
+| Class Magnet and adjusted class probabilities | [Class Magnet](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/04-class-magnet.webp) |
+| Cascade winning symbols and line highlight | [Winning line](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/05-cascade-winning-line.webp) |
+| Additional summon and simultaneous activation notifications | [Cascade rewards](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/06-cascade-summons-and-activations.webp) |
+| Fading winning symbols | [Removal](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/07-cascade-removal.webp) |
+| Surviving and newly generated symbols falling | [Refill](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/08-cascade-falling.webp) |
+| Total summons and overflow | [Overflow](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/09-cascade-overflow.webp) |
+| Equipped cores and reserves restored from a checkpoint | [Restored campaign](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/10-restored-campaign.webp) |
+| Four occupied sockets and replacement choices | [Choose socket](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/11-replacement-selection.webp) |
+| Outgoing and incoming core comparison | [Confirm replacement](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-4a3-1/12-replacement-confirmation.webp) |

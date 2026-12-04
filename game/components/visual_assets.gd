@@ -105,7 +105,7 @@ static func premium_campaign_art(chapter: String, loading := false) -> Texture2D
 static func premium_boss_portrait(boss: String) -> Texture2D:
 	if not PREMIUM_BOSS_PORTRAITS.has(boss):
 		return null
-	return premium_texture("boss_portraits/%s.png" % PREMIUM_BOSS_PORTRAITS[boss])
+	return premium_texture("boss_portraits/%s.webp" % PREMIUM_BOSS_PORTRAITS[boss])
 
 static func premium_reward_icon(reward: String) -> Texture2D:
 	if not PREMIUM_REWARD_ICONS.has(reward):

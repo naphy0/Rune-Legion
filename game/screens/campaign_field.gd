@@ -274,7 +274,7 @@ func _move_pointer(point: Vector2) -> void:
 			drag_direction = Vector2.RIGHT if next.x > prior.x else Vector2.LEFT
 	drag_point = next
 	if absorbing:
-		var target_slot := _hit(point, dragged_slot)
+		var target_slot := _hit(point, dragged_slot, false, true)
 		if target_slot != drop_slot:
 			drop_slot = target_slot
 			var target := run.unit_key(drop_slot)
@@ -291,14 +291,13 @@ func _release_pointer(point: Vector2) -> void:
 	_move_pointer(point)
 	var key := drag_key
 	var target := run.unit_key(drop_slot)
-	var valid_drop := not drop_preview.is_empty()
 	var empty_ground := drop_slot < 0
 	var was_dragging := dragging
 	var destination := drag_point
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
-		if absorbing and valid_drop:
+		if absorbing and not empty_ground:
 			absorption_dropped.emit(key, target)
 		elif not absorbing or empty_ground:
 			deployed.emit(key, destination)

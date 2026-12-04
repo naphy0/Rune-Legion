@@ -14,12 +14,38 @@
       "loop": true,
       "sheet_columns": 4,
       "frame_paths": [
-        "walk/01.png",
-        "walk/02.png",
-        "walk/03.png",
-        "walk/04.png",
-        "walk/05.png",
-        "walk/06.png"
+        "walk/01.webp",
+        "walk/02.webp",
+        "walk/03.webp",
+        "walk/04.webp",
+        "walk/05.webp",
+        "walk/06.webp"
+      ],
+      "frame_origins": [
+        [
+          74,
+          66
+        ],
+        [
+          81,
+          69
+        ],
+        [
+          68,
+          70
+        ],
+        [
+          77,
+          67
+        ],
+        [
+          78,
+          73
+        ],
+        [
+          82,
+          66
+        ]
       ]
     },
     "idle": {
@@ -28,12 +54,38 @@
       "loop": true,
       "sheet_columns": 4,
       "frame_paths": [
-        "idle/01.png",
-        "idle/02.png",
-        "idle/03.png",
-        "idle/04.png",
-        "idle/05.png",
-        "idle/06.png"
+        "idle/01.webp",
+        "idle/02.webp",
+        "idle/03.webp",
+        "idle/04.webp",
+        "idle/05.webp",
+        "idle/06.webp"
+      ],
+      "frame_origins": [
+        [
+          79,
+          67
+        ],
+        [
+          75,
+          66
+        ],
+        [
+          76,
+          66
+        ],
+        [
+          74,
+          66
+        ],
+        [
+          80,
+          66
+        ],
+        [
+          81,
+          66
+        ]
       ]
     },
     "attack": {
@@ -42,12 +94,38 @@
       "loop": false,
       "sheet_columns": 4,
       "frame_paths": [
-        "attack/01.png",
-        "attack/02.png",
-        "attack/03.png",
-        "attack/04.png",
-        "attack/05.png",
-        "attack/06.png"
+        "attack/01.webp",
+        "attack/02.webp",
+        "attack/03.webp",
+        "attack/04.webp",
+        "attack/05.webp",
+        "attack/06.webp"
+      ],
+      "frame_origins": [
+        [
+          88,
+          90
+        ],
+        [
+          91,
+          81
+        ],
+        [
+          77,
+          66
+        ],
+        [
+          67,
+          108
+        ],
+        [
+          58,
+          95
+        ],
+        [
+          66,
+          94
+        ]
       ]
     },
     "skill": {
@@ -56,12 +134,38 @@
       "loop": false,
       "sheet_columns": 4,
       "frame_paths": [
-        "skill/01.png",
-        "skill/02.png",
-        "skill/03.png",
-        "skill/04.png",
-        "skill/05.png",
-        "skill/06.png"
+        "skill/01.webp",
+        "skill/02.webp",
+        "skill/03.webp",
+        "skill/04.webp",
+        "skill/05.webp",
+        "skill/06.webp"
+      ],
+      "frame_origins": [
+        [
+          115,
+          68
+        ],
+        [
+          115,
+          69
+        ],
+        [
+          116,
+          74
+        ],
+        [
+          118,
+          98
+        ],
+        [
+          121,
+          105
+        ],
+        [
+          108,
+          66
+        ]
       ]
     },
     "hurt": {
@@ -70,10 +174,28 @@
       "loop": false,
       "sheet_columns": 4,
       "frame_paths": [
-        "hurt/01.png",
-        "hurt/02.png",
-        "hurt/03.png",
-        "hurt/04.png"
+        "hurt/01.webp",
+        "hurt/02.webp",
+        "hurt/03.webp",
+        "hurt/04.webp"
+      ],
+      "frame_origins": [
+        [
+          80,
+          86
+        ],
+        [
+          56,
+          87
+        ],
+        [
+          64,
+          72
+        ],
+        [
+          60,
+          66
+        ]
       ]
     }
   }

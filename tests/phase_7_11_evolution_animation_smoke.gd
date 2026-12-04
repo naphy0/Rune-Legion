@@ -84,7 +84,7 @@ func verify_combat(run: Run, sheet: String, ranged: bool) -> void:
 		var pose := Motion.state(unit, time)
 		var visual := Motion.frame_for(Motion.actor_for(unit), unit, pose, time)
 		assert(visual.has("texture"), pose)
-		if Motion.archer_windup(unit, time):
+		if Motion.projectile_windup(unit, time):
 			assert(unit.visual_release_in > 0.0)
 			saw_windup = true
 		if is_equal_approx(unit.get("visual_action_at", -INF), time):

@@ -1165,10 +1165,21 @@ func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	entry.promotions.pop_back()
 	return false
 
+func absorption_block_reason(source: int, target: int) -> String:
+	if not can_manage_cores() or has_core_offer():
+		return "Finish the current action before absorbing."
+	if source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
+		return "Drag one character onto a different character."
+	if army[source].locked:
+		return "Unlock the source character before absorbing it."
+	if not promotion_options(source).is_empty():
+		return "Choose the source character’s pending evolution before absorbing it."
+	if not promotion_options(target).is_empty():
+		return "Choose the recipient’s pending evolution before absorbing."
+	return ""
+
 func absorb_value(source: int, target: int) -> int:
-	if not can_manage_cores() or has_core_offer() or source == target or unit_key(source).is_empty() or unit_key(target).is_empty():
-		return 0
-	if army[source].locked or not promotion_options(target).is_empty() or not promotion_options(source).is_empty():
+	if not absorption_block_reason(source, target).is_empty():
 		return 0
 	var donor := army[source]
 	var rarity: String = CATALOG.heroes[donor.id].rarity

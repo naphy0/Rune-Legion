@@ -17,12 +17,38 @@
         180
       ],
       "frame_paths": [
-        "frames/idle/idle_01.png",
-        "frames/idle/idle_02.png",
-        "frames/idle/idle_03.png",
-        "frames/idle/idle_04.png",
-        "frames/idle/idle_05.png",
-        "frames/idle/idle_06.png"
+        "frames/idle/idle_01.webp",
+        "frames/idle/idle_02.webp",
+        "frames/idle/idle_03.webp",
+        "frames/idle/idle_04.webp",
+        "frames/idle/idle_05.webp",
+        "frames/idle/idle_06.webp"
+      ],
+      "frame_origins": [
+        [
+          45,
+          57
+        ],
+        [
+          51,
+          58
+        ],
+        [
+          54,
+          46
+        ],
+        [
+          45,
+          46
+        ],
+        [
+          45,
+          55
+        ],
+        [
+          50,
+          56
+        ]
       ]
     },
     "walk": {
@@ -39,14 +65,48 @@
         120
       ],
       "frame_paths": [
-        "frames/walk/walk_01.png",
-        "frames/walk/walk_02.png",
-        "frames/walk/walk_03.png",
-        "frames/walk/walk_04.png",
-        "frames/walk/walk_05.png",
-        "frames/walk/walk_06.png",
-        "frames/walk/walk_07.png",
-        "frames/walk/walk_08.png"
+        "frames/walk/walk_01.webp",
+        "frames/walk/walk_02.webp",
+        "frames/walk/walk_03.webp",
+        "frames/walk/walk_04.webp",
+        "frames/walk/walk_05.webp",
+        "frames/walk/walk_06.webp",
+        "frames/walk/walk_07.webp",
+        "frames/walk/walk_08.webp"
+      ],
+      "frame_origins": [
+        [
+          55,
+          54
+        ],
+        [
+          45,
+          55
+        ],
+        [
+          45,
+          55
+        ],
+        [
+          51,
+          55
+        ],
+        [
+          55,
+          54
+        ],
+        [
+          62,
+          54
+        ],
+        [
+          69,
+          54
+        ],
+        [
+          55,
+          54
+        ]
       ]
     },
     "normal_attack": {
@@ -63,14 +123,48 @@
         120
       ],
       "frame_paths": [
-        "frames/normal_attack/normal_attack_01.png",
-        "frames/normal_attack/normal_attack_02.png",
-        "frames/normal_attack/normal_attack_03.png",
-        "frames/normal_attack/normal_attack_04.png",
-        "frames/normal_attack/normal_attack_05.png",
-        "frames/normal_attack/normal_attack_06.png",
-        "frames/normal_attack/normal_attack_07.png",
-        "frames/normal_attack/normal_attack_08.png"
+        "frames/normal_attack/normal_attack_01.webp",
+        "frames/normal_attack/normal_attack_02.webp",
+        "frames/normal_attack/normal_attack_03.webp",
+        "frames/normal_attack/normal_attack_04.webp",
+        "frames/normal_attack/normal_attack_05.webp",
+        "frames/normal_attack/normal_attack_06.webp",
+        "frames/normal_attack/normal_attack_07.webp",
+        "frames/normal_attack/normal_attack_08.webp"
+      ],
+      "frame_origins": [
+        [
+          65,
+          73
+        ],
+        [
+          64,
+          73
+        ],
+        [
+          54,
+          73
+        ],
+        [
+          50,
+          73
+        ],
+        [
+          45,
+          73
+        ],
+        [
+          46,
+          73
+        ],
+        [
+          61,
+          73
+        ],
+        [
+          69,
+          73
+        ]
       ]
     },
     "special_attack": {
@@ -91,18 +185,68 @@
         120
       ],
       "frame_paths": [
-        "frames/special_attack/special_attack_01.png",
-        "frames/special_attack/special_attack_02.png",
-        "frames/special_attack/special_attack_03.png",
-        "frames/special_attack/special_attack_04.png",
-        "frames/special_attack/special_attack_05.png",
-        "frames/special_attack/special_attack_06.png",
-        "frames/special_attack/special_attack_07.png",
-        "frames/special_attack/special_attack_08.png",
-        "frames/special_attack/special_attack_09.png",
-        "frames/special_attack/special_attack_10.png",
-        "frames/special_attack/special_attack_11.png",
-        "frames/special_attack/special_attack_12.png"
+        "frames/special_attack/special_attack_01.webp",
+        "frames/special_attack/special_attack_02.webp",
+        "frames/special_attack/special_attack_03.webp",
+        "frames/special_attack/special_attack_04.webp",
+        "frames/special_attack/special_attack_05.webp",
+        "frames/special_attack/special_attack_06.webp",
+        "frames/special_attack/special_attack_07.webp",
+        "frames/special_attack/special_attack_08.webp",
+        "frames/special_attack/special_attack_09.webp",
+        "frames/special_attack/special_attack_10.webp",
+        "frames/special_attack/special_attack_11.webp",
+        "frames/special_attack/special_attack_12.webp"
+      ],
+      "frame_origins": [
+        [
+          62,
+          83
+        ],
+        [
+          62,
+          80
+        ],
+        [
+          60,
+          79
+        ],
+        [
+          60,
+          79
+        ],
+        [
+          52,
+          79
+        ],
+        [
+          49,
+          79
+        ],
+        [
+          45,
+          79
+        ],
+        [
+          45,
+          79
+        ],
+        [
+          46,
+          83
+        ],
+        [
+          52,
+          83
+        ],
+        [
+          59,
+          85
+        ],
+        [
+          60,
+          88
+        ]
       ]
     },
     "hit": {
@@ -115,10 +259,28 @@
         150
       ],
       "frame_paths": [
-        "frames/hit_reaction/hit_reaction_01.png",
-        "frames/hit_reaction/hit_reaction_02.png",
-        "frames/hit_reaction/hit_reaction_03.png",
-        "frames/hit_reaction/hit_reaction_04.png"
+        "frames/hit_reaction/hit_reaction_01.webp",
+        "frames/hit_reaction/hit_reaction_02.webp",
+        "frames/hit_reaction/hit_reaction_03.webp",
+        "frames/hit_reaction/hit_reaction_04.webp"
+      ],
+      "frame_origins": [
+        [
+          79,
+          78
+        ],
+        [
+          48,
+          77
+        ],
+        [
+          45,
+          77
+        ],
+        [
+          68,
+          78
+        ]
       ]
     }
   }

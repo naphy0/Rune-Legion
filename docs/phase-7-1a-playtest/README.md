@@ -1,22 +1,22 @@
 # Phase 7.1A playtest evidence
 
-Godot rendered the captures below at the listed viewport sizes. The images are WebP copies of the original captures at their original dimensions. The short recording shows the tutorial prompts, deployment and absorption interactions, and combat-driven sprite motion from the verification run before the final text placement adjustments. [Download the recording](tutorial-and-combat.mp4)
+Godot rendered the captures below at the listed viewport sizes. The images are WebP copies of the original captures at their original dimensions. The short recording shows the tutorial prompts, deployment and absorption interactions, and combat-driven sprite motion from the verification run before the final text placement adjustments. [Download the recording](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/tutorial-and-combat.mp4)
 
 | Screen | 1920 × 1080 | 1280 × 720 |
 | --- | --- | --- |
-| Summoning tutorial and spotlight | [Capture](tutorial-1920x1080.webp) | [Capture](tutorial-1280x720.webp) |
-| Guided absorption drag | [Capture](absorption-guide-1920x1080.webp) | [Capture](absorption-guide-1280x720.webp) |
-| Absorption review | [Capture](absorption-confirmation-1920x1080.webp) | [Capture](absorption-confirmation-1280x720.webp) |
-| Skill Shop | [Capture](skill-shop-1920x1080.webp) | [Capture](skill-shop-1280x720.webp) |
-| Character inspection | [Capture](character-inspection-1920x1080.webp) | [Capture](character-inspection-1280x720.webp) |
-| Relic tooltip | [Capture](relic-tooltip-1920x1080.webp) | [Capture](relic-tooltip-1280x720.webp) |
-| Promotion | [Capture](promotion-1920x1080.webp) | [Capture](promotion-1280x720.webp) |
-| Elite wave | [Capture](elite-wave-1920x1080.webp) | [Capture](elite-wave-1280x720.webp) |
-| Final boss wave | [Capture](boss-wave-1920x1080.webp) | [Capture](boss-wave-1280x720.webp) |
-| Combat motion | [Capture](combat-motion-1920x1080.webp) | [Capture](combat-motion-1280x720.webp) |
-| Permanent Research | [Capture](permanent-research-1920x1080.webp) | [Capture](permanent-research-1280x720.webp) |
-| Rune Core reward | — | [Capture](core-reward-1280x720.webp) |
-| Campaign reward | — | [Capture](campaign-reward-1280x720.webp) |
+| Summoning tutorial and spotlight | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/tutorial-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/tutorial-1280x720.webp) |
+| Guided absorption drag | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/absorption-guide-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/absorption-guide-1280x720.webp) |
+| Absorption review | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/absorption-confirmation-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/absorption-confirmation-1280x720.webp) |
+| Skill Shop | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/skill-shop-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/skill-shop-1280x720.webp) |
+| Character inspection | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/character-inspection-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/character-inspection-1280x720.webp) |
+| Relic tooltip | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/relic-tooltip-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/relic-tooltip-1280x720.webp) |
+| Promotion | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/promotion-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/promotion-1280x720.webp) |
+| Elite wave | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/elite-wave-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/elite-wave-1280x720.webp) |
+| Final boss wave | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/boss-wave-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/boss-wave-1280x720.webp) |
+| Combat motion | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/combat-motion-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/combat-motion-1280x720.webp) |
+| Permanent Research | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/permanent-research-1920x1080.webp) | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/permanent-research-1280x720.webp) |
+| Rune Core reward | — | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/core-reward-1280x720.webp) |
+| Campaign reward | — | [Capture](https://github.com/naphy0/Rune-Legion/blob/da14fd7520971b3ead1a5169d81ec149f82c8f26/docs/phase-7-1a-playtest/campaign-reward-1280x720.webp) |
 
 ## Focused checks
 

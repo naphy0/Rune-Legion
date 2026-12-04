@@ -134,6 +134,7 @@ func _refresh() -> void:
 	buy.disabled = not reason.is_empty()
 	buy.text = "Purchased" if owned else "Purchase · %d ◆" % Research.cost(selected)
 	feedback.text = reason
+	buy.tooltip_text = reason
 	if screen.guide.visible and screen.guide.current.get("id", "") == "research_tree":
 		screen.guide.target = map if buy.disabled else buy
 	reset.disabled = profile.campaign_active or profile.research_ledger.is_empty()

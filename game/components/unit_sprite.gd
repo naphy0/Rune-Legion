@@ -42,7 +42,7 @@ static func evolution_texture(hero: Dictionary) -> Texture2D:
 		return null
 	var id := "jester/base" if stage <= 0 else evolution_id(hero["class"], hero.subclass, stage)
 	if not evolution_textures.has(id):
-		var path := "res://assets/visuals/evolution/" + id + ".png"
+		var path := "res://assets/visuals/evolution/" + id + ".webp"
 		if not ResourceLoader.exists(path):
 			return null
 		if evolution_textures.size() >= EVOLUTION_CACHE_LIMIT:

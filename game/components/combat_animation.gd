@@ -279,7 +279,8 @@ static func _load_original_clip(actor: String, clip: String) -> Dictionary:
 	var edges := PackedFloat32Array()
 	var duration := 0.0
 	for index in spec.frame_paths.size():
-		frames.append({"path": directory + spec.frame_paths[index], "anchor": pivot})
+		var origin: Array = spec.frame_origins[index] if spec.has("frame_origins") else [0, 0]
+		frames.append({"path": directory + spec.frame_paths[index], "anchor": pivot - Vector2(origin[0], origin[1])})
 		duration += float(spec.duration_ms[index]) / 1000.0 if spec.has("duration_ms") else 1.0 / float(spec.fps)
 		edges.append(duration)
 	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {},
@@ -290,7 +291,8 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 		return _load_original_clip(actor, clip)
 	var filename := clip if actor.begins_with("appearances/") else actor + "-" + clip
 	var path := SHEETS.path_join(actor).path_join(filename)
-	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(path + ".png"):
+	var sheet_path := path + ".webp" if actor.begins_with("appearances/") else path + ".png"
+	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(sheet_path):
 		return {}
 	var metadata: JSON = load(path + ".json")
 	var frames: Array[Dictionary] = []
@@ -311,7 +313,7 @@ static func _load_clip(actor: String, clip: String) -> Dictionary:
 		duration += step
 		edges.append(duration)
 	var data := {"frames": frames, "edges": edges, "duration": duration,
-		"loop": metadata.data.meta.loop, "sheet_path": path + ".png", "cache": {}}
+		"loop": metadata.data.meta.loop, "sheet_path": sheet_path, "cache": {}}
 	if metadata.data.meta.has("standing_height"):
 		data.standing_height = float(metadata.data.meta.standing_height)
 	return data
