@@ -36,9 +36,11 @@ static func level_growth(level: int) -> Dictionary:
 	var early := clampi(level - 1, 0, 29)
 	var late := maxi(0, level - 30)
 	var middle_speed := mini(late, 170)
+	var formative := mini(early + late, 59)
 	return {
-		"hp": 1.0 + early * 0.015 + late * 0.0075,
-		"attack": 1.0 + early * 0.01 + late * 0.005,
+		"hp": 1.0 + early * 0.015 + late * 0.0075 + formative * 0.006,
+		"attack": 1.0 + early * 0.01 + late * 0.005 + formative * 0.005,
+		"defense": 1.0 + formative * 0.004,
 		"speed": 1.0 + early * 0.005 + middle_speed * 0.0025 + (late - middle_speed) * 0.0005,
 	}
 

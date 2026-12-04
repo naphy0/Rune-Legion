@@ -1,0 +1,64 @@
+id,name,rarity,essence,rank_values,structure_hp,effect_description,source_references
+longbow_string,Longbow String,Common,3,"[0.2, 0.24, 0.28]",[],Ranged damage +%d%%. Ranged attack speed −10%%.,tactical_combat
+piercing_arrow,Piercing Arrow,Common,3,"[0.55, 0.65, 0.75]",[],Archer arrows penetrate one enemy behind the target for %d%% damage.,auto_battle
+shield_wall,Shield Wall,Common,3,"[0.1, 0.13, 0.16]",[],Knights and Tanks take %d%% less damage.,auto_battle
+decoy_dummy,Decoy Dummy,Uncommon,4,"[320, 400]",[],Automatically deploy a %d HP decoy ahead of the army. It draws enemy attacks.,"campaign_run, tactical_combat, relic_shop, auto_battle, campaign_field"
+reinforced_barricade,Reinforced Barricade,Uncommon,5,"[450, 565]",[],Automatically deploy a %d HP obstacle. Enemies break it when it blocks their approach.,"campaign_run, tactical_combat, relic_shop, auto_battle, campaign_field"
+first_aid,First Aid,Uncommon,4,"[0.15, 0.18]",[],Heal %d%% max HP once per ally per battle when they fall below 25%% HP.,"tactical_combat, auto_battle"
+hunters_mark,Hunter’s Mark,Uncommon,4,"[0, 0.04]",[],Ranged attacks prioritize high-HP enemies. Bonus ranged damage: %d%%.,"tactical_combat, auto_battle, campaign_field"
+command_banner,Command Banner,Uncommon,5,"[0.08, 0.11]",[],Nearby allies deal +%d%% damage. Calls attacks toward the foremost enemy every 3 seconds.,"campaign_run, tactical_combat, campaign_field"
+wooden_watchtower,Wooden Watchtower,Rare,7,[0.5],[],Drag one Archer onto the platform for +%d%% range. Enemies target the Archer last.,"campaign_run, tactical_combat, auto_battle, tactical_art, campaign_field, campaign_screen"
+healing_fountain,Healing Fountain,Rare,7,[0.02],[],Automatically deploy a fountain that heals allies in range for %d%% max HP every 3 seconds.,"campaign_run, tactical_combat, campaign_field"
+necklace_of_unity,Necklace of Unity,Rare,7,[0.03],[],Army damage +%d%% per distinct deployed class.,tactical_combat
+phoenix_egg,Phoenix Egg,Legendary,10,[0.3],[],Revive the first fallen hero at %d%% HP once per battle.,"combat_relics, relic_shop_panel"
+iron_gauntlet,Iron Gauntlet,Common,3,"[0.05, 0.08, 0.11]",[],Attack +%d%%.,auto_battle
+aegis_charm,Aegis Charm,Common,3,"[0.08, 0.12, 0.16]",[],Start battle with a shield equal to %d%% max HP.,combat_relics
+vanguard_armor,Vanguard Armor,Common,3,"[0.05, 0.08, 0.11]",[],Knights and Tanks take %d%% less damage.,auto_battle
+knight_manual,Knight Manual,Common,2,"[0.08, 0.12, 0.16]",[],Knight max HP +%d%%.,tactical_combat
+archer_manual,Archer Manual,Common,2,"[0.05, 0.08, 0.11]",[],Archer attack speed +%d%%.,tactical_combat
+mage_manual,Mage Manual,Common,2,"[0.06, 0.09, 0.12]",[],Mage damage +%d%%.,tactical_combat
+assassin_manual,Assassin Manual,Common,2,"[0.06, 0.09, 0.12]",[],Assassin damage +%d%%.,tactical_combat
+tank_manual,Tank Manual,Common,2,"[0.08, 0.12, 0.16]",[],Tank max HP +%d%%.,tactical_combat
+healer_manual,Healer Manual,Uncommon,4,"[0.1, 0.15]",[],Healer healing +%d%%.,auto_battle
+heavy_bowstring,Heavy Bowstring,Uncommon,4,"[0.25, 0.35]",[],Ranged damage +%d%%. Ranged attack speed −20%%.,tactical_combat
+crossfire_emblem,Crossfire Emblem,Uncommon,4,"[0.06, 0.09]",[],Army damage +%d%% when both melee and ranged heroes are deployed.,tactical_combat
+burning_heart,Burning Heart,Legendary,10,[0.35],[],Damage +%d%%. Max HP −20%%.,tactical_combat
+venom_fang,Venom Fang,Common,3,"[0.1, 0.15, 0.2]",[],Primary hits poison for %d%% attack damage over 4 seconds.,tactical_combat
+burning_blade,Burning Blade,Common,3,"[0.12, 0.18, 0.24]",[],Primary hits burn for %d%% attack damage over 3 seconds.,tactical_combat
+frost_trap,Frost Trap,Common,3,"[0.1, 0.15, 0.2]",[],Primary hits slow enemy movement by %d%% for 2 seconds.,tactical_combat
+shieldbreaker,Shieldbreaker,Common,3,"[0.2, 0.3, 0.4]",[],Primary attacks deal %d%% extra damage to enemy shields.,auto_battle
+pursuit_rune,Pursuit Rune,Common,3,"[0.1, 0.15, 0.2]",[],Damage against fast enemy archetypes +%d%%.,tactical_combat
+siege_hammer,Siege Hammer,Common,3,"[0.05, 0.08, 0.11]",[],Damage against bosses +%d%%.,tactical_combat
+ricochet_lens,Ricochet Lens,Uncommon,4,"[0.2, 0.3]",[],Ranged primary hits have a %d%% chance to bounce once for 40%% damage.,tactical_combat
+glacial_net,Glacial Net,Uncommon,4,"[0.2, 0.3]",[],Primary hits slow movement and attacks by %d%% for 2 seconds.,tactical_combat
+thorn_buckler,Thorn Buckler,Uncommon,4,"[0.15, 0.25]",[],Enemy healing and regrowth reduced by %d%%.,auto_battle
+escape_mantle,Escape Mantle,Uncommon,5,"[0.1, 0.15]",[],Shield for %d%% max HP when an ally survives damage below 25%% HP. Once per ally per battle.,tactical_combat
+meteor_stone,Meteor Stone,Rare,7,[0.6],[],"Every 10 seconds, hit the densest enemy cluster for %d%% of average living ally attack. Radius 120.","tactical_combat, relic_shop"
+overflowing_chalice,Overflowing Chalice,Rare,7,[0.3],[],"Convert %d%% of excess normal Healer healing into a 5-second shield, capped at 10%% max HP.",tactical_combat
+frozen_scepter,Frozen Scepter,Legendary,10,[1.0],[],"Every 12 seconds, freeze enemies near the frontline for 1 second or bosses for 0.25 seconds. Radius 150.",tactical_combat
+phantom_cloak,Phantom Cloak,Common,3,"[0.4, 0.6, 0.8]",[],Reduce the first incoming ranged hit against each ally by %d%%.,auto_battle
+venom_mushroom,Venom Mushroom,Common,3,"[0.3, 0.45, 0.6]",[],"On enemy death, transfer %d%% of remaining tactical poison to a nearby enemy once.",tactical_combat
+war_drum,War Drum,Common,3,"[0.05, 0.08, 0.11]",[],Allied attack speed +%d%% for the first 10 seconds.,"tactical_combat, relic_shop"
+frostwalker_powder,Frostwalker Powder,Common,2,"[0.25, 0.5, 0.75]",[],Incoming slow strength reduced by %d%%. Freeze is unaffected.,auto_battle
+runic_boots,Runic Boots,Common,2,"[0.05, 0.08, 0.11]",[],Allied movement speed +%d%%.,auto_battle
+vengeance_thorn,Vengeance Thorn,Common,3,"[0.05, 0.08, 0.11]",[],Primary damage +%d%% below half health.,tactical_combat
+shattered_aegis,Shattered Aegis,Common,3,"[0.2, 0.3, 0.4]",[],"On shield break, grant a nearby ally %d%% of the depleted shield, capped at 8%% of their max HP. Once per source hero.","tactical_combat, auto_battle"
+stoneheart_helm,Stoneheart Helm,Uncommon,5,"[0, 0.05]",[],"Prevent one lethal hit per army, leaving 1 HP and granting a shield for %d%% max HP.",tactical_combat
+scatter_lens,Scatter Lens,Uncommon,4,"[0.1, 0.15]",[],Primary damage +%d%% on switching enemy targets. 3-second cooldown.,tactical_combat
+last_stand,Last Stand,Uncommon,5,"[0.12, 0.18]",[],Starting shield equal to %d%% max HP if three or fewer allies deploy.,tactical_combat
+ricochet_crystal,Ricochet Crystal,Uncommon,4,"[0.3, 0.45]",[],"Transfer %d%% of lethal primary overkill to a nearby enemy, capped at half the original hit.","tactical_combat, relic_shop"
+arcane_circle,Arcane Circle,Uncommon,5,"[0.1, 0.15]","[300, 375]",Deploy a circle with 300/375 HP at ranks I/II. Nearby Mage attack speed +%d%%.,tactical_combat
+branching_rune,Branching Rune,Uncommon,5,"[0.15, 0.25]",[],Mage primary attacks have a %d%% chance to hit a nearby enemy for 40%% damage.,tactical_combat
+infernal_strike,Infernal Strike,Uncommon,5,"[0.3, 0.45]",[],Every fifth primary attack deals %d%% more damage.,tactical_combat
+gale_blade,Gale Blade,Uncommon,5,"[0.35, 0.5]",[],Every fifth melee primary attack hits another enemy for %d%% damage.,tactical_combat
+guardian_totem,Guardian Totem,Rare,7,[0.12],[400],Deploy a 400 HP totem. Nearby allies take %d%% less damage.,tactical_combat
+shadow_tunnel,Shadow Tunnel,Rare,7,[1],[],Deploy the strongest Assassin behind the enemy formation if space permits.,tactical_combat
+reaper_hourglass,Reaper Hourglass,Rare,7,[0.15],[],Primary kills grant the attacker %d%% attack speed for four seconds.,tactical_combat
+guardian_blades,Guardian Blades,Rare,7,[0.25],[],"Every five seconds, strike up to two foes near the foremost ally for %d%% of average allied attack.",tactical_combat
+purification_fruit,Purification Fruit,Rare,7,[1],[],Remove the first supported timed debuff on each ally. Once per battle.,tactical_combat
+merchants_satchel,Merchants Satchel,Legendary,10,[1],[],"Gain one army bonus for this battle: +12% primary damage, +12% attack speed, 10% damage reduction, or +15% healing.",tactical_combat
+guardian_golem,Guardian Golem,Legendary,10,[0.4],[500],Deploy a 500 HP golem. Every two seconds it hits a nearby foe for %d%% of average allied attack.,tactical_combat
+retaliation_sigil,Retaliation Sigil,Legendary,10,[0.25],[],"Retaliate for %d%% of direct HP damage, capped at half the defender’s attack. Four-second cooldown.",tactical_combat
+guardians_charge,Guardians Charge,Legendary,10,[0.25],[],Knights and Tanks gain %d%% movement speed and 15%% damage reduction for eight seconds.,"tactical_combat, auto_battle"
+infernal_barrier,Infernal Barrier,Legendary,10,[0.25],[],Allies take %d%% less damage from enemy area attacks.,tactical_combat
+astral_rift,Astral Rift,Legendary,10,[0.12],[450],Deploy a 450 HP rift. Nearby allies gain %d%% primary damage and 10%% attack speed.,tactical_combat

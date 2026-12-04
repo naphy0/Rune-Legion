@@ -1,0 +1,24 @@
+phase,run,chapter,difficulty,policy,research_nodes,run_id,initial_rng_state,result,wave,lives,attempts,max_lv,peak_mean_lv
+baseline,base-focus,abyssal_realm,Nightmare,focus,124,3d744a4e006cfc91b062b667a5f50765,-6382080933570299076,Defeat,5,4,5,99,13.25
+baseline,base-render,abyssal_realm,Nightmare,balanced,124,e3a4cf60b22dc7a09ec1a0fba5689dbd,-6158863623933239806,Defeat,5,4,5,19,8.25
+baseline,base1,abyssal_realm,Nightmare,balanced,124,c7749b10282e02f60085486b6d31509e,5820775502205435597,Defeat,10,1,13,43,32.38
+iteration1,revised1,abyssal_realm,Nightmare,balanced,124,2ac1d165a6f8803cc3d8f112f75387ed,2256071317823690914,Defeat,10,3,11,29,21.38
+iteration1,revised2,abyssal_realm,Nightmare,balanced,124,0e10b73f38ad8e1a0ef18ce3b9d2bc09,-3314236280262687058,Defeat,20,4,20,54,41.13
+iteration1,revised3,abyssal_realm,Nightmare,balanced,124,f8235ab5e84313f1d1013fc481ac452f,-7526156549049814784,Defeat,10,3,11,36,27.25
+iteration2,final1,abyssal_realm,Nightmare,balanced,124,093fdc56b6dd0bf65f6380db8db0d4fb,3163575959000881001,Defeat,8,0,12,21,12.88
+iteration2,final2,abyssal_realm,Nightmare,balanced,124,40c2a7933a3175a2570fcac152bf6389,64047950176364974,Defeat,10,3,11,30,23.13
+iteration2,final3,abyssal_realm,Nightmare,balanced,124,9512623ed8024dc2b3b193a29405b5b9,5558875601798634957,Defeat,15,4,15,43,36.88
+iteration3,candidate1,abyssal_realm,Nightmare,balanced,124,e3639bf62bb67634907779e052d79be1,6245094456800469960,Defeat,39,0,43,134,125.25
+iteration3,candidate2,abyssal_realm,Nightmare,balanced,124,5f97315af0a1592ffc7535de30d0547e,-4156422632717571277,Defeat,20,3,21,73,63.25
+iteration3,candidate3,abyssal_realm,Nightmare,balanced,124,bf4bb05bc1b0989e778bcaa52ed0eb29,537544397583602243,Defeat,30,4,30,99,88.0
+iteration3,candidate-render,abyssal_realm,Nightmare,balanced,124,676d0f567d5787f074eff5e2758bbf0b,4452167857152906841,Defeat,24,0,28,69,58.5
+candidate,approved-candidate1,abyssal_realm,Nightmare,balanced,124,9f10a138f00879fb9927d82de6ecd592,7422307376126419,Defeat,44,0,48,187,177.5
+candidate,approved-candidate2,abyssal_realm,Nightmare,balanced,124,7abab537aa93f5643588f1372d9027bf,-5991356468756794704,Defeat,47,0,51,149,126.88
+candidate,approved-candidate3,abyssal_realm,Nightmare,balanced,124,b7a94d8213e5a01b04065de331eb1fab,2308381992128511265,Victory,50,2,53,158,143.88
+candidate,approved-candidate4,abyssal_realm,Nightmare,balanced,124,467b026f4e1539679ab88d49c29c5b06,-4976823151172803012,Victory,50,4,51,152,144.5
+candidate,render-final,abyssal_realm,Nightmare,balanced,124,e224db1e627453d39186f26fdabba727,-2612005636958643172,Victory,50,5,50,115,104.75
+regression,easy,whispering_forest,Easy,balanced,0,513a8bbdef4aa1c418d14c0eee886e81,-7340450725135884797,Victory,10,3,10,10,8.6
+regression,normal,fallen_kingdom,Normal,balanced,124,2955146a1b329ef40a786cb77c5cf643,2016604530440415650,Victory,20,5,20,53,45.13
+regression,hard,frozen_citadel,Hard,balanced,124,8af5692643dd99abd8058f0568c3d80b,282943982577441904,Defeat,15,3,16,41,29.25
+regression,desert,crimson_desert,Normal,balanced,124,ac4c7d3d17f2ee9a79eb85c0e31d83be,3570915657360211017,Victory,20,5,20,55,46.25
+regression,endless,endless,Easy,balanced,124,148bec5921a17de745368dda42f2dc94,8996041856048642011,Observation limit,21,5,20,34,25.0

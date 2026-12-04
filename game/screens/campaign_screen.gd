@@ -610,7 +610,7 @@ func refresh() -> void:
 	var nudges := run.nudges_remaining()
 	briefing.text = "%d spins left  ·  %d %s\n%s" % [run.spins_remaining(), nudges, "nudge" if nudges == 1 else "nudges", run.difficulty]
 	if not run.modifier_id.is_empty():
-		var modifier: Dictionary = Campaign.DATA.modifiers[run.modifier_id]
+		var modifier: Dictionary = run.modifier_definition()
 		briefing.tooltip_text = "%s · %s" % [modifier.name, modifier.description]
 	else:
 		briefing.tooltip_text = ""

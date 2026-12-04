@@ -1,0 +1,368 @@
+{
+  "starting_lives": 5,
+  "economy": {
+    "starting_gold": 700,
+    "spins": 6,
+    "spin_step": 50,
+    "battle_gold": 600,
+    "victory_gold": 100,
+    "funded_spins": 4
+  },
+  "endless_economy": {
+    "starting_lives": 3,
+    "spins": 5,
+    "spin_step": 65,
+    "wave_gold": 180,
+    "milestone_gold": 285
+  },
+  "summon_protection": {
+    "stage_misses": 3,
+    "streak_limit": 7,
+    "chance": {
+      "2": 0.7,
+      "3": 0.7,
+      "4": 0.7,
+      "5": 0.7,
+      "6": 0.45,
+      "7": 0.2
+    }
+  },
+  "forest_normal_guardian": {
+    "uses": 2,
+    "interval": 14,
+    "regrowth": 0.08
+  },
+  "forest_easy_final": {
+    "boss_hp": 0.52,
+    "escort_hp": 0.73,
+    "damage": 0.64
+  },
+  "wave_growth": 0.092,
+  "wave_damage_growth": 0.112,
+  "enemy_health": 188,
+  "enemy_damage": 31,
+  "early_pressure": {
+    "health_per_wave": 0.12,
+    "damage_per_wave": 0.16,
+    "cap_wave": 9
+  },
+  "abyssal_nightmare": {
+    "wave_health": 0.065,
+    "wave_damage": 0.036,
+    "pressure_health": 0.055,
+    "pressure_damage": 0.035,
+    "arcane_storm": 0.15,
+    "encounter_curve": {
+      "late_hp": 0.012,
+      "late_damage": 0.006,
+      "judgment_hp": 2.35,
+      "judgment_damage": 1.5,
+      "boss_hp": 2.85,
+      "boss_damage": 1.45,
+      "escort_reduction": 2
+    }
+  },
+  "enemy_counts": [
+    1,
+    1,
+    3,
+    3,
+    4,
+    4,
+    4,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    5,
+    6
+  ],
+  "endless_growth": 0.075,
+  "difficulties": {
+    "Easy": {
+      "hp": 1.0,
+      "damage": 1.0,
+      "stages": 10,
+      "first_clear": 7,
+      "repeat_clear": 4
+    },
+    "Normal": {
+      "hp": 1.5,
+      "damage": 1.43,
+      "stages": 20,
+      "first_clear": 14,
+      "repeat_clear": 7,
+      "encounter_curve": {
+        "after_stage": 10,
+        "late_hp": 0.018,
+        "late_damage": 0.009,
+        "judgment_hp": 2.15,
+        "judgment_damage": 1.48,
+        "boss_hp": 2.15,
+        "boss_damage": 1.24,
+        "escort_reduction": 2
+      }
+    },
+    "Hard": {
+      "hp": 2.05,
+      "damage": 1.98,
+      "stages": 30,
+      "first_clear": 30,
+      "repeat_clear": 15,
+      "encounter_curve": {
+        "after_stage": 12,
+        "late_hp": 0.026,
+        "late_damage": 0.017,
+        "judgment_hp": 2.35,
+        "judgment_damage": 1.55,
+        "boss_hp": 2.95,
+        "boss_damage": 1.54,
+        "escort_reduction": 1
+      }
+    },
+    "Nightmare": {
+      "hp": 2.5,
+      "damage": 2.4,
+      "first_clear": 40,
+      "repeat_clear": 20,
+      "encounter_curve": {
+        "after_stage": 15,
+        "late_hp": 0.018,
+        "late_damage": 0.012,
+        "judgment_hp": 2.55,
+        "judgment_damage": 1.63,
+        "boss_hp": 3.35,
+        "boss_damage": 1.62,
+        "escort_reduction": 0
+      }
+    }
+  },
+  "chapters": {
+    "whispering_forest": {
+      "name": "Whispering Forest",
+      "waves": 30,
+      "boss": "forest_guardian",
+      "power": 1.0,
+      "color": "#79aa84",
+      "enemies": [
+        "warrior",
+        "ranger",
+        "guardian",
+        "shaman",
+        "berserker"
+      ]
+    },
+    "fallen_kingdom": {
+      "name": "Fallen Kingdom",
+      "waves": 35,
+      "boss": "cursed_king",
+      "power": 1.18,
+      "color": "#a298c4",
+      "enemies": [
+        "warrior",
+        "shield_bearer",
+        "assassin",
+        "necromancer",
+        "ranger"
+      ]
+    },
+    "crimson_desert": {
+      "name": "Crimson Desert",
+      "waves": 40,
+      "boss": "eternal_pharaoh",
+      "power": 1.36,
+      "color": "#d38c69",
+      "enemies": [
+        "ranger",
+        "assassin",
+        "summoner",
+        "shield_bearer",
+        "sorcerer"
+      ]
+    },
+    "frozen_citadel": {
+      "name": "Frozen Citadel",
+      "waves": 45,
+      "boss": "frost_dragon",
+      "power": 1.55,
+      "color": "#86b7d8",
+      "enemies": [
+        "guardian",
+        "shaman",
+        "sorcerer",
+        "berserker",
+        "shield_bearer"
+      ]
+    },
+    "abyssal_realm": {
+      "name": "Abyssal Realm",
+      "waves": 50,
+      "boss": "abyssal_emperor",
+      "power": 1.75,
+      "color": "#ca83b0",
+      "enemies": [
+        "assassin",
+        "necromancer",
+        "summoner",
+        "sorcerer",
+        "berserker"
+      ]
+    }
+  },
+  "archetypes": {
+    "warrior": {
+      "name": "Warrior",
+      "kind": "Knight"
+    },
+    "ranger": {
+      "name": "Ranger",
+      "kind": "Archer",
+      "range": 280
+    },
+    "guardian": {
+      "name": "Guardian",
+      "kind": "Tank",
+      "hp": 1.35,
+      "armor": 2.1
+    },
+    "assassin": {
+      "name": "Assassin",
+      "kind": "Assassin",
+      "motion": 205,
+      "period": 0.91,
+      "hp": 0.8,
+      "behavior": "vulnerable"
+    },
+    "shaman": {
+      "name": "Shaman",
+      "kind": "Healer",
+      "range": 245,
+      "period": 1.65
+    },
+    "berserker": {
+      "name": "Berserker",
+      "kind": "Knight",
+      "behavior": "frenzy"
+    },
+    "summoner": {
+      "name": "Summoner",
+      "kind": "Mage",
+      "range": 230,
+      "ability": "summon",
+      "uses": 2,
+      "interval": 9
+    },
+    "sorcerer": {
+      "name": "Sorcerer",
+      "kind": "Mage",
+      "range": 245,
+      "ability": "area",
+      "interval": 7
+    },
+    "shield_bearer": {
+      "name": "Shield Bearer",
+      "kind": "Tank",
+      "armor": 1.45,
+      "ability": "shield",
+      "interval": 9
+    },
+    "necromancer": {
+      "name": "Necromancer",
+      "kind": "Mage",
+      "range": 235,
+      "ability": "revive",
+      "uses": 1,
+      "interval": 8
+    }
+  },
+  "bosses": {
+    "judgment": {
+      "name": "Judgment Sentinel",
+      "kind": "Tank",
+      "ability": "shield",
+      "interval": 11,
+      "hint": "Raises a temporary barrier."
+    },
+    "forest_guardian": {
+      "name": "Ancient Forest Guardian",
+      "kind": "Tank",
+      "ability": "regrow",
+      "summon_name": "Forest Sentinel",
+      "uses": 3,
+      "interval": 10,
+      "hint": "Regenerates and calls forest warriors."
+    },
+    "cursed_king": {
+      "name": "The Cursed King",
+      "kind": "Knight",
+      "ability": "curse",
+      "summon_name": "Undead Warrior",
+      "interval": 10,
+      "hint": "Raises undead warriors and weakens the legion."
+    },
+    "eternal_pharaoh": {
+      "name": "The Eternal Pharaoh",
+      "kind": "Mage",
+      "range": 250,
+      "ability": "sandstorm",
+      "interval": 10,
+      "hint": "Raises a barrier and calls a sandstorm."
+    },
+    "frost_dragon": {
+      "name": "Frost Dragon",
+      "kind": "Mage",
+      "range": 250,
+      "ability": "freeze",
+      "interval": 9,
+      "hint": "Freezes nearby units and slows their advance."
+    },
+    "abyssal_emperor": {
+      "name": "The Abyssal Emperor",
+      "kind": "Knight",
+      "ability": "phase",
+      "summon_name": "Abyssal Thrall",
+      "interval": 9,
+      "hint": "Changes attacks at 70% and 35% health."
+    }
+  },
+  "modifiers": {
+    "blood_moon": {
+      "name": "Blood Moon",
+      "description": "Enemies attack 25% faster",
+      "effect": "speed",
+      "value": 0.25
+    },
+    "iron_legion": {
+      "name": "Iron Legion",
+      "description": "Enemy defense +30%",
+      "effect": "defense",
+      "value": 0.3
+    },
+    "healing_curse": {
+      "name": "Healing Curse",
+      "description": "Legion healing −30%",
+      "effect": "healing",
+      "value": -0.3
+    },
+    "arcane_storm": {
+      "name": "Arcane Storm",
+      "description": "Enemy magic damage +30%",
+      "effect": "magic",
+      "value": 0.3
+    },
+    "golden_fortune": {
+      "name": "Golden Fortune",
+      "description": "Gold rewards +25%",
+      "effect": "gold",
+      "value": 0.25
+    },
+    "essence_surge": {
+      "name": "Essence Surge",
+      "description": "Essence rewards +25%",
+      "effect": "essence",
+      "value": 0.25
+    }
+  }
+}

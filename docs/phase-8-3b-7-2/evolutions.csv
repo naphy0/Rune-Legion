@@ -1,0 +1,29 @@
+class,tier,branch,name,stat,bonus,effect,value,runtime_note
+Jester,1,1,Chaos Harlequin,,,,,Special card profile in jester.gd
+Jester,1,2,Arcane Showman,,,,,Special card profile in jester.gd
+Jester,2,1,Phantom Maestro,,,,,Special card profile in jester.gd
+Jester,2,2,Grand Illusionist,,,,,Special card profile in jester.gd
+Knight,1,1,Royal Guardian,defense,0.2,push,55,Stat multiplier plus listed passive
+Knight,1,2,Rune Blademaster,attack,0.15,chain,0.3,Stat multiplier plus listed passive
+Knight,2,1,Divine Guardian,defense,0.2,push,55,Stat multiplier plus listed passive
+Knight,2,2,Sword Emperor,attack,0.15,chain,0.3,Stat multiplier plus listed passive
+Archer,1,1,Sharpshooter,speed,0.15,attack_range,95,Stat multiplier plus listed passive
+Archer,1,2,Wind Ranger,attack,0.15,ranged_damage,0.2,Stat multiplier plus listed passive
+Archer,2,1,Deadeye,speed,0.15,attack_range,95,Stat multiplier plus listed passive
+Archer,2,2,Storm Ranger,attack,0.15,ranged_damage,0.25,Stat multiplier plus listed passive
+Mage,1,1,Arcanist,speed,0.15,chain,0.45,Stat multiplier plus listed passive
+Mage,1,2,Flamecaller,hp,0.2,strike,0.25,Stat multiplier plus listed passive
+Mage,2,1,Archmage,speed,0.15,chain,0.45,Stat multiplier plus listed passive
+Mage,2,2,Inferno Archmage,hp,0.2,strike,0.25,Stat multiplier plus listed passive
+Assassin,1,1,Shadowblade,speed,0.15,motion,65,Stat multiplier plus listed passive
+Assassin,1,2,Phantom,attack,0.15,strike,0.25,Stat multiplier plus listed passive
+Assassin,2,1,Shadow Reaper,speed,0.15,motion,65,Stat multiplier plus listed passive
+Assassin,2,2,Night Phantom,attack,0.15,strike,0.25,Stat multiplier plus listed passive
+Healer,1,1,Priestess,hp,0.2,heal,0.3,Stat multiplier plus listed passive
+Healer,1,2,Oracle,speed,0.15,healing_range,140,Stat multiplier plus listed passive
+Healer,2,1,High Priestess,hp,0.2,heal,0.3,Stat multiplier plus listed passive
+Healer,2,2,Divine Oracle,speed,0.15,healing_range,140,Stat multiplier plus listed passive
+Tank,1,1,Iron Guardian,defense,0.25,guard,0.15,Stat multiplier plus listed passive
+Tank,1,2,Rune Sentinel,hp,0.25,push,80,Stat multiplier plus listed passive
+Tank,2,1,Iron Fortress,defense,0.25,guard,0.15,Stat multiplier plus listed passive
+Tank,2,2,Titan Sentinel,hp,0.25,push,80,Stat multiplier plus listed passive

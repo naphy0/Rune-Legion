@@ -1,0 +1,49 @@
+id,name,rarity,effect,trigger,priority,wave_limit,spin_limit,requires,conditions,parameters,description,source_references
+golden_destiny,Golden Destiny,SSR,golden_destiny,successful_matching_line,100,,,,{},{},Every fifth paid spin marks a cell. Its first newly resolved line upgrades one summon to the next unlocked rarity.,"campaign_run, rune_cores, campaign_screen"
+joker_candle,Joker Candle,SR,joker_candle,direct lookup,100,,,,{},{},One random reel receives a Joker as its incoming Nudge symbol per paid spin.,"campaign_run, rune_cores, campaign_screen"
+fortune_clover,Fortune Clover,SR,fortune_clover,successful_matching_line,100,1,,,{},{},One marked cell per wave grants two extra summons for its first newly resolved line.,"campaign_run, rune_cores, campaign_screen"
+tricksters_cube,Trickster's Cube,SR,tricksters_cube,direct lookup,100,1,,,{},{},Rotate one chosen 2×2 section clockwise per wave and settle new matches.,"campaign_run, rune_cores, rune_core_panel"
+dark_note,Dark Note,SR,dark_note,initial_board_transformed,100,,,,{},{},Guarantee one Joker on the first paid spin each wave.,rune_cores
+cycle_rune,Cycle Rune,Rare,cycle_rune,direct lookup,100,,,,{},{},A Nudged-out symbol returns at the opposite end of the reel.,"campaign_run, rune_cores"
+jokers_blessing,Joker's Blessing,Rare,jokers_blessing,character_rarity_rolled,100,1,,,{},{},Keep the better of two rarity rolls for one Joker-assisted summon per wave.,"campaign_run, rune_cores"
+golden_chalice,Golden Chalice,Rare,golden_chalice,direct lookup,100,,,,{},{},"Bank 100 Gold per winning paid spin, up to 300. Failure clears it. Receive the bank when battle begins.","campaign_run, rune_cores"
+mystic_torch,Mystic Torch,Rare,mystic_torch,matching_lines_evaluated,100,1,,,{},{},Reroll nonwinning cells after the first successful paid spin each wave.,"campaign_run, rune_cores"
+echo_lantern,Echo Lantern,Rare,echo_lantern,direct lookup,100,,,,{},{},A repeated winning class grants one extra summon per paid spin transaction.,"campaign_run, rune_cores"
+rewind_clock,Rewind Clock,Rare,rewind_clock,direct lookup,100,,,,{},{},A failed paid spin reduces the next paid spin price by 25 Gold.,"campaign_run, rune_cores"
+tricksters_note,Trickster's Note,Rare,tricksters_note,initial_board_transformed,100,,,,{},{},Guarantee one Joker every sixth paid spin.,rune_cores
+joker_seed,Joker Seed,Rare,joker_seed,initial_board_transformed,100,,,,{},{},Each eligible cell has a 1.5% chance to become a Joker.,rune_cores
+foresight_lens,Foresight Lens,Common,foresight_lens,direct lookup,100,,,,{},{},Preview the incoming symbol of one reel after a failed spin.,"campaign_run, rune_cores, campaign_screen"
+essence_leaf,Essence Leaf,Common,essence_leaf,absorption_completed,100,1,,,{},{},The first absorption each wave halves the next paid spin price.,rune_cores
+mercenary_contract,Mercenary Contract,Common,mercenary_contract,direct lookup,100,,,,{},{},"Pay 200 Gold to choose one of three Common heroes, twice per run.","campaign_run, rune_cores, rune_core_panel"
+binding_nail,Binding Nail,Common,binding_nail,failed_spin,100,1,,,{},{},"Once per wave, hold two matching natural symbols from a failed spin for the next paid spin.","campaign_run, rune_cores"
+merchant_purse,Merchant's Purse,Common,merchant_purse,direct lookup,100,,,,{},{},Earn 20 Gold per unused spin after victory.,"campaign_run, rune_cores"
+echo,Echo Bell,Common,reroll,failed_spin,10,1,1,,{},"{""attempts"": 1}",Reroll the first failed paid spin each wave once for free.,campaign_screen
+golden,Golden Rune,Common,discount,before_paid_spin,100,,,,{},"{""multiplier"": 0.85}","Reduce the current paid spin price by 15%, rounded to the nearest Gold.","run, rune_cores, research_tree"
+precision,Precision Rune,Common,grant,wave_preparation_started,100,1,,,{},"{""resource"": ""nudge"", ""amount"": 1}",Gain one extra Nudge per wave.,"run, rune_cores"
+lucky,Lucky Coin,Common,gold,successful_matching_line,10,,,,{},"{""amount"": 10}",Gain 10 Gold for each newly resolved matching line.,"run, campaign_run, rune_cores, ui_kit, preparation_theme, visual_assets, rune_core_debug, research_tree, legion_screen, battle_screen, permanent_research_panel, rune_core_panel, tutorial_guide, campaign_screen, relic_shop_panel"
+blood,Blood Rune,Rare,absorption_guarantee,absorption_completed,100,1,,,{},{},The first absorption each wave primes a matching line of the source’s base class on the next paid spin.,rune_cores
+time,Time Rune,Rare,grant,wave_preparation_started,100,1,,,{},"{""resource"": ""spin"", ""amount"": 1}",Gain one extra paid spin per wave.,"auto_battle, campaign_field, campaign_screen"
+fortune,Fortune Rune,Rare,reroll,failed_spin,20,1,1,,"{""paid_spin"": 3}","{""attempts"": 2}","If the third paid spin of a wave fails, reroll up to twice for free. Echo Bell resolves first.","campaign_run, rune_cores, campaign_screen, relic_shop_panel"
+magnet,Class Magnet,Rare,class_weight,after_initial_symbols_generated,100,,,,{},"{""multiplier"": 1.5}",Increase your selected class’s symbol weight by 50% before normalization. Tap to choose a class.,"campaign_run, rune_cores, rune_core_panel"
+cascade,Cascade Rune,SR,cascade,matching_lines_evaluated,100,,6,,{},"{""refills"": 3}","After a paid spin wins, clear winning cells and let symbols fall. Refill and evaluate again, up to three refills.","campaign_run, rune_cores"
+twin,Twin Rune,SR,twin,successful_matching_line,20,,,,{},"{""chance"": 0.1}",Every resolved matching line has a 10% chance to summon one more hero of its base class with independent rarity.,"rune_cores, rune_core_panel"
+royal,Royal Rune,SR,rarity_weight,successful_matching_line,30,,,,{},"{""multiplier"": 1.25}",Increase unlocked non-Common hero rarity weights by 25% before normalization.,"campaign_run, rune_cores"
+thunder,Thunder Rune,SSR,guarantee,after_initial_symbols_generated,100,1,,,"{""paid_spin"": 1}",{},Guarantee a matching line on the first paid spin each wave. A pending Blood Rune supplies the class when both apply.,rune_cores
+wild,Wild Spirit,SSR,wild,initial_board_transformed,10,,1,,{},"{""chance"": 0.02}",Each eligible cell has a 2% Joker chance. Each newly resolved Joker-assisted class line summons one extra hero.,"campaign_run, rune_cores"
+mirror,Mirror Rune,SR,repair,failed_spin,30,1,,,{},{},"Once per wave, copy an orthogonally adjacent natural symbol to repair a losing board.","campaign_run, rune_cores"
+ban,Symbol Ban,SR,class_ban,after_initial_symbols_generated,100,,,,{},{},Exclude a selected class from random symbols. A pending Blood guarantee can still place it.,"campaign_run, rune_cores, rune_core_panel"
+memory,Memory Rune,Rare,memory,before_paid_spin,100,1,,,{},{},"Once per wave, carry one natural symbol in its current cell through the next paid spin and its rerolls.","campaign_run, rune_cores, rune_core_panel"
+chaos,Chaos Rune,Rare,repair,failed_spin,40,1,,,{},"{""cells"": 2}","Once per wave on a losing spin, regenerate two distinct unprotected cells.","campaign_run, rune_cores"
+endless,Endless Cascade,SSR,cascade_limit,cascade_started,100,,,cascade,{},"{""refills"": 6}",Cascade Rune can refill up to six times. Requires an equipped Cascade Rune.,"campaign_rules, visual_assets"
+triple,Triple Crown,SSR,triple,successful_matching_line,15,,,,{},"{""chance"": 0.05}",5% chance per line to summon three heroes. Takes priority over Twin Rune.,rune_cores
+ascension,Ascension Rune,SSR,ascend,character_rarity_rolled,100,,,,{},"{""chance"": 0.1}",10% chance to upgrade a reel summon to the next unlocked rarity.,campaign_run
+resonance,Resonance Rune,SR,resonance,board_resolved,100,,,,{},"{""threshold"": 2}",Summon one extra hero per class with at least two resolved lines on the same board.,rune_cores
+soul,Soul Harvester,SR,harvest,absorption_completed,100,,,,{},"{""threshold"": 5}",Every five absorptions earn a free summon after the absorption action or hold ends.,"campaign_run, rune_core_debug"
+reverse,Reverse Rune,Common,reverse,nudge_performed,100,,,,{},{},Allows upward Nudges using the same charges and matching rules.,"campaign_run, rune_cores, campaign_screen"
+free_motion,Free Motion,Rare,nudge_refund,nudge_performed,100,1,,,{},"{""chance"": 0.25, ""success"": true}","25% chance to refund a successful Nudge, once per wave.",rune_cores
+rebound,Rebound Rune,Rare,nudge_refund,nudge_performed,100,1,,,{},"{""chance"": 1, ""success"": false}",Refund the first unsuccessful Nudge each wave.,rune_cores
+refund,Refund Rune,Common,spin_refund,spin_transaction_completed,100,,1,,{},"{""chance"": 0.1}",10% chance to refund the actual paid spin price. The spin still counts.,"campaign_run, rune_cores, permanent_research, relic_shop_panel"
+cross,Cross Rune,SSR,cross,board_resolved,100,,,,{},"{""gold"": 50}",Earn 50 Gold when a newly resolved line forms a horizontal and vertical cross.,"tactical_combat, rune_cores"
+diagonal,Diagonal Master,Common,diagonal,successful_matching_line,100,,,,{},"{""amount"": 25}",Earn 25 Gold for each newly resolved diagonal.,rune_cores
+corner,Corner Rune,SR,corner,initial_board_transformed,20,,1,,{},{},"Match a fourth corner to three matching natural corners, respecting protected cells and Symbol Ban.",rune_cores
+echo_crystal,Echo Crystal,SSR,restore,manual,100,1,,,{},"{""targets"": [""echo"", ""fortune"", ""mirror"", ""chaos"", ""memory"", ""blood"", ""rebound""]}","Once per wave, restore a consumed activation of an eligible equipped core.","rune_cores, rune_core_panel"

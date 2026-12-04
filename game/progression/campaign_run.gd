@@ -1327,7 +1327,6 @@ func imprint_text(id: String, rank: int) -> String:
 
 func stat_growth(entry: Dictionary) -> Dictionary:
 	var multiplier := Growth.level_growth(entry.absorb_lv)
-	multiplier.defense = 1.0
 	# Attack cadence uses the unrounded growth factor in Battle.attack_period.
 	multiplier.speed = 1.0
 	var options: Array = Growth.DATA.subclasses[CATALOG.heroes[entry.id]["class"]]
@@ -1421,8 +1420,16 @@ func _select_modifier() -> void:
 		var options: Array = Campaign.DATA.modifiers.keys().filter(func(id): return id != "essence_surge")
 		modifier_id = options[posmod(hash("%s:%d" % [run_id, wave]), options.size())]
 
-func modifier(effect: String) -> float:
+func modifier_definition() -> Dictionary:
 	var definition: Dictionary = Campaign.DATA.modifiers.get(modifier_id, {})
+	if chapter_id == "abyssal_realm" and difficulty == "Nightmare" and modifier_id == "arcane_storm":
+		definition = definition.duplicate()
+		definition.value = Campaign.DATA.abyssal_nightmare.arcane_storm
+		definition.description = "Enemy magic damage +%d%%" % roundi(float(definition.value) * 100.0)
+	return definition
+
+func modifier(effect: String) -> float:
+	var definition := modifier_definition()
 	return float(definition.value) if definition.get("effect") == effect else 0.0
 
 func begin_battle() -> bool:

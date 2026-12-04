@@ -38,8 +38,8 @@ func _run() -> void:
 			check(hero.level == 1 and not hero.combat_effects.is_empty() and Run.Growth.DATA.imprints[offered].rarity == rarity,
 				"Native effect reaches combat for " + kind + ":" + rarity)
 	check(ids.size() == 30, "All native identities are distinct")
-	check(is_equal_approx(Run.Growth.level_growth(31).hp, 1.4425), "HP growth changes after level 30")
-	check(is_equal_approx(Run.Growth.level_growth(31).attack, 1.295), "Attack growth changes after level 30")
+	check(is_equal_approx(Run.Growth.level_growth(31).hp, 1.6225), "HP growth changes after level 30")
+	check(is_equal_approx(Run.Growth.level_growth(31).attack, 1.445), "Attack growth changes after level 30")
 	check(is_equal_approx(Run.Growth.level_growth(201).speed - Run.Growth.level_growth(200).speed, 0.0005), "Attack speed growth changes after level 200")
 	for rarity: String in rarities:
 		run.army[0] = recruit(run, "Knight", rarity)

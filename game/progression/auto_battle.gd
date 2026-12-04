@@ -130,11 +130,18 @@ func _build_encounter(run: Run) -> void:
 	var mode: Dictionary = data.difficulties[run.difficulty]
 	var growth: float = data.endless_growth if endless else data.wave_growth
 	var damage_growth: float = data.endless_growth if endless else data.wave_damage_growth
+	var health_pressure: float = data.early_pressure.health_per_wave
+	var damage_pressure: float = data.early_pressure.damage_per_wave
+	if run.chapter_id == "abyssal_realm" and run.difficulty == "Nightmare":
+		growth = data.abyssal_nightmare.wave_health
+		damage_growth = data.abyssal_nightmare.wave_damage
+		health_pressure = data.abyssal_nightmare.pressure_health
+		damage_pressure = data.abyssal_nightmare.pressure_damage
 	var pressure_waves := 0 if endless else mini(run.wave, int(data.early_pressure.cap_wave)) - 1
 	var scale := float(chapter.power) * (1.0 + (run.wave - 1) * growth
-		+ pressure_waves * float(data.early_pressure.health_per_wave))
+		+ pressure_waves * health_pressure)
 	var damage_scale := float(chapter.power) * (1.0 + (run.wave - 1) * damage_growth
-		+ pressure_waves * float(data.early_pressure.damage_per_wave))
+		+ pressure_waves * damage_pressure)
 	var roster: Array = chapter.enemies
 	if endless:
 		roster = data.archetypes.keys()
@@ -145,6 +152,9 @@ func _build_encounter(run: Run) -> void:
 		var counts: Array = data.enemy_counts
 		count = int(counts[mini(run.wave, counts.size()) - 1])
 	var curve: Dictionary = mode.get("encounter_curve", {}) if not endless else {}
+	if run.chapter_id == "abyssal_realm" and run.difficulty == "Nightmare":
+		curve = curve.duplicate()
+		curve.merge(data.abyssal_nightmare.encounter_curve, true)
 	var late_stages := maxi(0, run.wave - int(curve.get("after_stage", run.wave)))
 	if boss:
 		count -= int(curve.get("escort_reduction", 0))
