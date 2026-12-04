@@ -399,7 +399,7 @@ func _set_character(summon: bool) -> void:
 	var placed := _run().set_character(_choice(kinds), _choice(rarities), int(level.value), form.x, form.y, slot)
 	_result(placed >= 0, "Character saved.", "Select the unit's class and a valid evolution.")
 	if placed >= 0:
-		if _run().next_promotion() >= 0:
+		if _run().next_growth_choice() >= 0:
 			close()
 		else:
 			_sync_units(placed)

@@ -44,6 +44,11 @@ func set_character(kind: String, rarity: String, level: int, evolution: int, bra
 		entry.promotions.append(branch)
 		level = maxi(level, Growth.milestone(rarity, tier))
 	entry.absorb_lv = level
+	if evolution < Growth.DATA.subclasses[kind].size():
+		entry.erase("awakenings")
+	elif entry.has("awakenings"):
+		while not entry.awakenings.is_empty() and level < Awakening.DATA.thresholds[entry.awakenings.size() - 1]:
+			entry.awakenings.pop_back()
 	army[slot] = entry
 	if new_unit:
 		_place_new_recruit(entry, slot)

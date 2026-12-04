@@ -538,10 +538,10 @@
         350,
         -342
       ],
-      "benefit": "Additional +4% army HP.",
+      "benefit": "Additional +7% army HP.",
       "effect": {
         "type": "army_hp",
-        "amount": 0.04
+        "amount": 0.07
       }
     },
     "army_army_expansion_ii": {
@@ -580,10 +580,10 @@
         428,
         -404
       ],
-      "benefit": "Additional +4% army damage.",
+      "benefit": "Additional +7% army damage.",
       "effect": {
         "type": "army_attack",
-        "amount": 0.04
+        "amount": 0.07
       }
     },
     "army_armored_cohort_ii": {
@@ -599,10 +599,10 @@
         489,
         -327
       ],
-      "benefit": "Additional +4% army defense.",
+      "benefit": "Additional +7% army defense.",
       "effect": {
         "type": "army_defense",
-        "amount": 0.04
+        "amount": 0.07
       }
     },
     "army_army_expansion_iii": {
@@ -642,9 +642,9 @@
         566,
         -389
       ],
-      "benefit": "+5% boss damage.",
+      "benefit": "+5% boss damage. Two different classes in one faction grant those allies +5% HP and Attack.",
       "effect": {
-        "type": "army_boss_damage",
+        "type": "legion_mastery",
         "amount": 0.05
       },
       "clear": {
@@ -2425,7 +2425,7 @@
         -470,
         863
       ],
-      "benefit": "+5% HP and damage for promoted heroes.",
+      "benefit": "+5% HP and damage for promoted heroes. Unlocks post-evolution Awakening.",
       "effect": {
         "type": "promoted_mastery",
         "amount": 0.05

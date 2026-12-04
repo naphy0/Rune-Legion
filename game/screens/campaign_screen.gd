@@ -70,6 +70,7 @@ var wave_rewards: HBoxContainer
 var summon_panel: Panel
 var summon_rows: VBoxContainer
 var detail: Label
+var detail_scroll: ScrollContainer
 var character_stats: Panel
 var character_name: Label
 var character_rarity: Label
@@ -596,8 +597,8 @@ func refresh() -> void:
 	absorption_mode = forced_absorption or manual_absorption
 	var absorbing := absorption_mode or not absorb_target.is_empty()
 	var reviewing := not absorb_target.is_empty()
-	var promotion_slot := run.next_promotion()
-	var pending_promotion := promotion_slot >= 0
+	var growth_slot := run.next_growth_choice()
+	var pending_growth := growth_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
 	hud.text = "Army slots  %d / %d" % [run.occupied_slots(), run.capacity]
 	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
@@ -620,9 +621,9 @@ func refresh() -> void:
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
 	var notice_title := ""
 	var notice_body := ""
-	if battle == null and pending_promotion:
-		notice_title = "Evolution ready"
-		notice_body = "Choose the next evolution before continuing."
+	if battle == null and pending_growth:
+		notice_title = "Growth decision ready"
+		notice_body = "Choose the next evolution or Awakening before continuing."
 	if battle == null and run.has_jester_reserves():
 		if notice_title.is_empty():
 			notice_title = "Jester reserves"
@@ -643,7 +644,7 @@ func refresh() -> void:
 		elif absorbing:
 			spin_button.tooltip_text = "Finish absorption before spinning."
 	info_button.disabled = not preparing or absorbing
-	wave_button.disabled = not preparing or reviewing or (absorbing and not forced_absorption) or pending_promotion or run.army_count() == 0
+	wave_button.disabled = not preparing or reviewing or (absorbing and not forced_absorption) or pending_growth or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
 	wave_button.tooltip_text = "Recruit a hero before fighting." if run.army_count() == 0 else "Start battle · %s" % run.wave_kind()
 	campaign_button.disabled = reviewing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
@@ -676,7 +677,7 @@ func refresh() -> void:
 	absorb_button.modulate = Color.WHITE if absorption_mode else Color(0.80, 0.76, 0.88)
 	_refresh_character_panel(preparing)
 	core_panel.refresh(preparing and not absorbing)
-	field.selected = promotion_slot if selected < 0 else selected
+	field.selected = growth_slot if selected < 0 else selected
 	field.absorption_source_slot = run.slot_for(source_key)
 	field.absorbing = absorption_mode
 	if not preparing or reviewing:
@@ -699,13 +700,16 @@ func refresh() -> void:
 		grid.show_symbols(run.grid, grid.wins if grid.symbols == run.grid else [], -1, int(run.cores.state.memory_cell))
 	_update_tutorial()
 	if preparing and not reviewing and battlefield_enabled and gameplay_canvas.visible and can_process():
-		_open_pending_evolution(promotion_slot)
+		_open_pending_growth(growth_slot)
 
-func _open_pending_evolution(slot: int) -> void:
+func _open_pending_growth(slot: int) -> void:
 	if slot < 0 or growth_dialog or is_instance_valid(overlay):
 		return
 	selected = slot
-	_show_promotion()
+	if not run.promotion_options(slot).is_empty():
+		_show_promotion()
+	else:
+		_show_awakening()
 
 func _refresh_boss_panel() -> void:
 	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
@@ -969,7 +973,11 @@ func _build_imprint_panel() -> void:
 	character_stats.hide()
 	detail = UI.label("", 18, UI.IVORY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(character_stats, detail, 14, 10, 276, 325)
+	detail_scroll = ScrollContainer.new()
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	place(character_stats, detail_scroll, 14, 10, 276, 325)
+	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail_scroll.add_child(detail)
 	imprint_panel = panel(stage_panel, 428, 193, 600, 300)
 	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	imprint_panel.hide()
@@ -1034,7 +1042,7 @@ func _refresh_character_panel(preparing: bool) -> void:
 	var slot := run.slot_for(recipient) if not review.is_empty() else selected
 	var hero := run.hero_at(slot)
 	imprint_panel.visible = not review.is_empty()
-	progression_notice.visible = not imprint_panel.visible and not progression_notice.body.text.is_empty()
+	progression_notice.visible = not growth_dialog and not imprint_panel.visible and not progression_notice.body.text.is_empty()
 	var overflow := run.overflow()
 	capacity_notice.visible = battle == null and overflow > 0 and not imprint_panel.visible
 	hud.size.y = 31 if capacity_notice.visible else 56
@@ -1052,7 +1060,8 @@ func _refresh_character_panel(preparing: bool) -> void:
 	lock_button.tooltip_text = "Unlock character" if hero.locked else "Protect character"
 	lock_button.modulate = UI.GOLD if hero.locked else Color.WHITE
 	var can_promote := not run.promotion_options(slot).is_empty()
-	inspection_absorb_button.disabled = not preparing or can_promote or pending
+	var can_awaken := not run.awakening_options(slot).is_empty()
+	inspection_absorb_button.disabled = not preparing or can_promote or can_awaken or pending
 	inspection_absorb_button.text = "Stop" if absorption_mode else "Absorb"
 	return_button.disabled = pending
 	character_name.text = Display.unit_name(hero)
@@ -1061,10 +1070,10 @@ func _refresh_character_panel(preparing: bool) -> void:
 	if hero["class"] == Run.Jester.CLASS:
 		character_rarity.text += " · 2 slots"
 	character_rarity.modulate = Color(Display.RARITIES[hero.rarity][1])
-	character_level_text.text = "Absorb LV %d%s" % [hero.level, " · Evolution ready" if can_promote else ""]
+	character_level_text.text = "Absorb LV %d%s" % [hero.level, " · Evolution ready" if can_promote else (" · Awakening ready" if can_awaken else "")]
 	var native_text := run.imprint_text(hero.native_imprint, hero.native_rank)
 	character_stats.size.y = 460 if hero["class"] == Run.Jester.CLASS else 345
-	detail.size.y = character_stats.size.y - 20
+	detail_scroll.size.y = character_stats.size.y - 20
 	detail.text = _character_text(hero) + "\n\nNative · " + native_text
 	character_native_text.text = "Native · " + Growth.DATA.imprints[hero.native_imprint].name
 	character_native_text.tooltip_text = native_text
@@ -1076,6 +1085,18 @@ func _refresh_character_panel(preparing: bool) -> void:
 		character_native_text.tooltip_text = passive + "\n\n" + special + "\n\nInheritable · " + native_text
 		if slot not in run.combat_slots():
 			character_name.tooltip_text += " · Reserve duplicate"
+	if hero.faction_formation > 0.0:
+		detail.text += "\n\n%s formation · +5%% HP and Attack" % hero.faction
+	for ability: Dictionary in hero.awakenings:
+		detail.text += "\n%s · %s" % [ability.name, Run.Awakening.description(ability)]
+	var tier: int = hero.awakenings.size()
+	if tier < Run.Awakening.DATA.thresholds.size():
+		var requirement := ""
+		if run.bonus("awakening_access") == 0.0:
+			requirement = " · Ascendant Mastery research"
+		elif hero.visual_stage < 2:
+			requirement = " · Final evolution"
+		detail.text += "\n\nNext Awakening · Absorb LV %d%s" % [Run.Awakening.DATA.thresholds[tier], requirement]
 	if imprint_panel.visible:
 		character_stats.hide()
 		_refresh_source_imprints(run.hero_at(run.slot_for(donor)), review, pending)
@@ -1333,6 +1354,7 @@ func _growth_card(title: String, subtitle: String, height: float) -> Panel:
 	var card := _centered_dialog(Vector2(795, height))
 	card.name = "EvolutionChoice"
 	growth_dialog = true
+	progression_notice.hide()
 	field.interactive = false
 	field.cancel_pointer()
 	_update_tutorial()
@@ -1445,6 +1467,35 @@ func _show_promotion() -> void:
 	choices[0].grab_focus()
 	var readable: Array[Control] = [card]
 	_guide_action("promotion", choices[0], choices, readable)
+
+func _show_awakening() -> void:
+	var key := run.unit_key(selected)
+	var hero := run.hero_at(selected)
+	var tier: int = hero.awakenings.size()
+	var card := _growth_card("Awakening " + ["I", "II", "III"][tier],
+		"%s · Choose one ability" % Display.unit_name(hero), 410)
+	card.name = "AwakeningChoice"
+	var options := run.awakening_options(selected)
+	for index in options.size():
+		var ability := options[index]
+		var column := panel(card, 25 + index * 250, 135, 235, 243)
+		place(column, UI.label(ability.name, 23, UI.GOLD, true), 12, 10, 211, 35)
+		var effect := UI.label(Run.Awakening.description(ability), 19)
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		place(column, effect, 12, 50, 211, 121)
+		var choose := button(column, "Choose", _commit_awakening.bind(key, tier, index), 12, 182, 206, "gold")
+		if index == 0:
+			choose.grab_focus()
+
+func _commit_awakening(key: String, tier: int, index: int) -> void:
+	if not growth_dialog or not run.choose_awakening(key, tier, index):
+		status("Awakening could not be saved.")
+		return
+	_close()
+	selected = run.slot_for(key)
+	Audio.instance.sfx("progression/evolve")
+	field.celebrate(selected, UI.GOLD)
+	refresh()
 
 func _commit_promotion(key: String, tier: int, option: int) -> void:
 	if not growth_dialog or not run.choose_promotion(key, tier, option):
@@ -1631,7 +1682,7 @@ func _show_summons(results: Array) -> void:
 func _start_battle() -> void:
 	if battle != null:
 		return
-	if not run.active or run.army_count() == 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_promotion() >= 0:
+	if not run.active or run.army_count() == 0 or rolling or run.has_core_offer() or is_instance_valid(overlay) or not run.pending.is_empty() or not absorb_target.is_empty() or run.next_growth_choice() >= 0:
 		return
 	if not run.begin_battle():
 		status("Resolve the save error before fighting.")

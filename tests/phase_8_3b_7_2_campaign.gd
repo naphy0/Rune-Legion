@@ -12,6 +12,18 @@ const RARITIES := ["N", "R", "SR", "SSR", "UR", "Special"]
 var ledger: Dictionary
 var focus_one := false
 
+class SeededCampaign extends Run:
+	var fixture_seed: int
+
+	func _initialize_campaign_rng() -> void:
+		rng.seed = fixture_seed
+
+	func _new_campaign_id() -> String:
+		return ("campaign:%d" % fixture_seed).sha256_text().left(32)
+
+	func _new_attempt_id() -> String:
+		return ("%s:%d:%d" % [run_id, wave, lives]).sha256_text().left(32)
+
 class ObservedBattle extends Battle:
 	var dealt := 0.0
 	var received := 0.0
@@ -46,13 +58,11 @@ func _play() -> void:
 	var chapter := args[0] if args.size() > 0 else "abyssal_realm"
 	var difficulty := args[1] if args.size() > 1 else "Nightmare"
 	focus_one = "focus" in args
-	var profile := Run.Profile.new("")
-	profile.campaign_records[chapter + ":" + difficulty] = {"highest": 1, "clears": 0, "paid_wave": 0}
-	profile.campaign_records["abyssal_realm:Hard"] = {"highest": 1, "clears": 1, "paid_wave": 0}
-	if "fresh" not in args:
-		for id: String in profile.Research.DATA.nodes:
-			profile.research_ledger[id] = [profile.Research.cost(id)]
-	var run := Run.new(profile, "", false)
+	var seed := int(args[2]) if args.size() > 2 and args[2].is_valid_int() else 731
+	var research_percent := int(args[3]) if args.size() > 3 and args[3].is_valid_int() else (0 if "fresh" in args else 100)
+	var profile := _research_fixture(research_percent)
+	var run := SeededCampaign.new(profile, "", false)
+	run.fixture_seed = seed
 	if not run.start_campaign(chapter, difficulty):
 		quit(1)
 		return
@@ -67,12 +77,12 @@ func _play() -> void:
 		screen.tutorial.skip_all()
 		screen._resume_campaign()
 	ledger = {"spins": 0, "nudges": 0, "summons": 0, "rarities": {}, "absorptions": 0, "gold_spent": 0,
-		"gold_received": 0, "jackpots": 0, "evolutions": 0}
+		"gold_received": 0, "jackpots": 0, "evolutions": 0, "awakenings": 0}
 	print("START ", JSON.stringify({"chapter": chapter, "mode": difficulty, "run": run.run_id,
-		"starting_rng_state": str(run.rng.state), "policy": "focus" if focus_one else "balanced",
+		"seed": seed, "research_percent": research_percent, "research_spent": profile.research_refund(), "policy": "focus" if focus_one else "balanced",
 		"research_nodes": profile.research_ledger.size(), "starting_gold": run.gold}))
 	var attempts := 0
-	while run.active and attempts < (20 if chapter == "endless" else 70):
+	while run.active and attempts < (510 if chapter == "endless" else 70):
 		_prepare(run)
 		if run.army_count() == 0 and not run.call_starter():
 			print("STOP no available recruits")
@@ -90,7 +100,7 @@ func _play() -> void:
 		var max_level := 0
 		for slot: int in run.combat_slots():
 			var hero := run.hero_at(slot)
-			roster.append([hero["class"], hero.subclass, hero.rarity, hero.level])
+			roster.append([hero["class"], hero.subclass, hero.rarity, hero.level, hero.get("awakenings", []).map(func(a): return a.name), hero.get("faction_formation", 0.0)])
 			max_level = maxi(max_level, hero.level)
 			level_sum += hero.level
 		if render:
@@ -133,6 +143,25 @@ func _play() -> void:
 		screen.queue_free()
 		await process_frame
 	quit()
+
+func _research_fixture(percent: int) -> Run.Profile:
+	var profile := Run.Profile.new("")
+	for chapter: String in Run.Campaign.CHAPTERS:
+		for difficulty: String in Run.Campaign.MODES:
+			profile.campaign_records[Run.Campaign.key(chapter, difficulty)] = {"highest": 1, "clears": 1, "paid_wave": 0}
+	var ids: Array = profile.Research.DATA.nodes.keys()
+	ids.sort_custom(func(a, b): return profile.Research.DATA.nodes[a].tier < profile.Research.DATA.nodes[b].tier)
+	var budget := 0
+	for id: String in ids:
+		budget += profile.Research.cost(id)
+	profile.crystals = roundi(budget * clampi(percent, 0, 100) / 100.0)
+	var changed := true
+	while changed:
+		changed = false
+		for id: String in ids:
+			if profile.buy_research(id):
+				changed = true
+	return profile
 
 func _enemy_hp(battle: Battle) -> float:
 	var hp := 0.0
@@ -212,6 +241,23 @@ func _promote(run: Run) -> void:
 		if not run.choose_promotion(run.unit_key(slot), run.army[slot].promotions.size(), int(kind == "Healer")):
 			break
 		ledger.evolutions += 1
+	if not run.has_method("next_growth_choice"):
+		return
+	var slot: int = run.next_growth_choice()
+	while slot >= 0:
+		var options: Array = run.awakening_options(slot)
+		if options.is_empty():
+			return
+		var hero := run.hero_at(slot)
+		var choice := 0
+		if hero["class"] == "Tank":
+			choice = 1 if hero.awakenings.size() == 1 else 0
+		elif hero["class"] == "Mage" and hero.awakenings.size() == 1:
+			choice = 1
+		if not run.choose_awakening(run.unit_key(slot), hero.awakenings.size(), choice):
+			return
+		ledger.awakenings += 1
+		slot = run.next_growth_choice()
 
 func _absorb(run: Run) -> bool:
 	var counts := {}
@@ -227,7 +273,7 @@ func _absorb(run: Run) -> bool:
 			continue
 		var kind: String = hero["class"]
 		var role_value := (70.0 if kind in ["Healer", "Tank"] else 28.0) if counts[kind] == 1 else 0.0
-		var keep: float = RARITIES.find(hero.rarity) * 14.0 + hero.level * 2.5 + role_value
+		var keep: float = RARITIES.find(hero.rarity) * 14.0 + hero.level * 2.5 + role_value + (7.0 if hero.get("faction_formation", 0.0) > 0.0 else 0.0)
 		if keep < weakest:
 			weakest = keep
 			donor = slot

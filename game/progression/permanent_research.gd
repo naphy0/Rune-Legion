@@ -79,7 +79,11 @@ static func bonuses(ledger: Dictionary) -> Dictionary:
 				else:
 					var keys: Variant = effect.key
 					result[kind].append_array(keys if keys is Array else [keys])
+			"legion_mastery":
+				result.army_boss_damage = float(result.get("army_boss_damage", 0.0)) + amount
+				result.faction_formation = 1.0
 			"promoted_mastery":
+				result.awakening_access = 1.0
 				for stat: String in ["promoted_hp", "promoted_attack"]:
 					result[stat] = float(result.get(stat, 0.0)) + amount
 			"class_weight", "rarity_points", "rarity_discovery":

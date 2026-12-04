@@ -34,6 +34,10 @@ var blades_due := 5.0
 var golem_due := 2.0
 
 func _init(run: Run, heroes: Array[Dictionary]) -> void:
+	var army_health := 0.0
+	for hero: Dictionary in heroes:
+		army_health += float(hero.max_hp)
+	var reinforcement := maxf(0.0, army_health / maxi(1, heroes.size()) - 900.0) * 0.22
 	for item: Dictionary in run.shop.state.slots:
 		if item.is_empty() or not Run.Shop.DATA.relics.has(item.id):
 			continue
@@ -44,7 +48,7 @@ func _init(run: Run, heroes: Array[Dictionary]) -> void:
 		var position: Vector2 = Run.FIXED_STRUCTURES.get(id, Vector2.ZERO)
 		if not Run.FIXED_STRUCTURES.has(id):
 			position = Run.DEPLOYMENT.position + Vector2(item.position[0], item.position[1]) * Run.DEPLOYMENT.size
-		var hp := value(id) if id in ["decoy_dummy", "reinforced_barricade"] else 380.0
+		var hp := value(id) + reinforcement if id in ["decoy_dummy", "reinforced_barricade"] else 380.0
 		if id in NEW_STRUCTURES:
 			hp = float(Run.Shop.DATA.relics[id].structure_hp[int(item.level) - 1])
 		structures.append({"id": id, "structure": true, "position": position, "hp": hp,

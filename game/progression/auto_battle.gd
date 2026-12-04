@@ -91,7 +91,7 @@ func _init(run: Run, preview := false) -> void:
 			"attack_count": 0, "imprint_shield": hero.hp * (modifiers.get("barrier", 0.0) + starting_barrier)
 		})
 		if hero["class"] == Jester.CLASS:
-			units.back().jester_due = Jester.SPECIALS[hero.subclass].cooldown
+			units.back().jester_due = float(Jester.SPECIALS[hero.subclass].cooldown) / (1.0 + modifiers.get("card_haste", 0.0))
 			units.back().jester_reserve = slot not in combat_slots
 	tactical = Tactical.new(run, units)
 	if not run.chapter_id.is_empty():
@@ -129,14 +129,19 @@ func _build_encounter(run: Run) -> void:
 	var chapter: Dictionary = data.chapters[Run.Campaign.CHAPTERS[-1] if endless else run.chapter_id]
 	var mode: Dictionary = data.difficulties[run.difficulty]
 	var growth: float = data.endless_growth if endless else data.wave_growth
-	var damage_growth: float = data.endless_growth if endless else data.wave_damage_growth
+	var damage_growth: float = data.endless_attack_growth if endless else data.wave_damage_growth
 	var health_pressure: float = data.early_pressure.health_per_wave
 	var damage_pressure: float = data.early_pressure.damage_per_wave
-	if run.chapter_id == "abyssal_realm" and run.difficulty == "Nightmare":
-		growth = data.abyssal_nightmare.wave_health
-		damage_growth = data.abyssal_nightmare.wave_damage
-		health_pressure = data.abyssal_nightmare.pressure_health
-		damage_pressure = data.abyssal_nightmare.pressure_damage
+	var progression: Dictionary = {}
+	if run.difficulty == "Hard":
+		progression = data.hard_progression
+	elif run.difficulty == "Nightmare":
+		progression = data.abyssal_nightmare if run.chapter_id == "abyssal_realm" else data.nightmare_progression
+	if not progression.is_empty():
+		growth = progression.wave_health
+		damage_growth = progression.wave_damage
+		health_pressure = progression.pressure_health
+		damage_pressure = progression.pressure_damage
 	var pressure_waves := 0 if endless else mini(run.wave, int(data.early_pressure.cap_wave)) - 1
 	var scale := float(chapter.power) * (1.0 + (run.wave - 1) * growth
 		+ pressure_waves * health_pressure)
@@ -152,9 +157,9 @@ func _build_encounter(run: Run) -> void:
 		var counts: Array = data.enemy_counts
 		count = int(counts[mini(run.wave, counts.size()) - 1])
 	var curve: Dictionary = mode.get("encounter_curve", {}) if not endless else {}
-	if run.chapter_id == "abyssal_realm" and run.difficulty == "Nightmare":
+	if not progression.is_empty():
 		curve = curve.duplicate()
-		curve.merge(data.abyssal_nightmare.encounter_curve, true)
+		curve.merge(progression.encounter_curve, true)
 	var late_stages := maxi(0, run.wave - int(curve.get("after_stage", run.wave)))
 	if boss:
 		count -= int(curve.get("escort_reduction", 0))
@@ -402,7 +407,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		var special: Dictionary = Jester.SPECIALS[unit.display_name]
 		var card: Dictionary = Jester.CARDS[rng.randi_range(0, Jester.CARDS.size() - 1)] if unit.visual_stage == 0 else special
 		unit.visual_special_at = elapsed
-		unit.jester_due = elapsed + float(special.cooldown)
+		unit.jester_due = elapsed + float(special.cooldown) / (1.0 + unit.modifiers.get("card_haste", 0.0))
 		unit.jester_cast = {"due": elapsed + CombatAnimation.action_duration(unit) * Jester.RELEASE_FRACTION,
 			"card": card, "point": end}
 		return
@@ -543,8 +548,10 @@ func _jester_special(unit: Dictionary) -> void:
 	var card: Dictionary = cast.card
 	var support := card.has("haste")
 	var center: Vector2 = unit.position if support else cast.point
+	var radius: float = Jester.AREA_RADIUS + unit.modifiers.get("card_radius", 0.0)
+	var power: float = 1.0 + unit.modifiers.get("card_power", 0.0)
 	var recipients := units.filter(func(other: Dictionary) -> bool:
-		return other.hp > 0.0 and other.friendly == support and center.distance_to(other.position) <= Jester.AREA_RADIUS)
+		return other.hp > 0.0 and other.friendly == support and center.distance_to(other.position) <= radius)
 	recipients.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return center.distance_squared_to(a.position) < center.distance_squared_to(b.position))
 	var duration: float = card.get("duration", 0.0)
@@ -553,16 +560,16 @@ func _jester_special(unit: Dictionary) -> void:
 		"amount": 0, "jester_burst": card.get("color", Color("#ffdb76") if support else Color("#c28dff"))})
 	for other: Dictionary in recipients.slice(0, int(card.get("limit", recipients.size()))):
 		if support:
-			other.jester_haste = Vector2(card.haste, elapsed + duration)
+			other.jester_haste = Vector2(float(card.haste) * power, elapsed + duration)
 			if card.has("shield"):
-				other.jester_shield = Vector2(other.max_hp * float(card.shield), elapsed + duration)
+				other.jester_shield = Vector2(other.max_hp * float(card.shield) * power, elapsed + duration)
 			continue
 		if card.has("damage"):
-			_damage(other, float(unit.attack) * float(card.damage), 0.0, "magic_impact", 0.0, null, false, true)
+			_damage(other, float(unit.attack) * float(card.damage) * power, 0.0, "magic_impact", 0.0, null, false, true)
 		if other.hp > 0.0 and card.has("weakness"):
-			Jester.weaken(other, "jester_weakness", card.weakness, duration, elapsed)
+			Jester.weaken(other, "jester_weakness", float(card.weakness) * power, duration, elapsed)
 		if other.hp > 0.0 and card.has("slow"):
-			Jester.weaken(other, "jester_slow", card.slow, duration, elapsed)
+			Jester.weaken(other, "jester_slow", float(card.slow) * power, duration, elapsed)
 
 func record_healing(target: Dictionary, amount: float) -> void:
 	if elapsed - target.get("visual_heal_at", -INF) >= TacticalArt.duration("healing_circle"):

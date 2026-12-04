@@ -2,6 +2,7 @@ extends "res://game/progression/run.gd"
 
 const DEFAULT_PATH := "user://legion_active_run.json"
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
+const Awakening := preload("res://game/progression/awakening.gd")
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
@@ -107,16 +108,25 @@ func start_campaign(chapter: String, mode: String, tutorial_opening := false) ->
 	profile.campaign_active = was_active
 	return false
 
+func _initialize_campaign_rng() -> void:
+	rng.randomize()
+
+func _new_campaign_id() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
+func _new_attempt_id() -> String:
+	return Crypto.new().generate_random_bytes(16).hex_encode()
+
 func _reset_campaign() -> void:
 	speed_reward_until = 0
-	rng.randomize()
+	_initialize_campaign_rng()
 	battle_id = ""
 	battle_seed = ""
 	wave_essence = 0
 	preparation_locked = false
 	profile.campaign_active = true
 	_configure_research(_snapshot_research(true))
-	run_id = Crypto.new().generate_random_bytes(16).hex_encode()
+	run_id = _new_campaign_id()
 	campaign_length = 0 if chapter_id.is_empty() else Campaign.stage_limit(chapter_id, difficulty)
 	rewarded_stages = 0
 	stage_misses = 0
@@ -1181,6 +1191,53 @@ func next_promotion() -> int:
 			return slot
 	return -1
 
+func awakening_options(slot: int) -> Array[Dictionary]:
+	if bonus("awakening_access") <= 0.0 or unit_key(slot).is_empty():
+		return []
+	var entry := army[slot]
+	var kind: String = CATALOG.heroes[entry.id]["class"]
+	var tier: int = entry.get("awakenings", []).size()
+	if entry.promotions.size() != Growth.DATA.subclasses[kind].size() or tier >= Awakening.DATA.thresholds.size():
+		return []
+	if entry.absorb_lv < Awakening.DATA.thresholds[tier]:
+		return []
+	return Awakening.options(kind, tier)
+
+func next_growth_choice() -> int:
+	var promotion := next_promotion()
+	if promotion >= 0:
+		return promotion
+	for slot in army.size():
+		if not awakening_options(slot).is_empty():
+			return slot
+	return -1
+
+func choose_awakening(key: String, tier: int, option: int) -> bool:
+	var slot := slot_for(key)
+	if not can_manage_cores() or has_core_offer() or slot < 0 or option not in range(awakening_options(slot).size()):
+		return false
+	var entry := army[slot]
+	var choices: Array = entry.get("awakenings", [])
+	if choices.size() != tier:
+		return false
+	entry.awakenings = choices
+	choices.append(option)
+	if save():
+		return true
+	choices.pop_back()
+	return false
+
+func faction_formation() -> Dictionary:
+	var factions := {}
+	if bonus("faction_formation") == 0.0:
+		return factions
+	for slot: int in combat_slots():
+		var member: Dictionary = CATALOG.heroes[army[slot].id]
+		if not factions.has(member.faction):
+			factions[member.faction] = {}
+		factions[member.faction][member["class"]] = true
+	return factions
+
 func choose_promotion(target_key: String, tier: int, option: int) -> bool:
 	var slot := slot_for(target_key)
 	if not can_manage_cores() or has_core_offer() or slot < 0 or option < 0 or option > 1 or promotion_options(slot).is_empty():
@@ -1205,6 +1262,8 @@ func absorption_block_reason(source: int, target: int) -> String:
 		return "Choose the source character’s pending evolution before absorbing it."
 	if not promotion_options(target).is_empty():
 		return "Choose the recipient’s pending evolution before absorbing."
+	if not awakening_options(source).is_empty() or not awakening_options(target).is_empty():
+		return "Choose pending Awakening abilities before absorbing."
 	return ""
 
 func absorb_value(source: int, target: int) -> int:
@@ -1364,8 +1423,17 @@ func hero_at(slot: int) -> Dictionary:
 		for tier in entry.promotions.size():
 			var choice: Dictionary = subclasses[tier][entry.promotions[tier]]
 			_add_effect(hero.combat_effects, choice)
-	hero.hp = roundi(hero.hp * (1.0 + hero.combat_effects.get("fortitude", 0.0)) * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
-	hero.attack = roundi(hero.attack * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))
+	hero.awakenings = []
+	var acquired: Array = entry.get("awakenings", [])
+	for tier in acquired.size():
+		var ability := Awakening.options(hero["class"], tier)[acquired[tier]]
+		hero.awakenings.append(ability)
+		_add_effect(hero.combat_effects, ability)
+	var formation: Dictionary = faction_formation().get(hero.faction, {})
+	var faction_bonus: float = Awakening.DATA.faction_formation.bonus if formation.size() >= Awakening.DATA.faction_formation.minimum_classes and slot in combat_slots() else 0.0
+	hero.faction_formation = faction_bonus
+	hero.hp = roundi(hero.hp * (1.0 + faction_bonus) * (1.0 + hero.combat_effects.get("fortitude", 0.0)) * (1.0 + bonus("army_hp")) * (1.0 + bonus("promoted_hp") if not entry.promotions.is_empty() else 1.0))
+	hero.attack = roundi(hero.attack * (1.0 + faction_bonus) * (1.0 + bonus("army_attack")) * (1.0 + bonus("promoted_attack") if not entry.promotions.is_empty() else 1.0))
 	hero.defense = roundi(hero.defense * (1.0 + bonus("army_defense")) * (1.0 + bonus("promoted_defense") if not entry.promotions.is_empty() else 1.0))
 	hero.critical += bonus("army_crit")
 	if not entry.promotions.is_empty():
@@ -1433,7 +1501,7 @@ func modifier(effect: String) -> float:
 	return float(definition.value) if definition.get("effect") == effect else 0.0
 
 func begin_battle() -> bool:
-	if not active or not pending.is_empty() or has_core_offer() or next_promotion() >= 0:
+	if not active or not pending.is_empty() or has_core_offer() or next_growth_choice() >= 0:
 		return false
 	if not battle_id.is_empty():
 		return true
@@ -1441,7 +1509,7 @@ func begin_battle() -> bool:
 	if cores.equipped("golden_chalice"):
 		gold += bank
 	cores.state.chalice = 0
-	battle_id = Crypto.new().generate_random_bytes(16).hex_encode()
+	battle_id = _new_attempt_id()
 	battle_seed = str(hash(battle_id + run_id))
 	if save():
 		return true
@@ -1883,6 +1951,16 @@ func _validate_run(data: Dictionary) -> bool:
 			elif entry.absorb_lv < threshold:
 				return false
 			entry.promotions[tier] = int(option)
+		var awoken: Variant = entry.get("awakenings", [])
+		if not awoken is Array or awoken.size() > Awakening.DATA.thresholds.size():
+			return false
+		for tier in awoken.size():
+			if entry.promotions.size() != Growth.DATA.subclasses[hero["class"]].size() or entry.absorb_lv < Awakening.DATA.thresholds[tier]:
+				return false
+			if not Profile._integer(awoken[tier]) or int(awoken[tier]) not in range(Awakening.options(hero["class"], tier).size()):
+				return false
+			awoken[tier] = int(awoken[tier])
+		entry.awakenings = awoken
 		if not entry.get("imprints") is Array or entry.imprints.size() > 5:
 			return false
 		var seen := {}
