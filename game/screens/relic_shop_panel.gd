@@ -3,6 +3,7 @@ extends RefCounted
 const Audio := preload("res://game/audio/game_audio.gd")
 
 const Premium := preload("res://game/components/preparation_theme.gd")
+const TacticalArt := preload("res://game/components/tactical_art.gd")
 const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -61,7 +62,7 @@ func refresh_bar() -> void:
 		var locked: bool = slot >= int(shop.state.unlocked)
 		item.disabled = relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
-		item.icon = Art.texture("relics", shop.icon_id(relic.id)) if not relic.is_empty() else Premium.art("lock") if locked else null
+		item.icon = TacticalArt.shop_icon(relic.id, shop.icon_id(relic.id)) if not relic.is_empty() else Premium.art("lock") if locked else null
 		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if relic.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
 		item.add_theme_constant_override("icon_max_width", 21)
 		if relic.is_empty():
@@ -145,7 +146,7 @@ func show_shop() -> void:
 		owned.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		owned.disabled = item.is_empty()
 		if not item.is_empty():
-			owned.icon = Art.texture("relics", shop.icon_id(item.id))
+			owned.icon = TacticalArt.shop_icon(item.id, shop.icon_id(item.id))
 			owned.add_theme_constant_override("icon_max_width", 26)
 			owned.tooltip_text = _relic_text(item)
 	if selected_shop_slot >= 0 and not shop.state.slots[selected_shop_slot].is_empty():
@@ -170,7 +171,7 @@ func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
 	var capped := level >= shop.max_rank(offer.id)
 	var tint: Color = COLORS[skill.rarity]
 	var tile := _tile(card, pos, Vector2(width, 231), tint)
-	screen.place(tile, Art.image(Art.texture("relics", shop.icon_id(offer.id))), 16, 15, 36, 36)
+	screen.place(tile, Art.image(TacticalArt.shop_icon(offer.id, shop.icon_id(offer.id))), 16, 15, 36, 36)
 	screen.place(tile, UI.label(skill.name, 22, UI.IVORY, true), 62, 13, width - 74, 42)
 	screen.place(tile, UI.label("%s · %d Essence" % [skill.rarity, shop.purchase_price(offer.id)], 20, tint), 17, 57, width - 35, 25)
 	var details := UI.label(shop.describe(offer.id, mini(level + 1, shop.max_rank(offer.id))), 18, UI.IVORY)

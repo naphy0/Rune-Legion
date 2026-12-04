@@ -16,6 +16,7 @@ const SKILL_FEEDBACK_TIME := 0.9
 const SPECIAL_VFX_TIME := 1.0
 const SPECIAL_EFFECTS := {"Knight": "strike", "Mage": "chain", "Assassin": "pierce", "Tank": "push"}
 const Jester := Run.Jester
+const TacticalArt := preload("res://game/components/tactical_art.gd")
 const CombatNumbers := preload("res://game/components/combat_numbers.gd")
 var numbers := CombatNumbers.new()
 const ATTACK_AUDIO := {"Knight": "sword", "Archer": "body_hit_alt", "Mage": "magic_cast",
@@ -353,6 +354,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		target = _target(unit, false)
 	if not unit.friendly and not healing and not tactical.structures.is_empty():
 		target = tactical.enemy_target(unit, target)
+	if unit.friendly and unit.range > 100.0 and tactical.levels.has("hunters_mark"):
+		unit.visual_marked_slot = int(target.slot) if not healing and not target.is_empty() else -1
 	if target.is_empty():
 		return
 	var origin: Vector2 = unit.position
@@ -555,6 +558,8 @@ func _jester_special(unit: Dictionary) -> void:
 			Jester.weaken(other, "jester_slow", card.slow, duration, elapsed)
 
 func record_healing(target: Dictionary, amount: float) -> void:
+	if elapsed - target.get("visual_heal_at", -INF) >= TacticalArt.duration("healing_circle"):
+		target.visual_heal_at = elapsed
 	numbers.record(target, amount, CombatNumbers.Kind.HEAL, elapsed)
 
 func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0, attacker: Variant = null, ranged := false, area := false, critical := false) -> float:
@@ -563,6 +568,7 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 	if target.get("structure", false):
 		var dealt := minf(amount, target.hp)
 		target.hp -= dealt
+		target.visual_hit_at = elapsed + impact_delay
 		numbers.record(target, dealt, CombatNumbers.Kind.RECEIVED, elapsed + impact_delay)
 		return dealt
 	var primary_amount := amount

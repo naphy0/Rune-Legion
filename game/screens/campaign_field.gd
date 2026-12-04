@@ -8,6 +8,8 @@ const Numbers := preload("res://game/components/combat_numbers.gd")
 const NUMBER_FONT := preload("res://assets/fonts/LiberationSerif-Regular.ttf")
 var number_font := FontVariation.new()
 
+const TacticalArt := preload("res://game/components/tactical_art.gd")
+
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const RelicEffects := preload("res://game/screens/relic_effects.gd")
@@ -63,8 +65,8 @@ var drop_preview := {}
 
 var run: Run
 const RELIC_ART := {
-	"chain_lightning": "lightning", "explosion": "explosion", "health_regeneration": "healing",
-	"shield": "shield", "damage_reduction": "shield", "revive": "revival", "meteor": "explosion", "slow": "ice_burst",
+	"chain_lightning": "lightning", "explosion": "explosion",
+	"damage_reduction": "shield", "meteor": "explosion", "slow": "ice_burst",
 }
 const MAX_PREMIUM_EFFECTS := 8
 const CLASS_VFX_PATH := "res://assets/visuals/animation/class_vfx/"
@@ -73,6 +75,7 @@ const SKILL_VFX := {"strike": "Knight", "opening_strike": "Archer", "pierce": "A
 static var class_effect_textures := {}
 var combat_art: Dictionary = {}
 var finish_animation_time := 0.0
+var marked_enemies := {}
 var render_units: Array[Dictionary] = []
 var battle: Battle
 var selected := -1
@@ -352,31 +355,29 @@ func _draw_environment(texture: Texture2D, opacity: float) -> void:
 func release_combat_art() -> void:
 	combat_art.clear()
 
-func _draw_premium_effects() -> Array[int]:
-	var illustrated: Array[int] = []
+func _draw_premium_effects() -> void:
+	var drawn := 0
 	if not Settings.decorative():
 		if not combat_art.is_empty():
 			release_combat_art()
-		return illustrated
+		return
 	for index in range(battle.relics.events.size() - 1, -1, -1):
 		var event: Dictionary = battle.relics.events[index]
 		var effect: String = RELIC_ART.get(event.kind, "")
 		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.44):
-			illustrated.append(index)
-			if illustrated.size() == MAX_PREMIUM_EFFECTS:
-				return illustrated
-	var drawn := illustrated.size()
+			drawn += 1
+			if drawn == MAX_PREMIUM_EFFECTS:
+				return
 	for index in range(battle.effects.size() - 1, -1, -1):
 		var event: Dictionary = battle.effects[index]
-		if event.has("jester_burst") or not _class_effect(event).is_empty():
+		if event.heal or event.has("jester_burst") or not _class_effect(event).is_empty():
 			continue
-		var effect := "healing" if event.heal else ("sword_slash" if not event.ranged else "hit_spark")
+		var effect := "sword_slash" if not event.ranged else "hit_spark"
 		var delay: float = event.get("impact_delay", 0.0)
 		if event.age >= delay and event.age < delay + 0.31 and _paint_combat_effect(effect, event, 0.31, delay, _impact_point(event)):
 			drawn += 1
 			if drawn == MAX_PREMIUM_EFFECTS:
 				break
-	return illustrated
 
 func _body_scale(unit: Dictionary) -> float:
 	var base := 1.65 if unit.get("boss", false) else (1.05 if unit.get("elite", false) else REGULAR_FACTOR)
@@ -459,7 +460,10 @@ func _draw() -> void:
 		render_units.clear()
 		if battle != null:
 			var time := battle.elapsed + finish_animation_time
+			marked_enemies.clear()
 			for unit: Dictionary in battle.units:
+				if unit.friendly and unit.hp > 0.0 and unit.get("visual_marked_slot", -1) >= 0:
+					marked_enemies[unit.visual_marked_slot] = true
 				if Motion.visible_health(unit, time) > 0.0 or (not unit.friendly and time - unit.get("visual_death_at", -INF) < Motion.DEATH_TIME):
 					render_units.append(unit)
 			render_units.sort_custom(_depth_order)
@@ -486,12 +490,11 @@ func _draw() -> void:
 		draw_rect(badge, Color("#211631"))
 		draw_rect(badge, UI.GOLD, false, 1.5)
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d / +%d LV" % [drop_preview.gain, drop_preview.conversion_gain], HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
-	var illustrated_relics: Array[int] = []
 	if battle != null:
-		illustrated_relics = _draw_premium_effects()
+		_draw_premium_effects()
 	_draw_health_bars(health_bars)
 	if battle != null:
-		RelicEffects.draw_events(self, battle, ground_point, illustrated_relics)
+		RelicEffects.draw_events(self, battle, ground_point)
 		_draw_skill_feedback()
 	if display != null:
 		for effect in display.effects:
@@ -508,22 +511,39 @@ static func draw_celebration(canvas: CanvasItem, center: Vector2, phase: float, 
 		var direction := Vector2.from_angle(ray * TAU / 8.0 + phase)
 		canvas.draw_circle(center + direction * (30.0 + phase * 48.0), 3.0, tint, true, -1, true)
 
+func _draw_ground_effect(id: String, feet: Vector2, width: float, age: float, anchor: float) -> void:
+	var texture := TacticalArt.frame(id, age)
+	if texture != null:
+		var extent := texture.get_size() * width / texture.get_width()
+		draw_texture_rect(texture, Rect2(feet - extent * Vector2(0.5, anchor), extent), false)
+
 func _draw_structures(display: Battle) -> void:
 	for item: Dictionary in display.tactical.structures:
 		if item.hp <= 0.0:
 			continue
 		var point := ground_point(item.position) + Vector2(0, 21)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
-		var texture := Art.texture("relics", spec.icon)
-		draw_set_transform(point, 0.0, Vector2(1.0, 0.37))
-		draw_circle(Vector2.ZERO, 29, Color("#2f1744cc"), true, -1, true)
-		draw_arc(Vector2.ZERO, 29, 0.0, TAU, 24, UI.GOLD, 2.0, true)
-		draw_set_transform(Vector2.ZERO)
-		if texture != null:
+		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
+		var artwork := TacticalArt.structure_frame(item.id, time, item.get("visual_hit_at", -INF))
+		var texture := TacticalArt.shop_icon(item.id, spec.icon) if artwork.is_empty() else null
+		if artwork.is_empty():
+			draw_set_transform(point, 0.0, Vector2(1.0, 0.37))
+			draw_circle(Vector2.ZERO, 29, Color("#2f1744cc"), true, -1, true)
+			draw_arc(Vector2.ZERO, 29, 0.0, TAU, 24, UI.GOLD, 2.0, true)
+			draw_set_transform(Vector2.ZERO)
+		var bar_offset := -51.0
+		if not artwork.is_empty():
+			var scale_px := 104.0
+			var source_rect: Rect2 = artwork.rect
+			var bounds := Rect2(point + Vector2(-scale_px / 2.0, -scale_px * artwork.baseline) + source_rect.position * scale_px,
+				source_rect.size * scale_px)
+			draw_texture_rect(artwork.texture, bounds, false)
+			bar_offset = bounds.position.y - point.y - 7.0
+		elif texture != null:
 			draw_texture_rect(texture, Rect2(point + Vector2(-23, -48), Vector2(46, 46)), false)
 		if battle != null and item.hp < item.max_hp:
-			draw_rect(Rect2(point + Vector2(-21, -51), Vector2(42, 4)), Color("#241534"))
-			draw_rect(Rect2(point + Vector2(-21, -51), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
+			draw_rect(Rect2(point + Vector2(-21, bar_offset), Vector2(42, 4)), Color("#241534"))
+			draw_rect(Rect2(point + Vector2(-21, bar_offset), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
 
 func _draw_health_bars(health_bars: Array[Dictionary]) -> void:
 	var occupied: Array[Rect2] = []
@@ -707,6 +727,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
 	var feet := point + Vector2(0, FOOT_OFFSET * base_factor)
 	draw_circle(feet, 26, Color("#100d1c99"), true, -1, true)
+	if battle != null and unit.hp > 0.0 and unit.friendly:
+		_draw_ground_effect("healing_circle", feet, 106.0 * visual_factor, phase - unit.get("visual_heal_at", -INF), 0.72)
+		_draw_ground_effect("phoenix_revival", feet, 138.0 * visual_factor, phase - unit.get("visual_revive_at", -INF), 0.84)
 	draw_set_transform(pivot, tilt, Vector2(facing, 1) * visual_factor * stretch)
 	var extent := sprite_extent(asset)
 	var sprite_bounds := Rect2(Vector2(-extent.x / 2.0, FOOT_OFFSET - extent.y), extent)
@@ -716,9 +739,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		extent = sprite_bounds.size
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
-		if unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) + unit.get("transferred_shield", 0.0) > 0.0 and not (unit.friendly and unit.kind == "Tank"):
-			shield_tint = RelicEffects.COLORS.shield
-		elif battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
+		if not unit.friendly and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
 			shield_tint = Color("#e8ca83")
 		if shield_tint.a > 0.0:
 			var radius := sprite_bounds.size.length() * 0.5 + 6.0
@@ -733,11 +754,19 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			draw_texture_rect(mask.glow, outline_bounds, false, Color(tint, fade * glow))
 		draw_texture_rect(mask.border, outline_bounds, false, Color(tint, fade))
 	draw_texture_rect(asset, sprite_bounds, false, Color(flash, fade))
+	if battle != null and unit.friendly and TacticalArt.shield_active(unit, phase):
+		var shield := TacticalArt.frame("protective_shield", phase)
+		var side := sprite_bounds.size.length() + 12.0
+		var bubble := Rect2(sprite_bounds.get_center() - Vector2.ONE * side / 2.0, Vector2.ONE * side)
+		draw_texture_rect(shield, bubble, false, Color(1, 1, 1, 0.57))
 	draw_set_transform(Vector2.ZERO)
 	if not alive:
 		return
 	var bar_width := 52.0 * factor / base_factor
 	var bar := Rect2(Vector2(point.x - bar_width * 0.5, maxf(2.0, pivot.y + sprite_bounds.position.y * visual_factor - 7)), Vector2(bar_width, 5))
+	if battle != null and not unit.friendly and unit.hp > 0.0 and marked_enemies.has(unit.slot):
+		var mark := TacticalArt.frame("hunters_mark", phase)
+		draw_texture_rect(mark, Rect2(Vector2(point.x - 21, maxf(0.0, bar.position.y - 47.0)), Vector2(42, 42)), false)
 	health_bars.append({"rect": bar, "ratio": visible_hp / float(unit.max_hp), "friendly": unit.friendly})
 	if battle != null and battle.elapsed < unit.get("chilled_until", 0.0):
 		draw_circle(point, 42, Color("#8bddff44"))
@@ -809,22 +838,16 @@ func _draw_special_effects(time: float) -> void:
 		if Battle.special_effect_end(event) == 0.0:
 			continue
 		var age: float = event.age - event.get("impact_delay", 0.0)
-		if event.heal:
-			var recipient: Dictionary = event.target
-			var feet := _body_point(recipient.get("position", event.to), recipient, Vector2.ZERO)
-			_draw_class_texture("Healer", "special", feet + Vector2(0, -26), age, Battle.SPECIAL_VFX_TIME, 92.0)
-		else:
+		if not event.heal:
 			var kind := "Archer" if event.get("nature_arrow", false) else "Mage"
 			var extent := 92.0 if kind == "Archer" else 91.0
 			_draw_class_texture(kind, "special", _impact_point(event), age, Battle.SPECIAL_VFX_TIME, extent)
 	for unit in render_units:
 		if not unit.friendly or unit.kind != "Tank":
 			continue
-		var shielded: bool = unit.get("relic_shield", 0.0) + unit.get("imprint_shield", 0.0) + unit.get("chalice_shield", 0.0) + unit.get("transferred_shield", 0.0) > 0.0
 		var guard_age: float = time - unit.get("visual_guard_at", -INF)
 		var center := _body_point(unit.position, unit, Vector2.ZERO) + Vector2(0, -54)
-		_draw_class_texture("Tank", "special", center, 0.0 if shielded else guard_age,
-			INF if shielded else Motion.action_duration(unit), 122.0, 0.0, 0.73)
+		_draw_class_texture("Tank", "special", center, guard_age, Motion.action_duration(unit), 122.0, 0.0, 0.73)
 
 func _draw_class_texture(kind: String, clip: String, point: Vector2, age: float,
 		duration: float, extent: float, angle := 0.0, strength := 0.82) -> void:

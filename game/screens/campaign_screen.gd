@@ -127,6 +127,7 @@ var manual_absorption := false
 var forced_absorption := false
 var growth_dialog := false
 var covered_focus: Array[Control] = []
+const TacticalArt := preload("res://game/components/tactical_art.gd")
 const UNIT_SKILL_ICONS := {
 	"forge_edge": "flame_orb", "keen_volley": "archers_feather",
 	"echo_thread": "lightning_stone", "shadow_pierce": "execution_blade",
@@ -1014,7 +1015,7 @@ func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bo
 	imprint_research.text = "Research  +%d LV per absorption · +%d LV on conversion · %.2f LV carried forward" % [
 		review.research_flat, review.conversion_bonus, float(review.conversion_carry) / 100.0]
 	var rank: int = options[0].rank if not options.is_empty() else 1
-	imprint_icon.texture = Art.texture("relics", UNIT_SKILL_ICONS.get(offered, "guardian_shield"))
+	imprint_icon.texture = TacticalArt.imprint_icon(offered, UNIT_SKILL_ICONS.get(offered, "guardian_shield"))
 	imprint_effect.text = "Native imprint · " + run.imprint_text(offered, rank)
 	var recipient := run.hero_at(run.slot_for(absorb_target if pending else preview_target))
 	for slot in imprint_transfer_buttons.size():
@@ -1047,7 +1048,7 @@ func _refresh_imprint_card(index: int, hero: Dictionary) -> void:
 		row.effect.text = "Requires higher rarity" if locked else "Ready to inherit a skill"
 	else:
 		var rank: int = hero.unit_skills[id]
-		row.icon.texture = Art.texture("relics", UNIT_SKILL_ICONS.get(id, "guardian_shield"))
+		row.icon.texture = TacticalArt.imprint_icon(id, UNIT_SKILL_ICONS.get(id, "guardian_shield"))
 		row.title.text = "%s %s" % [Growth.DATA.imprints[id].name, Growth.rank_name(rank)]
 		var skill := run.imprint_effect(id, rank)
 		row.effect.text = Growth.effect_text(skill)
@@ -1760,6 +1761,9 @@ func _settle() -> void:
 		battle.relics.meteor_warning = false
 		relic_finish_time = float(Battle.Relics.DATA.visuals.duration)
 	for unit: Dictionary in battle.units:
+		if unit.friendly and unit.hp > 0.0:
+			relic_finish_time = maxf(relic_finish_time, unit.get("visual_heal_at", -INF) + TacticalArt.duration("healing_circle") - battle.elapsed)
+			relic_finish_time = maxf(relic_finish_time, unit.get("visual_revive_at", -INF) + TacticalArt.duration("phoenix_revival") - battle.elapsed)
 		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
 		var death_tail := 0.0 if unit.friendly else Battle.CombatAnimation.DEATH_TIME
 		if unit.hp <= 0 and death_age < death_tail and not Battle.CombatAnimation.actor_for(unit).is_empty():

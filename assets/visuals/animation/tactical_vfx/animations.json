@@ -1,0 +1,94 @@
+{
+  "protective_shield": {
+    "frame_ms": 150,
+    "loop": true,
+    "frame_paths": [
+      "protective_shield/01.webp",
+      "protective_shield/02.webp",
+      "protective_shield/03.webp",
+      "protective_shield/04.webp",
+      "protective_shield/05.webp",
+      "protective_shield/06.webp"
+    ],
+    "source": "vfx/protective_shield_v2/loop/",
+    "canvas": [
+      512,
+      512
+    ],
+    "crop": [
+      28,
+      41,
+      473,
+      476
+    ]
+  },
+  "healing_circle": {
+    "frame_ms": 110,
+    "loop": false,
+    "frame_paths": [
+      "healing_circle/01.webp",
+      "healing_circle/02.webp",
+      "healing_circle/03.webp",
+      "healing_circle/04.webp",
+      "healing_circle/05.webp",
+      "healing_circle/06.webp"
+    ],
+    "source": "vfx/healing_magic_circle_v1/frames/",
+    "canvas": [
+      640,
+      640
+    ],
+    "crop": [
+      31,
+      201,
+      610,
+      543
+    ]
+  },
+  "hunters_mark": {
+    "frame_ms": 150,
+    "loop": true,
+    "frame_paths": [
+      "hunters_mark/01.webp",
+      "hunters_mark/02.webp",
+      "hunters_mark/03.webp",
+      "hunters_mark/04.webp",
+      "hunters_mark/05.webp",
+      "hunters_mark/06.webp"
+    ],
+    "source": "vfx/recovered_remaining/Hunters_Mark/frames/",
+    "canvas": [
+      512,
+      512
+    ],
+    "crop": [
+      24,
+      19,
+      496,
+      462
+    ]
+  },
+  "phoenix_revival": {
+    "frame_ms": 150,
+    "loop": false,
+    "frame_paths": [
+      "phoenix_revival/01.webp",
+      "phoenix_revival/02.webp",
+      "phoenix_revival/03.webp",
+      "phoenix_revival/04.webp",
+      "phoenix_revival/05.webp",
+      "phoenix_revival/06.webp"
+    ],
+    "source": "vfx/recovered_remaining/Phoenix_Revival/frames/",
+    "canvas": [
+      510,
+      510
+    ],
+    "crop": [
+      32,
+      38,
+      472,
+      468
+    ]
+  }
+}
