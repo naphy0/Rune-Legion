@@ -50,7 +50,7 @@ func refresh(ready: bool) -> void:
 		var socket := sockets[index]
 		var locked: bool = index >= engine.state.unlocked
 		var core := engine.definition(id)
-		socket.icon = Premium.art("lock") if locked else Art.texture("cores", id) if not id.is_empty() else null
+		socket.icon = Premium.art("lock") if locked else Art.approved_icon("cores", id) if not id.is_empty() else null
 		socket.text = "◇" if id.is_empty() and not locked else ""
 		socket.tooltip_text = "%s · %s" % [core.name, _short_status(engine, id)] if not id.is_empty() else ("Locked socket" if locked else "Empty Rune Core socket")
 		socket.disabled = not ready or id.is_empty()
@@ -259,8 +259,12 @@ func _replacement() -> void:
 		var core := run.cores.definition(id)
 		var x := 36 + (index % 2) * 770
 		var y := 155 + floori(index / 2.0) * 128
-		var tile: Button = screen.button(card, "Socket %d  ·  %s  %s  ·  %s" % [index + 1, core.icon, core.name, core.rarity],
+		var symbol := Art.approved_icon("cores", id)
+		var label: String = core.name if symbol != null else "%s %s" % [core.icon, core.name]
+		var tile: Button = screen.button(card, "Socket %d  ·  %s  ·  %s" % [index + 1, label, core.rarity],
 			_choose_slot.bind(index), x, y, 733)
+		tile.icon = symbol
+		tile.add_theme_constant_override("icon_max_width", 30)
 		tile.name = "ReplaceSocket%d" % index
 		tile.add_theme_color_override("font_color", COLORS[core.rarity])
 		screen.place(card, UI.label(run.cores.status(id), 20, UI.MUTED), x + 20, y + 63, 690, 40)
@@ -285,9 +289,9 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	var heading := UI.label(core.name, 24 if compact else 31, UI.IVORY, true)
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var left := 70 if compact else 106
-	var symbol := Art.texture("cores", id)
+	var symbol := Art.approved_icon("cores", id)
 	var icon: Control = Art.image(symbol) if symbol != null else UI.label(core.icon, 42 if compact else 66, tint)
-	screen.place(tile, icon, 26, 46, left - 31, 60)
+	screen.place(tile, icon, 23, 46, left - 27, 60)
 	screen.place(tile, heading, left, 49, width - left - 32, 39)
 	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 87, width - left - 24, 29)
 	var description := UI.label(core.description, 18 if compact else 21)

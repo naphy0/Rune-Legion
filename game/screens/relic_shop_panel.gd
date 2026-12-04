@@ -111,7 +111,7 @@ func _inspect(slot: int) -> void:
 		hide_tooltip()
 		return
 	selected_id = id
-	screen.context_tooltip.inspect(relic_buttons[slot], _relic_text(relic))
+	screen.context_tooltip.inspect(relic_buttons[slot], _relic_text(relic), relic_buttons[slot].icon)
 	screen._tutorial_event("inspect_relic")
 
 func show_shop() -> void:

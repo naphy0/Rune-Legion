@@ -92,7 +92,7 @@ func structure(id: String) -> Variant:
 	return null
 
 func occupies_tower(unit: Dictionary) -> bool:
-	if not unit.friendly or not unit.has("slot"):
+	if not unit.has("slot") or unit.get("friendly", false) != true or unit.get("kind") != "Archer":
 		return false
 	var tower: Variant = structure("wooden_watchtower")
 	return tower != null and tower.get("occupant", -1) == unit.slot
@@ -112,11 +112,13 @@ func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 	if decoy != null:
 		return target
 	var best := Vector2(unit.position).distance_squared_to(target.position)
+	var prefer_structure := occupies_tower(hero)
 	for candidate: Dictionary in structures:
 		if candidate.hp <= 0 or candidate.id not in NEW_STRUCTURES:
 			continue
 		var distance := Vector2(unit.position).distance_squared_to(candidate.position)
-		if occupies_tower(target) or distance < best:
+		if prefer_structure or distance < best:
+			prefer_structure = false
 			best = distance
 			target = candidate
 	return target

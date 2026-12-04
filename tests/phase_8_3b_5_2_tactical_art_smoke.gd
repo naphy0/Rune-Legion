@@ -58,7 +58,7 @@ func _run() -> void:
 			icon_count += 1
 	check(icon_count >= 30, "All native Imprints map to approved artwork including Jester's shared Imprint")
 	for id in STRUCTURES + ["first_aid", "hunters_mark", "longbow_string", "necklace_of_unity", "phoenix_egg", "piercing_arrow", "shield_wall"]:
-		check(Art.shop_icon(id, "guardian_shield").resource_path.ends_with("/tactical_icons/" + id + ".webp"), "Tactical icon: " + id)
+		check(Art.shop_icon(id, "guardian_shield").resource_path.ends_with("/approved_icons/shop/" + id + ".webp"), "Tactical icon: " + id)
 
 	var run := Run.new(Run.Profile.new(""), "", false)
 	run.start_campaign("whispering_forest", "Easy")

@@ -112,7 +112,7 @@ func _refresh() -> void:
 	var node: Dictionary = Research.DATA.nodes[selected]
 	var owned: bool = profile.research_level(selected) > 0
 	title.text = node.name
-	node_reward_icon.texture = Art.premium_reward_icon("starting_lives") if node.effect.type == "starting_lives" else null
+	node_reward_icon.texture = Art.approved_icon("research", selected)
 	var branch_name: String = "Constellation center" if node.branch.is_empty() else Research.DATA.branches[node.branch].name
 	description.text = "%s · Tier %d\n%s\n\n%s" % [branch_name, int(node.tier), map.node_state(selected), node.benefit]
 	var names := PackedStringArray()

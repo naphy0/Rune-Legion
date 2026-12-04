@@ -51,7 +51,7 @@ static func tower_foreground() -> Texture2D:
 	return _texture("tactical_structures/" + STRUCTURES.wooden_watchtower.foreground)
 
 static func shop_icon(id: String, fallback: String) -> Texture2D:
-	var approved := Art.texture("tactical_icons", id)
+	var approved := Art.approved_icon("shop", id)
 	return approved if approved != null else Art.texture("relics", fallback)
 
 static func imprint_icon(id: String, fallback: String) -> Texture2D:

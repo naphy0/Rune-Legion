@@ -5,6 +5,9 @@ const WIDTH := 400.0
 const GAP := 12.0
 const MARGIN := 16.0
 
+const Art := preload("res://game/components/visual_assets.gd")
+
+var icon: TextureRect
 var heading: Label
 var description: Label
 var hovered: Control
@@ -20,6 +23,11 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	z_index = 100
 	add_theme_stylebox_override("panel", UI.surface(Color("#1b1029"), Color("#9e77bd"), 10))
+	icon = Art.image(null)
+	icon.position = Vector2(17, 11)
+	icon.size = Vector2(38, 38)
+	icon.hide()
+	add_child(icon)
 	heading = UI.label("", 22, UI.GOLD, true)
 	description = UI.label("", 20)
 	for label in [heading, description]:
@@ -30,11 +38,11 @@ func _ready() -> void:
 		label.size.x = WIDTH
 		add_child(label)
 
-func inspect(anchor: Control, text: String) -> void:
+func inspect(anchor: Control, text: String, texture: Texture2D = null) -> void:
 	pinned = anchor
 	pinned_text = text
 	pinned_for = 4.0
-	_present(anchor, text)
+	_present(anchor, text, texture)
 
 func dismiss_inspection() -> void:
 	pinned = null
@@ -64,8 +72,12 @@ func _process(delta: float) -> void:
 		return
 	_present(anchor, text)
 
-func _present(anchor: Control, text: String) -> void:
-	if shown_anchor != anchor or shown_text != text:
+func _present(anchor: Control, text: String, texture: Texture2D = null) -> void:
+	if shown_anchor != anchor or shown_text != text or icon.texture != texture:
+		icon.texture = texture
+		icon.visible = texture != null
+		heading.position.x = 66 if icon.visible else 20
+		heading.size.x = WIDTH - 46 if icon.visible else WIDTH
 		shown_anchor = anchor
 		shown_text = text
 		var lines := text.split("\n", true, 1)
@@ -74,7 +86,8 @@ func _present(anchor: Control, text: String) -> void:
 		heading.position.y = 10
 		heading.size.y = heading.get_minimum_size().y
 		description.text = lines[-1]
-		description.position.y = heading.position.y + (heading.size.y + 6 if heading.visible else 0.0)
+		description.position.y = maxf(55.0 if icon.visible else 0.0,
+			heading.position.y + (heading.size.y + 6 if heading.visible else 0.0))
 		description.size.y = description.get_minimum_size().y
 		size = Vector2(WIDTH + 40.0, description.position.y + description.size.y + 10.0)
 	show()

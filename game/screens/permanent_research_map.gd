@@ -1,6 +1,7 @@
 extends Control
 
 const Research := preload("res://game/progression/permanent_research.gd")
+const Art := preload("res://game/components/visual_assets.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const NODE_RADIUS := 28.0
 
@@ -20,6 +21,7 @@ var was_dragged := false
 
 func _ready() -> void:
 	clip_contents = true
+	texture_filter = TEXTURE_FILTER_LINEAR
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
 	resized.connect(center_view)
 	center_view()
@@ -168,7 +170,45 @@ func _draw() -> void:
 		if selected == id:
 			draw_arc(point, radius + 5, 0, TAU, 24, UI.GOLD, 2, true)
 		var label: String = {"Locked": "·", "Unavailable": "×", "Unaffordable": "◆", "Available": "+", "Purchased": "✓"}[status]
-		draw_string(ThemeDB.fallback_font, point + Vector2(-radius, 6), label, HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 17, UI.IVORY)
-		if zoom >= 0.62:
-			draw_string(ThemeDB.fallback_font, point + Vector2(-96, radius + 17), node.name,
-				HORIZONTAL_ALIGNMENT_CENTER, 192, 14, tint)
+		var icon := Art.approved_icon("research", id)
+		if icon == null:
+			draw_string(ThemeDB.fallback_font, point + Vector2(-radius, 6), label,
+				HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 17, UI.IVORY)
+		else:
+			var extent := icon.get_size() * (radius * 1.65 / maxf(icon.get_width(), icon.get_height()))
+			draw_texture_rect(icon, Rect2(point - extent * 0.5, extent), false,
+				Color(1, 1, 1, 0.50 if status == "Locked" else 1.0))
+			var badge := point + Vector2.ONE * radius * 0.67
+			var badge_radius := clampf(radius * 0.33, 5.0, 11.0)
+			draw_circle(badge, badge_radius, Color("#171322"), true, -1, true)
+			draw_arc(badge, badge_radius, 0, TAU, 16, Color(tint, 0.85), 1, true)
+			draw_string(ThemeDB.fallback_font, badge + Vector2(-badge_radius, badge_radius * 0.50), label,
+				HORIZONTAL_ALIGNMENT_CENTER, badge_radius * 2, maxi(8, roundi(badge_radius * 1.55)), UI.IVORY)
+	if zoom >= 0.62:
+		_draw_node_names(visible_area)
+
+func _draw_node_names(visible_area: Rect2) -> void:
+	var font := ThemeDB.fallback_font
+	var radius := maxf(8, NODE_RADIUS * zoom)
+	var reserved: Array[Rect2] = []
+	var visible: Array[String] = []
+	for id: String in positions:
+		var point: Vector2 = positions[id] * zoom + offset
+		if visible_area.has_point(point):
+			reserved.append(Rect2(point - Vector2.ONE * radius, Vector2.ONE * radius * 2.0))
+			if id == selected:
+				visible.push_front(id)
+			else:
+				visible.append(id)
+	for id: String in visible:
+		var node: Dictionary = Research.DATA.nodes[id]
+		var point: Vector2 = positions[id] * zoom + offset
+		var extent := font.get_string_size(node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		for top: float in [point.y + radius + 3.0, point.y - radius - extent.y - 3.0]:
+			var bounds := Rect2(Vector2(point.x - extent.x * 0.5, top), extent)
+			if reserved.any(func(rect: Rect2): return rect.intersects(bounds)):
+				continue
+			draw_string(font, bounds.position + Vector2(0, font.get_ascent(14)), node.name,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 14, _node_color(node))
+			reserved.append(bounds.grow(2.0))
+			break

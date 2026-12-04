@@ -1,5 +1,7 @@
 extends RefCounted
 
+const APPROVED_ICONS: Dictionary = preload("res://game/data/approved_icons.json").data
+
 const ROOT := "res://assets/visuals/"
 const SANCTUM := preload("res://assets/art/hollow_sanctum.webp")
 
@@ -54,6 +56,10 @@ static func texture(group: String, id: String, fallback: Texture2D = null) -> Te
 		cache[path] = load(path) if ResourceLoader.exists(path, "Texture2D") else null
 	var asset: Texture2D = cache[path]
 	return asset if asset != null else fallback
+
+static func approved_icon(group: String, id: String) -> Texture2D:
+	var asset: String = APPROVED_ICONS[group].get(id, "")
+	return null if asset.is_empty() else texture("approved_icons/" + group, asset)
 
 static func background(chapter: String) -> Texture2D:
 	return texture("environment", chapter, SANCTUM)
