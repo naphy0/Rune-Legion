@@ -26,6 +26,9 @@ func _init(campaign: Control) -> void:
 
 var node_reward_icon: TextureRect
 
+const CATEGORY_ART := {"": "all_branches", "summoning": "summoning", "army": "army", "tactical": "tactical_shop",
+	"engineering": "rune_cores", "evolution": "evolution_imprints", "economy": "supply", "slots": "slot_mastery"}
+
 func open(confirm_reset := false) -> void:
 	var profile = screen.profile
 	if confirm_reset:
@@ -49,18 +52,30 @@ func open(confirm_reset := false) -> void:
 	var filter_row := UI.stack(false, 8)
 	screen.place(card, filter_row, 35, 169, 1758, 61)
 	for branch: String in filters:
-		var label: String = "All branches" if branch.is_empty() else Research.DATA.branches[branch].name
-		var item := UI.button(label)
-		if not branch.is_empty():
-			item.icon = Art.texture("research", branch)
-			item.add_theme_constant_override("icon_max_width", 28)
+		var caption: String = "All branches" if branch.is_empty() else Research.DATA.branches[branch].name
+		var item := UI.button("")
 		item.custom_minimum_size.x = 0
-		item.add_theme_font_size_override("font_size", 19)
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		item.toggle_mode = true
+		item.tooltip_text = caption
 		item.pressed.connect(_filter.bind(branch))
 		tabs[branch] = item
 		filter_row.add_child(item)
+		var content := UI.stack(false, 5)
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
+		item.add_child(content)
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.offset_left = 7
+		content.offset_right = -7
+		var category := Art.image(Art.texture("ui_refinement/categories", CATEGORY_ART[branch]))
+		category.custom_minimum_size = Vector2(46, 46)
+		category.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		content.add_child(category)
+		var label := UI.label("Evolution and\nImprints" if branch == "evolution" else caption, 18, UI.IVORY)
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		content.add_child(label)
 	map = Map.new()
 	map.profile = profile
 	map.picked.connect(_select)

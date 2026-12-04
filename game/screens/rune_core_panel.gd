@@ -19,16 +19,21 @@ var pulse: Tween
 
 func _init(campaign: Control, machine: Control, field_panel: Control) -> void:
 	screen = campaign
-	screen.place(machine, UI.label("Rune Cores", 25, Premium.GOLD, true), 34, 686, 166, 39)
+	screen.place(machine, UI.label("Rune Cores", 25, Premium.GOLD, true), 20, 678, 166, 32)
 	progress = UI.label("", 16, UI.IVORY)
 	progress.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	progress.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	screen.place(machine, progress, 154, 687, 160, 38)
+	screen.place(machine, progress, 173, 679, 173, 31)
 	for index in int(Run.Cores.DATA.sockets):
-		var bounds := Rect2(34 + 73 * (index % 4), 730 + 59 * floori(index / 4.0), 54, 53)
+		var bounds := Rect2(9 + 88 * (index % 4), 705 + 88 * floori(index / 4.0), 86, 86)
 		var socket: Button = screen.prep_button(machine, "", inspect.bind(index), bounds, "socket")
 		Premium.premium_button(socket, "core_socket", Vector2.ZERO)
-		socket.add_theme_constant_override("icon_max_width", 30)
+		socket.expand_icon = true
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var patch := socket.get_theme_stylebox(state)
+			for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+				patch.set_content_margin(side, 3)
+		socket.add_theme_constant_override("icon_max_width", 80)
 		sockets.append(socket)
 	banner = screen.panel(field_panel, 500, 112, 490, 68)
 	banner.add_theme_stylebox_override("panel", UI.surface(Color("#120e1af5"), UI.GOLD, 9))

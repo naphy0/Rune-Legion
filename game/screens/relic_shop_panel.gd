@@ -1,5 +1,6 @@
 extends RefCounted
 
+const InterfaceLoop := preload("res://game/components/interface_loop.gd")
 const Audio := preload("res://game/audio/game_audio.gd")
 
 const Premium := preload("res://game/components/preparation_theme.gd")
@@ -15,16 +16,25 @@ var feedback: Label
 
 var stock_glow: Panel
 var stock_label: Label
+var skills_label: Label
 var relic_buttons: Array[Button] = []
 var bar: Control
 var selected_id := ""
 var seen_stock := ""
-var selected_shop_slot := -1
+var shop_open := false
+var recycling := false
+var recycle_slot := -1
+var detail_title: Label
+var detail_body: Label
+var detail_actions: Control
+var dice_button: Button
+var shop_slots: Array[Button] = []
+var rank_badges: Array[Label] = []
 
 func _init(campaign: Control, field_panel: Control) -> void:
 	screen = campaign
 	bar = field_panel
-	stock_glow = screen.panel(field_panel, 753, 7, 183, 61)
+	stock_glow = screen.panel(field_panel, 869, 12, 169, 63)
 	stock_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var glow := UI.surface(Color.TRANSPARENT, UI.GOLD, 8)
 	glow.shadow_color = Color("#ffca67ab")
@@ -33,13 +43,22 @@ func _init(campaign: Control, field_panel: Control) -> void:
 	stock_label = UI.label("NEW", 15, Premium.GOLD)
 	stock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	stock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(field_panel, stock_label, 644, 18, 102, 30)
-	screen.place(field_panel, UI.label("Tactical Skills", 20, Premium.GOLD, true), 10, 12, 132, 49)
+	screen.place(field_panel, stock_label, 922, -5, 102, 24)
+	skills_label = UI.label("Tactical Skills", 20, Premium.GOLD, true)
+	screen.place(field_panel, skills_label, 10, 20, 132, 49)
 	for slot in int(Run.Shop.DATA.max_slots):
-		var bounds := Rect2(154 + slot * 61, 12, 53, 51)
+		var bounds := Rect2(133 + slot * 91, 1, 88, 88)
 		var item: Button = screen.prep_button(field_panel, "", _inspect.bind(slot), bounds, "socket")
 		Premium.premium_button(item, "relic_socket", Vector2.ZERO)
-		item.add_theme_font_size_override("font_size", 16)
+		item.add_theme_font_size_override("font_size", 23)
+		item.expand_icon = true
+		var rank := UI.label("", 15, UI.IVORY, true)
+		rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		rank.add_theme_color_override("font_outline_color", Color.BLACK)
+		rank.add_theme_constant_override("outline_size", 6)
+		rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		screen.place(item, rank, 4, 64, 77, 21)
+		rank_badges.append(rank)
 		relic_buttons.append(item)
 
 func _stock_key() -> String:
@@ -63,10 +82,9 @@ func refresh_bar() -> void:
 		item.disabled = relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
 		item.icon = TacticalArt.shop_icon(relic.id, shop.icon_id(relic.id)) if not relic.is_empty() else Premium.art("lock") if locked else null
-		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if relic.is_empty() else HORIZONTAL_ALIGNMENT_LEFT
-		item.add_theme_constant_override("icon_max_width", 21)
-		if relic.is_empty():
-			item.text = "" if locked else "◇"
+		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		item.add_theme_constant_override("icon_max_width", 76)
+		item.text = "◇" if relic.is_empty() and not locked else ""
 		item.tooltip_text = "Locked relic slot" if locked else "Empty relic slot" if relic.is_empty() else _relic_text(relic)
 		var tint: Color = COLORS.get(definition.get("rarity"), Color("#b3a592"))
 		item.add_theme_stylebox_override("normal", Premium.premium_patch("relic_socket", Vector2.ZERO, Color.WHITE.lerp(tint, 0.30)))
@@ -81,6 +99,7 @@ func update_relic_activity() -> void:
 		var tint := Color.WHITE
 		if relic.is_empty():
 			item.modulate = tint
+			rank_badges[index].text = ""
 			continue
 		var caption: String = ["I", "II", "III", "IV", "V"][int(relic.level) - 1]
 		if battle != null:
@@ -90,7 +109,7 @@ func update_relic_activity() -> void:
 			if relic.id in ["phoenix_egg", "phoenix_feather"]:
 				caption += " ×%d" % battle.relics.phoenix_charges
 		item.modulate = tint
-		item.text = caption
+		rank_badges[index].text = caption
 
 func _relic_text(relic: Dictionary) -> String:
 	var definition: Dictionary = screen.run.shop.definition(relic.id)
@@ -114,84 +133,153 @@ func _inspect(slot: int) -> void:
 	screen.context_tooltip.inspect(relic_buttons[slot], _relic_text(relic), relic_buttons[slot].icon)
 	screen._tutorial_event("inspect_relic")
 
+func close_shop() -> void:
+	if not shop_open:
+		return
+	for item in relic_buttons:
+		item.show()
+	skills_label.show()
+	shop_open = false
+	recycling = false
+	recycle_slot = -1
+	shop_slots.clear()
+
 func show_shop() -> void:
 	var run: Run = screen.run
 	if not run.can_manage_cores() or run.has_core_offer():
 		return
 	var shop := run.shop
+	var card := _dialog()
 	var next := shop.next_refresh()
-	var refresh_text := "Final stock" if run.wave_limit() > 0 and next > run.wave_limit() else "Stock refreshes at Wave %d" % next
-	var card := _dialog("Tactical Skill Shop", "%d Essence  ·  %s" % [int(shop.state.essence), refresh_text], screen._close)
+	var stock := "Final stock" if run.wave_limit() > 0 and next > run.wave_limit() else "Stock refreshes at Wave %d" % next
+	_label(card, "%d Essence  ·  %s" % [int(shop.state.essence), stock], Rect2(31, 13, 400, 37), 20)
+	screen.place(card, InterfaceLoop.new("merchant"), 180, 25, 365, 270)
+	screen.place(card, InterfaceLoop.new("cat"), 84, 225, 188, 78)
+	screen.button(card, "Back", screen._close, 998, 12, 117).name = "ShopBack"
+
+	detail_title = _label(card, "", Rect2(605, 123, 375, 36), 23, UI.GOLD)
+	detail_body = _label(card, "", Rect2(605, 163, 375, 90), 18)
+	detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_actions = Control.new()
+	detail_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.place(card, detail_actions, 601, 222, 385, 54)
 	var allowed: Array[Control] = []
 	var lesson := "buy_relic" if not screen.tutorial.is_done("buy_relic") and screen._has_tutorial_offer(false) else "upgrade"
 	for index in shop.state.stock.size():
-		var buy := _offer(card, index, Vector2(28 + index * 386, 112), 372.0)
+		var buy := _offer(card, index, Vector2(86 + index * 210, 330))
 		if not buy.disabled and (shop.level(shop.state.stock[index].id) > 0) == (lesson == "upgrade"):
 			allowed.append(buy)
-	screen.place(card, UI.label("Owned Skills", 25, UI.GOLD, true), 28, 359, 550, 34)
-	var reroll: Button = screen.button(card, "Reroll · %d Essence" % shop.reroll_cost(), _reroll, 865, 350, 300, "gold")
-	reroll.name = "TacticalReroll"
-	reroll.disabled = int(shop.state.essence) < shop.reroll_cost()
-	if reroll.disabled:
-		reroll.tooltip_text = "Not enough Essence for this reroll."
+	var recycle := _art_button(card, "recycle", "Recycle", Vector2(760, 352), _begin_recycling)
+	recycle.name = "TacticalRecycle"
+	var dice := _art_button(card, "reroll", "%d Essence" % shop.reroll_cost(), Vector2(910, 352), _reroll)
+	dice.name = "TacticalReroll"
+	dice.disabled = int(shop.state.essence) < shop.reroll_cost()
+	dice.tooltip_text = "Reroll offers · %d Essence" % shop.reroll_cost()
+	dice_button = dice
 	for slot in shop.state.slots.size():
 		var item: Dictionary = shop.state.slots[slot]
-		var title := "Locked" if slot >= shop.state.unlocked else "Empty slot"
-		if not item.is_empty():
-			title = "%s · %s" % [shop.definition(item.id).name, ["I", "II", "III", "IV", "V"][int(item.level) - 1]]
-		var owned: Button = screen.button(card, title, _select_owned.bind(slot),
-			28 + (slot % 4) * 288, 414 + floori(slot / 4.0) * 63, 275, "gold" if slot == selected_shop_slot else "secondary")
+		var owned: Button = screen.button(card, "", _select_owned.bind(slot), 143 + slot * 106, 529, 87)
+		owned.size.y = 87
 		owned.name = "TacticalSlot%d" % slot
-		owned.add_theme_font_size_override("font_size", 16)
-		owned.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		owned.expand_icon = true
+		owned.add_theme_constant_override("icon_max_width", 76)
+		var locked: bool = slot >= int(shop.state.unlocked)
 		owned.disabled = item.is_empty()
-		if not item.is_empty():
+		Premium.premium_button(owned, "relic_socket", Vector2.ZERO, COLORS.get(shop.definition(item.get("id", "")).get("rarity"), Color.WHITE))
+		if item.is_empty():
+			owned.icon = Premium.art("lock") if locked else null
+			owned.text = "" if locked else "◇"
+			owned.tooltip_text = "Locked slot" if locked else "Empty slot"
+		else:
 			owned.icon = TacticalArt.shop_icon(item.id, shop.icon_id(item.id))
-			owned.add_theme_constant_override("icon_max_width", 26)
 			owned.tooltip_text = _relic_text(item)
-	if selected_shop_slot >= 0 and not shop.state.slots[selected_shop_slot].is_empty():
-		var selected: Dictionary = shop.state.slots[selected_shop_slot]
-		var recycle: Button = screen.button(card, "Recycle · +%d Essence" % shop.refund(selected_shop_slot), _recycle, 28, 556, 300)
-		recycle.name = "TacticalRecycle"
-		if selected.id in Run.FIXED_STRUCTURES:
-			var placement_hint := "Drag an Archer onto the platform." if selected.id == "wooden_watchtower" else "Deploys automatically."
-			screen.place(card, UI.label(placement_hint, 19, UI.IVORY), 345, 565, 450, 38)
-		elif shop.definition(selected.id).get("structure", false):
-			var placement: Button = screen.button(card, "Move on battlefield" if selected.has("position") else "Place on battlefield",
-				_place.bind(selected.id), 345, 556, 300, "gold")
-			placement.name = "TacticalPlace"
+			var rank := _label(owned, ["I", "II", "III", "IV", "V"][int(item.level) - 1], Rect2(55, 63, 30, 20), 16)
+			rank.position.x = 57
+		shop_slots.append(owned)
+	if shop.state.stock.is_empty():
+		_set_details("Tactical Skills", "No new offers remain.")
+	else:
+		_select_offer(0)
 	if not allowed.is_empty():
-		allowed.append(card.get_node("ShopBack"))
-		allowed.append(reroll)
-		var readable: Array[Control] = [card]
-		screen._guide_action(lesson, allowed[0], allowed, readable)
+		allowed.append_array([card.get_node("ShopBack"), dice, recycle])
+		for preview in card.find_children("RelicPreview*", "Button", true, false):
+			allowed.append(preview)
+		screen._guide_action(lesson, allowed[0], allowed, [card])
 
-func _offer(card: Panel, index: int, pos: Vector2, width: float) -> Button:
+func _offer(card: Panel, index: int, at: Vector2) -> Button:
 	var shop: Run.Shop = screen.run.shop
 	var offer: Dictionary = shop.state.stock[index]
 	var skill := shop.definition(offer.id)
 	var level := shop.level(offer.id)
 	var capped := level >= shop.max_rank(offer.id)
 	var tint: Color = COLORS[skill.rarity]
-	var tile := _tile(card, pos, Vector2(width, 231), tint)
-	screen.place(tile, Art.image(TacticalArt.shop_icon(offer.id, shop.icon_id(offer.id))), 16, 15, 36, 36)
-	screen.place(tile, UI.label(skill.name, 22, UI.IVORY, true), 62, 13, width - 74, 42)
-	screen.place(tile, UI.label("%s · %d Essence" % [skill.rarity, shop.purchase_price(offer.id)], 20, tint), 17, 57, width - 35, 25)
-	var details := UI.label(shop.describe(offer.id, mini(level + 1, shop.max_rank(offer.id))), 18, UI.IVORY)
-	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	screen.place(tile, details, 17, 85, width - 35, 79)
-	var caption := "Purchased" if offer.sold else "Max Rank" if capped else "Upgrade to Rank %s" % ["I", "II", "III"][level] if level > 0 else "Buy"
-	if not offer.sold and level == 0 and shop.empty_slot() == -1:
-		caption = "Recycle a skill to free a slot"
-	var buy: Button = screen.button(tile, caption, _buy.bind(index), 17, 167, width - 35, "gold")
-	buy.add_theme_font_size_override("font_size", 19)
+	var tile: Panel = screen.panel(card, at.x, at.y, 192, 149)
+	var surface := UI.surface(Color("#1f1328ec"), tint, 9)
+	surface.set_border_width_all(2)
+	tile.add_theme_stylebox_override("panel", surface)
+	var preview: Button = screen.button(tile, "", _select_offer.bind(index), 3, 1, 186)
+	preview.name = "RelicPreview%d" % index
+	preview.size.y = 101
+	for state in ["normal", "disabled"]:
+		preview.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	var icon := Art.image(TacticalArt.shop_icon(offer.id, shop.icon_id(offer.id)))
+	screen.place(preview, icon, 41, -6, 104, 104)
+	preview.mouse_entered.connect(func():
+		if not recycling:
+			_select_offer(index))
+	preview.tooltip_text = skill.name + " · " + skill.rarity
+	var name_label := _label(tile, skill.name, Rect2(5, 93, 182, 23), 15, tint)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var caption := "Purchased" if offer.sold else "Max Rank" if capped else "%s · %d Essence" % [
+		"Upgrade" if level > 0 else "Buy", shop.purchase_price(offer.id)]
+	var buy: Button = screen.button(tile, caption, _buy.bind(index), 7, 114, 178, "gold")
+	buy.custom_minimum_size.y = 29
+	buy.size.y = 29
+	buy.add_theme_font_size_override("font_size", 15)
 	buy.name = "RelicOffer%d" % index
 	buy.disabled = not shop.can_buy(index)
-	if buy.disabled and not offer.sold and not capped and int(shop.state.essence) < shop.purchase_price(offer.id):
-		buy.tooltip_text = "Not enough Essence. This purchase costs %d Essence." % shop.purchase_price(offer.id)
+	if buy.disabled and not offer.sold and not capped:
+		buy.tooltip_text = "Recycle a skill to free a slot." if shop.empty_slot() == -1 and level == 0 else "Not enough Essence."
 	return buy
 
+func _label(parent: Control, text: String, rect: Rect2, pixels: int, tint := UI.IVORY) -> Label:
+	var label := UI.label(text, pixels, tint)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_outline_color", Color("#190b22"))
+	label.add_theme_constant_override("outline_size", 4)
+	screen.place(parent, label, rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+	return label
+
+func _art_button(card: Panel, icon: String, caption: String, position: Vector2, action: Callable) -> Button:
+	var button: Button = screen.button(card, "", action, position.x, position.y, 115)
+	button.size.y = 116
+	var view := Art.image(Art.texture("ui_refinement/controls", icon))
+	screen.place(button, view, 17, 1, 81, 81)
+	var label := _label(button, caption, Rect2(3, 81, 109, 29), 16, UI.GOLD)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return button
+
+func _set_details(title: String, description: String) -> void:
+	detail_title.text = title
+	detail_body.text = description
+	for child in detail_actions.get_children():
+		detail_actions.remove_child(child)
+		child.queue_free()
+
+func _select_offer(index: int) -> void:
+	if recycling:
+		return
+	var shop: Run.Shop = screen.run.shop
+	var offer: Dictionary = shop.state.stock[index]
+	var skill := shop.definition(offer.id)
+	var rank := mini(shop.level(offer.id) + 1, shop.max_rank(offer.id))
+	_set_details(skill.name, "%s · Rank %d · %d Essence\n%s" % [
+		skill.rarity, rank, shop.purchase_price(offer.id), shop.describe(offer.id, rank)])
+
 func _buy(index: int) -> void:
+	if recycling:
+		return
 	var shop: Run.Shop = screen.run.shop
 	var upgrade := shop.level(shop.state.stock[index].id) > 0
 	if screen.run.buy_relic(index):
@@ -205,10 +293,52 @@ func _buy(index: int) -> void:
 		feedback.text = "Purchase unavailable. Essence and stock are unchanged."
 
 func _select_owned(slot: int) -> void:
-	selected_shop_slot = slot
+	var shop: Run.Shop = screen.run.shop
+	var item: Dictionary = shop.state.slots[slot]
+	if item.is_empty():
+		return
+	if recycling:
+		recycle_slot = slot
+		_set_details("Recycle " + shop.definition(item.id).name + "?", "%d%% refund · +%d Essence" % [
+			roundi(shop.refund_fraction * 100), shop.refund(slot)])
+		var confirm: Button = screen.button(detail_actions, "Confirm recycle", _recycle, 0, 0, 198, "gold")
+		confirm.name = "ConfirmRecycle"
+		_cancel_action(210)
+		return
+	var definition := shop.definition(item.id)
+	_set_details(definition.name, "%s · Rank %d\n%s" % [definition.rarity, item.level, shop.describe(item.id, int(item.level))])
+	if item.id not in Run.FIXED_STRUCTURES and definition.get("structure", false):
+		var placement: Button = screen.button(detail_actions, "Move on battlefield" if item.has("position") else "Place on battlefield",
+			_place.bind(item.id), 0, 0, 245, "gold")
+		placement.name = "TacticalPlace"
+
+func _begin_recycling() -> void:
+	if recycling:
+		_cancel_recycling()
+		return
+	recycling = true
+	screen.guide.show_lesson({}, null)
+	dice_button.disabled = true
+	for buy in screen.overlay.find_children("RelicOffer*", "Button", true, false):
+		buy.disabled = true
+	for button in shop_slots:
+		if not button.disabled:
+			var outline := UI.surface(Color("#3e251c"), UI.GOLD, 8)
+			outline.set_border_width_all(3)
+			button.add_theme_stylebox_override("normal", outline)
+	_set_details("Recycle a Tactical Skill", "Select a highlighted skill for an Essence refund.")
+	_cancel_action(0)
+
+func _cancel_action(x: float) -> void:
+	var cancel: Button = screen.button(detail_actions, "Cancel", _cancel_recycling, x, 0, 142)
+	cancel.name = "CancelRecycle"
+
+func _cancel_recycling() -> void:
 	show_shop()
 
 func _reroll() -> void:
+	if recycling:
+		return
 	if screen.run.reroll_tactical_shop():
 		screen.refresh()
 		show_shop()
@@ -216,9 +346,8 @@ func _reroll() -> void:
 		feedback.text = "Reroll unavailable. Essence and stock are unchanged."
 
 func _recycle() -> void:
-	if screen.run.recycle_tactical_skill(selected_shop_slot):
+	if recycling and recycle_slot >= 0 and screen.run.recycle_tactical_skill(recycle_slot):
 		Audio.instance.sfx("progression/recycle")
-		selected_shop_slot = -1
 		screen.refresh()
 		show_shop()
 	else:
@@ -227,28 +356,23 @@ func _recycle() -> void:
 func _place(id: String) -> void:
 	screen.begin_structure_placement(id)
 
-func _dialog(title: String, subtitle: String, back: Callable) -> Panel:
+func _dialog() -> Panel:
 	screen._close()
 	screen._cover_keyboard_focus()
 	var shade := ColorRect.new()
 	shade.color = Color.TRANSPARENT
 	screen.overlay = shade
 	screen.place(screen.ui, shade, 0, 0, 1920, 1080)
-	var size := Vector2(1200, 665)
-	var origin: Vector2 = (screen.DESIGN - size) * 0.5
-	var card: Panel = screen.panel(shade, origin.x, origin.y, size.x, size.y)
+	var backdrop: Panel = screen.panel(shade, 472, 250, 1412, 642)
+	backdrop.add_theme_stylebox_override("panel", UI.surface(Color("#160e21"), Color("#b78149")))
+	var card: Panel = screen.panel(backdrop, 136, 0, 1140, 642)
 	card.name = "BattlefieldShop"
-	screen.place(card, UI.label(title, 43, UI.GOLD, true), 28, 14, 875, 52)
-	screen.place(card, UI.label(subtitle, 22, UI.MUTED), 28, 67, 1130, 34)
-	screen.button(card, "Back", back, 1032, 19, 140).name = "ShopBack"
-	feedback = UI.label("", 18, Color("#ff929d"))
-	screen.place(card, feedback, 28, 624, 1144, 27)
+	card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	screen.place(card, Art.image(Art.texture("ui_refinement", "shop")), 0, 0, 1140, 642)
+	feedback = _label(card, "", Rect2(32, 616, 1060, 25), 18, Color("#ff929d"))
+	shop_open = true
+	for item in relic_buttons:
+		item.hide()
+	skills_label.hide()
 	screen._update_tutorial()
 	return card
-
-func _tile(parent: Control, pos: Vector2, size: Vector2, tint: Color) -> Panel:
-	var tile: Panel = screen.panel(parent, pos.x, pos.y, size.x, size.y)
-	var surface := UI.surface(Color("#211830"), tint, 10)
-	surface.set_border_width_all(3)
-	tile.add_theme_stylebox_override("panel", surface)
-	return tile

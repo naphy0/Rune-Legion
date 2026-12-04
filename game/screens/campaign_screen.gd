@@ -54,7 +54,11 @@ var lives_label: Label
 var chapter_label: Label
 var battlefield_enabled := true
 var loading_transition := false
-var absorb_halo: Panel
+const InterfaceLoop := preload("res://game/components/interface_loop.gd")
+const MenuGlow := preload("res://game/components/menu_glow.gdshader")
+
+var menu_glow: ShaderMaterial
+var menu_clock := 0.0
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
@@ -120,7 +124,6 @@ var absorb_banner: Panel
 var absorb_indicator: Label
 var absorb_instruction: Label
 var absorb_caption: Label
-var absorb_clock := 0.0
 var tutorial_absorption_levels := 0
 var absorption_mode := false
 var manual_absorption := false
@@ -362,16 +365,9 @@ func _ready() -> void:
 	place(stage_panel, Premium.battlefield_frame(), 0, 0, 1456, 686)
 	_build_imprint_panel()
 
-	absorb_halo = Panel.new()
-	absorb_halo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	absorb_halo.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	place(stage_panel, absorb_halo, 1308, 7, 127, 127)
-	absorb_halo.draw.connect(_draw_absorption_portal)
-	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(1320, 15, 103, 101), "magic")
-	absorb_button.icon = Art.premium_texture("ui/absorption_icon.png")
-	absorb_button.add_theme_constant_override("icon_max_width", 82)
+	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(35, 32, 122, 122), "magic")
 	absorb_button.toggle_mode = true
-	absorb_button.pivot_offset = absorb_button.size * 0.5
+	place(absorb_button, InterfaceLoop.new("absorption"), 0, 0, 122, 122)
 	absorb_caption = UI.label("", 18, UI.IVORY, true)
 	absorb_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	absorb_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -379,8 +375,8 @@ func _ready() -> void:
 	var absorb_plate := Panel.new()
 	absorb_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
-	place(stage_panel, absorb_plate, 1295, 135, 153, 30)
-	place(absorb_plate, absorb_caption, 0, 0, 153, 30)
+	place(stage_panel, absorb_plate, 26, 158, 145, 30)
+	place(absorb_plate, absorb_caption, 0, 0, 145, 30)
 	absorb_banner = panel(stage_panel, 434, 96, 588, 72)
 	absorb_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	absorb_banner.add_theme_stylebox_override("panel", UI.surface(Color("#120e1aee"), UI.GOLD, 10))
@@ -403,9 +399,9 @@ func _ready() -> void:
 	var lower_bar := Control.new()
 	lower_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	premium_panel(stage_panel, Rect2(0, 688, 1456, 104), "panel_background", Vector2(28, 21))
-	place(stage_panel, lower_bar, 0, 701, 1456, 78)
+	place(stage_panel, lower_bar, 0, 696, 1456, 90)
 	relic_shop_panel = RelicShopPanel.new(self, lower_bar)
-	shop_button = prep_button(lower_bar, "Skill Shop", _open_skill_shop, Rect2(757, 11, 175, 53), "secondary", "shop")
+	shop_button = prep_button(lower_bar, "Skill Shop", _open_skill_shop, Rect2(875, 17, 157, 53), "secondary", "shop")
 	summon_panel = prep_panel(stage_panel, Rect2(1022, 109, 394, 128), "foundry", 30, 37)
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
@@ -638,12 +634,13 @@ func refresh() -> void:
 		reverse_buttons[reel].disabled = item.disabled
 	absorb_button.disabled = not preparing
 	absorb_button.set_pressed_no_signal(absorption_mode)
-	absorb_halo.visible = absorption_mode and battle == null
 	absorb_banner.visible = absorption_mode and battle == null
 	core_panel.banner.position.y = 176 if absorption_mode else 112
 	absorb_caption.text = "Overflow Absorb" if forced_absorption else ("Absorption On" if absorption_mode else "Absorption Off")
 	absorb_button.tooltip_text = "Overflow activates absorption. Drag onto open ground to reposition." if forced_absorption else ("Exit absorption mode" if absorption_mode else "Absorption · Drag a source onto a recipient")
-	absorb_button.modulate = Color(1.36, 0.93, 1.65) if forced_absorption else (Color("#eed4ff") if absorption_mode else Color.WHITE)
+	absorb_button.visible = battle == null
+	absorb_caption.get_parent().visible = battle == null
+	absorb_button.modulate = Color.WHITE if absorption_mode else Color(0.80, 0.76, 0.88)
 	_refresh_character_panel(preparing)
 	core_panel.refresh(preparing and not reviewing)
 	field.selected = promotion_slot if selected < 0 else selected
@@ -1223,6 +1220,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif quit_dialog:
 			_close()
 			get_viewport().set_input_as_handled()
+		elif relic_shop_panel.shop_open:
+			if relic_shop_panel.recycling:
+				relic_shop_panel.show_shop()
+			else:
+				_close()
+			get_viewport().set_input_as_handled()
 		elif not absorb_target.is_empty():
 			_cancel_preview()
 			get_viewport().set_input_as_handled()
@@ -1700,22 +1703,16 @@ func _speed() -> void:
 func _combat_delta(delta: float) -> float:
 	return minf(delta, 0.25) * speed * (2.0 / 3.0)
 
-func _draw_absorption_portal() -> void:
-	var center := absorb_halo.size * 0.5
-	absorb_halo.draw_arc(center, 58.0, 0.0, TAU, 56, Color("#9658d981"), 5.0, true)
-	for index in 3:
-		var start := absorb_clock + index * TAU / 3.0
-		absorb_halo.draw_arc(center, 59.0, start, start + 1.1, 20, Color("#dc9fff"), 3.0, true)
-		absorb_halo.draw_circle(center + Vector2.from_angle(start + 1.1) * 59.0, 3.3, Color("#f2c5ff"), true, -1, true)
-
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
-	if absorption_mode:
-		absorb_clock = fposmod(absorb_clock + delta * 1.8, TAU)
-		absorb_halo.queue_redraw()
+	if menu_glow != null:
+		if Visuals.decorative():
+			menu_clock = fposmod(menu_clock + delta, TAU * 100.0)
+			menu_glow.set_shader_parameter("phase", menu_clock * 1.3)
+		menu_glow.set_shader_parameter("strength", 1.0 if Visuals.decorative() else 0.0)
 	if not is_instance_valid(overlay):
 		field.animate(delta)
 	if battle == null or paused:
@@ -1896,6 +1893,9 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
+	menu_glow = null
+	if relic_shop_panel != null:
+		relic_shop_panel.close_shop()
 	growth_dialog = false
 	context_tooltip.dismiss_inspection()
 	quit_dialog = false
@@ -1952,7 +1952,12 @@ func _main_menu(message := "") -> void:
 	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
 	var menu := _menu_overlay()
 	var art := Art.premium_texture("menu/main_menu.webp")
-	place(menu, Art.image(art if art != null else Art.SANCTUM, true), 0, 0, DESIGN.x, DESIGN.y)
+	var backdrop := Art.image(art if art != null else Art.SANCTUM, true)
+	if art != null:
+		menu_glow = ShaderMaterial.new()
+		menu_glow.shader = MenuGlow
+		backdrop.material = menu_glow
+	place(menu, backdrop, 0, 0, DESIGN.x, DESIGN.y)
 	var rail := premium_panel(menu, Rect2(50, 50, 510, 980), "panel_background", Vector2(27, 21), true, Color("#65546e"))
 	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
 	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
