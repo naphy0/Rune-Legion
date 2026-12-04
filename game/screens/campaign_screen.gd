@@ -651,6 +651,8 @@ func refresh() -> void:
 	field.absorbing = absorption_mode
 	if not preparing or reviewing:
 		field.structure_to_place = ""
+	if absorb_target.is_empty():
+		field.absorption_drop_slot = -1
 	field.interactive = preparing and not growth_dialog and absorb_target.is_empty()
 	if not field.interactive:
 		field.cancel_pointer()
@@ -1122,7 +1124,7 @@ func _deploy_hero(key: String, point: Vector2) -> void:
 	else:
 		status("Deployment must stay on friendly ground." if not run.save_failed else "Deployment could not be saved.")
 
-func _drop_absorption(donor: String, target: String) -> void:
+func _drop_absorption(donor: String, target: String, destination := Vector2.INF) -> void:
 	if not absorption_mode or is_instance_valid(overlay):
 		return
 	if guide.visible and guide.absorption_pair.x >= 0:
@@ -1135,6 +1137,9 @@ func _drop_absorption(donor: String, target: String) -> void:
 	action_notice.hide()
 	absorb_target = target
 	source_key = donor
+	if destination.is_finite():
+		field.absorption_drop_slot = run.slot_for(donor)
+		field.absorption_drop_position = destination
 	_show_absorb_preview(donor)
 
 func _choose_absorption() -> void:

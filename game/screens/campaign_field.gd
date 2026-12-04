@@ -23,7 +23,7 @@ signal deployed(key: String, point: Vector2)
 signal watchtower_dropped(key: String)
 signal structure_placed(id: String, point: Vector2)
 var structure_to_place := ""
-signal absorption_dropped(donor: String, target: String)
+signal absorption_dropped(donor: String, target: String, destination: Vector2)
 signal absorption_hover(donor: String, target: String)
 
 const DRAG_DISTANCE := 12.0
@@ -32,9 +32,11 @@ const FRIENDLY_SCALE := 1.24
 const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const STRUCTURE_FOOT_OFFSET := Vector2(0, 21)
-const TOWER_PLATFORM := 186.0
+const TOWER_ART_SCALE := 0.325
+const TOWER_ARCHER_SCALE := 0.60
+const BARRICADE_ART_SCALE := 0.335
 const STRUCTURE_HEIGHT := {
-	"wooden_watchtower": 298.0, "decoy_dummy": 138.0, "reinforced_barricade": 207.0,
+	"decoy_dummy": 138.0,
 	"healing_fountain": 207.0, "command_banner": 220.0,
 }
 const FOOT_OFFSET := 33.0
@@ -63,11 +65,20 @@ func _hero_anchor(slot: int) -> Vector2:
 	return ground_point(run.deployment_position(slot))
 
 func _tower_platform() -> Vector2:
-	return ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) + STRUCTURE_FOOT_OFFSET - Vector2(0, TOWER_PLATFORM)
+	var tower: Dictionary = TacticalArt.STRUCTURES.wooden_watchtower
+	return _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower).position \
+		+ Vector2(tower.mount_anchor[0], tower.mount_anchor[1]) * TOWER_ART_SCALE
+
+func _structure_bounds(id: String, position: Vector2) -> Rect2:
+	var art: Dictionary = TacticalArt.STRUCTURES[id]
+	var scale_px := TOWER_ART_SCALE if id == "wooden_watchtower" else BARRICADE_ART_SCALE
+	var anchor := Vector2(art.ground_anchor[0], art.ground_anchor[1]) * scale_px
+	return Rect2(ground_point(position) + STRUCTURE_FOOT_OFFSET - anchor,
+		Vector2(art.canvas[0], art.canvas[1]) * scale_px)
 
 func _tower_offset(unit: Dictionary) -> Vector2:
 	var display := battle if battle != null else preview
-	if display != null and display.tactical.occupies_tower(unit) and not (battle == null and dragging and unit.slot == dragged_slot):
+	if display != null and display.tactical.occupies_tower(unit) and not unit.get("visual_detached", false):
 		return _tower_platform() - ground_point(Run.FIXED_STRUCTURES.wooden_watchtower) - Vector2(0, FOOT_OFFSET * REGULAR_FACTOR)
 	return Vector2.ZERO
 
@@ -79,6 +90,8 @@ var drag_move_at := -INF
 var drag_walk_started := 0.0
 var drag_direction := Vector2.RIGHT
 var dragged_slot := -1
+var absorption_drop_slot := -1
+var absorption_drop_position := Vector2.ZERO
 var drop_slot := -1
 var dragging := false
 var drag_key := ""
@@ -326,7 +339,7 @@ func _release_pointer(point: Vector2) -> void:
 		if tower_drop:
 			watchtower_dropped.emit(key)
 		elif absorbing and not empty_ground:
-			absorption_dropped.emit(key, target)
+			absorption_dropped.emit(key, target, world_point(point))
 		elif not absorbing or empty_ground:
 			deployed.emit(key, destination)
 	elif point.distance_to(press_point) < DRAG_DISTANCE:
@@ -349,16 +362,19 @@ func cancel_pointer() -> void:
 func preparation_units() -> Array:
 	if preview == null:
 		return []
-	if not dragging:
+	var moving_slot := dragged_slot if dragging else absorption_drop_slot
+	if moving_slot < 0:
 		return preview_formation
-	var units := preview_formation.filter(func(unit): return unit.slot != dragged_slot)
+	var units := preview_formation.filter(func(unit): return unit.slot != moving_slot)
 	for unit in preview_formation:
-		if unit.slot == dragged_slot:
+		if unit.slot == moving_slot:
 			var moving: Dictionary = unit.duplicate()
-			moving.position = drag_point
-			moving.visual_move_at = drag_move_at
-			moving.visual_walk_started = drag_walk_started
-			moving.visual_direction = drag_direction
+			moving.visual_detached = true
+			moving.position = drag_point if dragging else absorption_drop_position
+			if dragging:
+				moving.visual_move_at = drag_move_at
+				moving.visual_walk_started = drag_walk_started
+				moving.visual_direction = drag_direction
 			units.append(moving)
 			break
 	return units
@@ -497,6 +513,9 @@ func _draw() -> void:
 			render_units.assign(preparation_units())
 		for unit in render_units:
 			_draw_unit(unit, health_bars)
+			if not _tower_offset(unit).is_zero_approx():
+				draw_texture_rect(TacticalArt.tower_foreground(),
+					_structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower), false)
 			if battle != null and unit.hp > 0:
 				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
 	if battle == null and not dragging and not preview_stats.is_empty() and preview != null:
@@ -564,28 +583,21 @@ func _draw_structures(display: Battle) -> void:
 			draw_set_transform(Vector2.ZERO)
 		var bar_offset := -51.0
 		if not artwork.is_empty():
-			var scale_px: float = float(STRUCTURE_HEIGHT.get(item.id, 104.0)) / float(TacticalArt.STRUCTURES[item.id].static.rect[3])
-			var source_rect: Rect2 = artwork.rect
-			var bounds := Rect2(point + Vector2(-scale_px / 2.0, -scale_px * artwork.baseline) + source_rect.position * scale_px,
-				source_rect.size * scale_px)
+			var bounds: Rect2
+			if item.id in ["wooden_watchtower", "reinforced_barricade"]:
+				bounds = _structure_bounds(item.id, item.position)
+			else:
+				var scale_px: float = float(STRUCTURE_HEIGHT.get(item.id, 104.0)) / float(TacticalArt.STRUCTURES[item.id].static.rect[3])
+				var source_rect: Rect2 = artwork.rect
+				bounds = Rect2(point + Vector2(-scale_px / 2.0, -scale_px * artwork.baseline) + source_rect.position * scale_px,
+					source_rect.size * scale_px)
 			bar_offset = bounds.position.y - point.y - 7.0
+			if item.id == "reinforced_barricade":
+				bar_offset += 306.0 * BARRICADE_ART_SCALE
 			if item.id == "decoy_dummy":
 				draw_set_transform(point, 0.0, Vector2(-1, 1))
 				draw_texture_rect(artwork.texture, Rect2(bounds.position - point, bounds.size), false)
 				draw_set_transform(Vector2.ZERO)
-			elif item.id == "reinforced_barricade":
-				# Project the palisade's width along the collision footprint and keep the spikes upright.
-				var depth: Vector2 = display.tactical.BARRICADE_HALF_DEPTH * GROUND_SCALE
-				var span: float = float(TacticalArt.STRUCTURES[item.id].static.rect[2]) * scale_px
-				var depth_axis := 2.0 * depth / span
-				var height_scale: float = (STRUCTURE_HEIGHT[item.id] - 2.0 * depth.y) / STRUCTURE_HEIGHT[item.id]
-				var static_rect: Array = TacticalArt.STRUCTURES[item.id].static.rect
-				var center_offset: float = (float(static_rect[0]) + float(static_rect[2]) * 0.5 - 0.5) * scale_px
-				var local_bounds := Rect2(bounds.position - point - Vector2(center_offset, 0), bounds.size)
-				draw_set_transform_matrix(Transform2D(depth_axis, Vector2(0, height_scale), point))
-				draw_texture_rect(artwork.texture, local_bounds, false)
-				draw_set_transform(Vector2.ZERO)
-				bar_offset = local_bounds.position.y * height_scale - depth.y - 7.0
 			else:
 				draw_texture_rect(artwork.texture, bounds, false)
 		elif texture != null:
@@ -752,11 +764,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		flash = flash.lerp(Color("#b1a0ca"), 0.5)
 	var visual_factor := factor * COMBATANT_VISUAL_SCALE
 	var elevation := _tower_offset(unit)
+	var mounted := not elevation.is_zero_approx()
+	if mounted:
+		visual_factor *= TOWER_ARCHER_SCALE
 	pivot = ground_point(point) + elevation + (pivot - point) + Vector2(0, FOOT_OFFSET * (base_factor - visual_factor))
 	point = ground_point(point) + elevation
 	var rarity: String = unit.get("rarity", "")
 	var tint := Color(Display.RARITIES.get(rarity, ["", "#e4879f"])[1])
-	if unit.friendly:
+	if unit.friendly and not mounted:
 		if battle != null or unit.slot in [selected, absorption_source_slot]:
 			draw_arc(point + Vector2(0, 32), 34, 0, TAU, 32, UI.GOLD if unit.slot == selected and battle == null else Color(tint, 0.85), 2.5, true)
 		var intense := rarity in ["SSR", "UR"]
@@ -776,7 +791,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
 			flash = flash.lerp(Color(region.get("color", "#ca83b0")), 0.13)
 	var feet := point + Vector2(0, FOOT_OFFSET * base_factor)
-	draw_circle(feet, 26, Color("#100d1c99"), true, -1, true)
+	if not mounted:
+		draw_circle(feet, 26, Color("#100d1c99"), true, -1, true)
 	if battle != null and unit.hp > 0.0 and unit.friendly:
 		_draw_ground_effect("healing_circle", feet, 106.0 * visual_factor, phase - unit.get("visual_heal_at", -INF), 0.72)
 		_draw_ground_effect("phoenix_revival", feet, 138.0 * visual_factor, phase - unit.get("visual_revive_at", -INF), 0.84)

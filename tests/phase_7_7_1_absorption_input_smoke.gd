@@ -55,6 +55,9 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 		await drag_knight(screen)
 		var opened: bool = screen.absorb_target == recipient and screen.source_key == donor and screen.imprint_panel.is_visible_in_tree()
 		if check(opened, "Pointer drag opens the Knight's native imprint preview"):
+			var dropped: Dictionary = screen.field.preparation_units().back()
+			check(dropped.slot == 0 and Vector2(dropped.position).is_equal_approx(run.deployment_position(1))
+				and not screen.field.interactive, "Donor stays at the drop point while input is locked")
 			if not guided:
 				check(screen.imprint_transfer_buttons.all(func(item): return item.visible), "All five full-slot replacements are listed")
 				screen.imprint_effect.text = ("A long wrapped native skill effect for the scrolling preview. ").repeat(22)
@@ -67,6 +70,8 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 					"Conversion and Cancel stay inside the panel while the description scrolls")
 			await click(screen.imprint_cancel)
 			check(screen.absorb_target.is_empty() and run.army == before, "Cancel keeps both deployed heroes")
+			check(screen.field.absorption_drop_slot == -1 and screen.field.interactive,
+				"Cancel restores the donor's normal placement and field input")
 			if guided:
 				check(not screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Cancel leaves the tutorial step open")
 			await drag_knight(screen)

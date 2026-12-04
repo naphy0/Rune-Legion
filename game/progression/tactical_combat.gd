@@ -3,8 +3,10 @@ extends RefCounted
 const Run := preload("res://game/progression/campaign_run.gd")
 const AURA_RADIUS := 150.0
 const COMMAND_INTERVAL := 3.0
-const BARRICADE_HALF_DEPTH := Vector2(36, 87)
-const BARRICADE_RADIUS := 14.0
+# Endpoints follow the V2 timber feet on the projected combat plane.
+const BARRICADE_NEAR_FOOT := Vector2(-85, 12)
+const BARRICADE_FAR_FOOT := Vector2(83, -68)
+const BARRICADE_RADIUS := 22.0
 const NEW_STRUCTURES := ["arcane_circle", "guardian_totem", "guardian_golem", "astral_rift"]
 const TRANSFER_RADIUS := 150.0
 const METEOR_RADIUS := 120.0
@@ -104,7 +106,7 @@ func enemy_target(unit: Dictionary, hero: Dictionary) -> Dictionary:
 	if wall != null:
 		var center: Vector2 = wall.position
 		var closest := Geometry2D.get_closest_points_between_segments(
-			unit.position, target.position, center - BARRICADE_HALF_DEPTH, center + BARRICADE_HALF_DEPTH)
+			unit.position, target.position, center + BARRICADE_NEAR_FOOT, center + BARRICADE_FAR_FOOT)
 		if closest[0].distance_squared_to(closest[1]) <= BARRICADE_RADIUS * BARRICADE_RADIUS:
 			return wall
 	if decoy != null:

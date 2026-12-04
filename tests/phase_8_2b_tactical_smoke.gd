@@ -161,15 +161,17 @@ func _structures() -> void:
 	enemy.position = Vector2(830, 491)
 	battle.units[1].position = Vector2(350, 491)
 	check(tactical.enemy_target(enemy, battle.units[1]).id == "reinforced_barricade", "Barricade intercepts the enemy's approach")
-	enemy.position.y += 70.0
-	battle.units[1].position.y += 70.0
+	enemy.position.y -= 55.0
+	battle.units[1].position.y -= 55.0
 	check(tactical.enemy_target(enemy, battle.units[1]).id == "reinforced_barricade", "Barricade also intercepts along its visible depth")
-	enemy.position.y -= 180.0
-	battle.units[1].position.y -= 180.0
+	enemy.position.y += 130.0
+	battle.units[1].position.y += 130.0
 	check(tactical.enemy_target(enemy, battle.units[1]) == battle.units[1], "Enemies can pass beyond the end of the barricade")
 	enemy.position.y = 491.0
 	battle.units[1].position.y = 491.0
-	tactical.structure("reinforced_barricade").hp = 0.0
+	var barricade: Dictionary = tactical.structure("reinforced_barricade")
+	battle._damage(barricade, barricade.hp + 1.0)
+	check(tactical.structure("reinforced_barricade") == null, "A lethal hit removes the barricade")
 	check(tactical.enemy_target(enemy, battle.units[1]) == battle.units[1], "Destroyed wall clears the approach")
 	battle.units[1].hp = 0.0
 	check(battle._target(enemy, false) == hero, "Tower occupant becomes a valid target when ground allies fall")

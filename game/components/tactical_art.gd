@@ -47,6 +47,9 @@ static func structure_frame(id: String, time: float, hit_at: float) -> Dictionar
 	return {"texture": _texture("tactical_structures/" + row.path),
 		"rect": Rect2(bounds[0], bounds[1], bounds[2], bounds[3]), "baseline": float(static_rect[1]) + float(static_rect[3])}
 
+static func tower_foreground() -> Texture2D:
+	return _texture("tactical_structures/" + STRUCTURES.wooden_watchtower.foreground)
+
 static func shop_icon(id: String, fallback: String) -> Texture2D:
 	var approved := Art.texture("tactical_icons", id)
 	return approved if approved != null else Art.texture("relics", fallback)

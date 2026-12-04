@@ -55,6 +55,8 @@ func _developer_fight(screen: Control) -> void:
 	admin._fill_forms()
 	_press_named(admin.sheet, "Summon")
 	check(run.army_count() == 1 and run.hero_at(0).subclass == "Jester", "Summon Base Jester through the Admin button")
+	_press_named(admin.sheet, "Grant Aegis Charm (Protective Shield)")
+	check(run.shop.level("aegis_charm") == 1, "F12 shield shortcut grants and equips the existing Aegis Charm")
 	_set_god_mode(admin, true)
 	admin.close()
 	sandbox.set_process(false)
@@ -65,6 +67,8 @@ func _developer_fight(screen: Control) -> void:
 		check(false, "Sandbox Fight creates the developer battle implementation")
 	else:
 		var jester: Dictionary = battle.units[0]
+		check(is_equal_approx(jester.relic_shield, jester.max_hp * 0.08), "Aegis activates normally at Fight startup")
+		jester.relic_shield = 0.0
 		var enemy: Dictionary = battle.units[1]
 		enemy.position = jester.position
 		enemy.hp = 1000.0

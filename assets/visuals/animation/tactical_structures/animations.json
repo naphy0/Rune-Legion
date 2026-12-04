@@ -56,135 +56,94 @@
     ]
   },
   "wooden_watchtower": {
-    "loop": true,
-    "frames": [
-      {
-        "path": "wooden_watchtower/static.webp",
-        "rect": [
-          0.12890625,
-          0.04296875,
-          0.748046875,
-          0.869140625
-        ]
-      },
-      {
-        "path": "wooden_watchtower/02.webp",
-        "rect": [
-          0.12890625,
-          0.04296875,
-          0.748046875,
-          0.869140625
-        ]
-      },
-      {
-        "path": "wooden_watchtower/03.webp",
-        "rect": [
-          0.12890625,
-          0.04296875,
-          0.748046875,
-          0.869140625
-        ]
-      },
-      {
-        "path": "wooden_watchtower/04.webp",
-        "rect": [
-          0.12890625,
-          0.044921875,
-          0.748046875,
-          0.8671875
-        ]
-      },
-      {
-        "path": "wooden_watchtower/05.webp",
-        "rect": [
-          0.12890625,
-          0.044921875,
-          0.748046875,
-          0.8671875
-        ]
-      },
-      {
-        "path": "wooden_watchtower/06.webp",
-        "rect": [
-          0.12890625,
-          0.044921875,
-          0.748046875,
-          0.8671875
-        ]
-      }
-    ],
+    "loop": false,
+    "frames": [],
     "static": {
-      "path": "wooden_watchtower/static.webp",
+      "path": "wooden_watchtower/watchtower_base.webp",
       "rect": [
-        0.12890625,
-        0.04296875,
-        0.748046875,
-        0.869140625
+        0,
+        0,
+        1,
+        1
       ]
     },
-    "duration_ms": [
-      150,
-      150,
-      150,
-      150,
-      150,
-      150
+    "duration_ms": [],
+    "canvas": [
+      860,
+      1024
+    ],
+    "ground_anchor": [
+      460,
+      980
+    ],
+    "foreground": "wooden_watchtower/watchtower_foreground.webp",
+    "mount_anchor": [
+      460,
+      515
     ]
   },
   "reinforced_barricade": {
     "loop": false,
     "frames": [
       {
-        "path": "reinforced_barricade/static.webp",
+        "path": "reinforced_barricade/barricade_hit_00.webp",
         "rect": [
-          0.14317925591882752,
-          0.03611738148984198,
-          0.7745208568207441,
-          0.9051918735891648
+          0,
+          0,
+          1,
+          1
         ]
       },
       {
-        "path": "reinforced_barricade/02.webp",
+        "path": "reinforced_barricade/barricade_hit_01.webp",
         "rect": [
-          0.10372040586245772,
-          0.029345372460496615,
-          0.7824126268320181,
-          0.9164785553047404
+          0,
+          0,
+          1,
+          1
         ]
       },
       {
-        "path": "reinforced_barricade/03.webp",
+        "path": "reinforced_barricade/barricade_hit_02.webp",
         "rect": [
-          0.12175873731679819,
-          0.024830699774266364,
-          0.7959413754227734,
-          0.9164785553047404
+          0,
+          0,
+          1,
+          1
         ]
       },
       {
-        "path": "reinforced_barricade/04.webp",
+        "path": "reinforced_barricade/barricade_hit_03.webp",
         "rect": [
-          0.10935738444193913,
-          0.02708803611738149,
-          0.7745208568207441,
-          0.9142212189616253
+          0,
+          0,
+          1,
+          1
         ]
       }
     ],
     "static": {
-      "path": "reinforced_barricade/static.webp",
+      "path": "reinforced_barricade/barricade_idle.webp",
       "rect": [
-        0.14317925591882752,
-        0.03611738148984198,
-        0.7745208568207441,
-        0.9051918735891648
+        0,
+        0,
+        1,
+        1
       ]
     },
     "duration_ms": [
-      140,
-      140,
-      140,
-      140
+      80,
+      80,
+      80,
+      80
+    ],
+    "canvas": [
+      676,
+      1024
+    ],
+    "ground_anchor": [
+      325,
+      900
     ]
   },
   "healing_fountain": {
@@ -268,7 +227,12 @@
     "frames": [],
     "static": {
       "path": "command_banner/static.webp",
-      "rect": [0, 0, 1, 1]
+      "rect": [
+        0,
+        0,
+        1,
+        1
+      ]
     },
     "duration_ms": []
   }

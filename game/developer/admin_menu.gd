@@ -469,7 +469,8 @@ func _progression(parent: Control) -> void:
 	var slot := _number(skills, 0, int(Run.Shop.DATA.max_slots), 0)
 	_label(skills, "Rank")
 	var rank := _number(skills, 1, 3, 1)
-	_button(skills, "Grant Tactical Skill", _grant_skill.bind(skill, slot, rank))
+	_button(skills, "Grant Tactical Skill", _grant_selected_skill.bind(skill, slot, rank))
+	_button(_row(parent), "Grant Aegis Charm (Protective Shield)", _grant_skill.bind("aegis_charm", slot, rank))
 	_button(skills, "Reset skill cooldowns", _reset_cooldowns)
 	_label(parent, "Developer files", 25)
 	_button(_row(parent), "Reset developer profile and campaign", _confirm_reset_profile)
@@ -545,11 +546,13 @@ func _grant_core(core: OptionButton, input: SpinBox) -> void:
 		run.cores.equip(slot, id)
 	_result(run.save_edit(before), "Rune Core equipped.")
 
-func _grant_skill(skill: OptionButton, input: SpinBox, rank: SpinBox) -> void:
+func _grant_selected_skill(skill: OptionButton, input: SpinBox, rank: SpinBox) -> void:
+	_grant_skill(_choice(skill), input, rank)
+
+func _grant_skill(id: String, input: SpinBox, rank: SpinBox) -> void:
 	if not _prep():
 		return
 	var run := _run()
-	var id: String = _choice(skill)
 	var before := run.snapshot().duplicate(true)
 	var existing := run.shop.slot_of(id)
 	var slot := int(input.value) - 1

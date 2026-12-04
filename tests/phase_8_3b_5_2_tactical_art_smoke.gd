@@ -35,6 +35,10 @@ func _run() -> void:
 	for id in STRUCTURES:
 		var data: Dictionary = Art.STRUCTURES[id]
 		frame_count += data.frames.size()
+		if id == "wooden_watchtower":
+			check(data.frames.is_empty() and Art.tower_foreground().get_image().detect_alpha() != Image.ALPHA_NONE,
+				"Watchtower uses a transparent foreground over its empty base")
+			continue
 		if id == "command_banner":
 			var banner := Art.structure_frame(id, 0.0, -INF)
 			check(data.frames.is_empty() and banner.texture.get_image().detect_alpha() != Image.ALPHA_NONE
@@ -45,7 +49,7 @@ func _run() -> void:
 		var second := Art.structure_frame(id, delay + 0.001, 0.0)
 		check(first.texture != second.texture and first.rect.has_area(), id + " has authored playback")
 		check(Art.structure_frame(id, 2.0, -INF).texture != null, id + " has a valid idle or static state")
-	check(frame_count == 20, "All verified structure animation frames")
+	check(frame_count == 14, "All verified structure animation frames")
 	var icon_count := 0
 	for kind in Run.Growth.DATA.native_imprints:
 		for icon in Run.Growth.DATA.native_imprints[kind].values():
@@ -76,19 +80,38 @@ func _run() -> void:
 		screen.tutorial.resolve(id, true)
 	screen._resume_campaign()
 	var field = screen.field
+	var shots := OS.get_environment("RUNE_VFX_SCREENSHOTS")
+	if not shots.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(shots.path_join("watchtower-empty.png"))
 	var start: Vector2 = field.ground_point(run.deployment_position(0))
 	var platform: Vector2 = field._tower_platform()
 	field._begin_pointer(-1, start)
 	field._release_pointer(platform)
 	check(run.watchtower_slot() == 0 and run.occupied_slots() == 2, "Actual Archer drag mounts the tower without spending a slot")
 	check(field._hit(platform - Vector2(0, 28), -1, false, true) == 0, "Elevated Archer can be picked")
-	var shots := OS.get_environment("RUNE_VFX_SCREENSHOTS")
 	if not shots.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(shots.path_join("watchtower-formation.png"))
 	field._begin_pointer(-1, platform - Vector2(0, 28))
 	field._release_pointer(start)
 	check(run.watchtower_slot() == -1, "Dragging the Archer out frees the platform")
+	for branch in [[0], [1], [0, 0], [1, 1]]:
+		run.army[0].promotions = branch
+		screen.refresh()
+		field._begin_pointer(-1, start)
+		field._release_pointer(platform)
+		var form: String = run.hero_at(0).subclass
+		check(run.watchtower_slot() == 0 and run.hero_at(0).visual_stage == branch.size(),
+			form + " can mount")
+		if branch == [1, 1] and not shots.is_empty() and DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+			root.get_texture().get_image().save_png(shots.path_join("watchtower-evolved.png"))
+		field._begin_pointer(-1, platform - Vector2(0, 28))
+		field._release_pointer(start)
+		check(run.watchtower_slot() == -1, form + " can dismount")
+	run.army[0].promotions.clear()
+	screen.refresh()
 	screen.paused = true
 	screen.wave_button.pressed.emit()
 	var battle: Battle = screen.battle
