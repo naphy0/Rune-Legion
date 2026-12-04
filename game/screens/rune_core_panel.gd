@@ -295,7 +295,11 @@ func _core_card(parent: Panel, id: String, x: float, y: float, width: float) -> 
 	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var left := 70 if compact else 106
 	var symbol := Art.approved_icon("cores", id)
-	var icon: Control = Art.image(symbol) if symbol != null else UI.label(core.icon, 42 if compact else 66, tint)
+	var icon: Control
+	if symbol != null:
+		icon = Art.image(symbol)
+	else:
+		icon = UI.label(core.icon, 42 if compact else 66, tint)
 	screen.place(tile, icon, 23, 46, left - 27, 60)
 	screen.place(tile, heading, left, 49, width - left - 32, 39)
 	screen.place(tile, UI.label(core.rarity, 18 if compact else 21, tint), left, 87, width - left - 24, 29)

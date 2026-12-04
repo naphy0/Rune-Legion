@@ -103,7 +103,7 @@ func open(confirm_reset := false) -> void:
 	if Research.DATA.nodes.keys().any(func(id): return profile.research_blocker(id).is_empty()):
 		var allowed: Array[Control] = [map, buy, filter_row, zoom_out, zoom_in, center, card.get_node("ModalBack")]
 		var readable: Array[Control] = [details, balance]
-		screen._guide_action("research_tree", buy if not buy.disabled else map, allowed, readable)
+		screen._guide_action("research_tree", _tutorial_anchor(), allowed, readable)
 
 func _filter(branch: String) -> void:
 	active_branch = branch
@@ -151,7 +151,7 @@ func _refresh() -> void:
 	feedback.text = reason
 	buy.tooltip_text = reason
 	if screen.guide.visible and screen.guide.current.get("id", "") == "research_tree":
-		screen.guide.target = map if buy.disabled else buy
+		screen.guide.target = _tutorial_anchor()
 	reset.disabled = profile.campaign_active or profile.research_ledger.is_empty()
 	reset.text = "Reset research · Refund %d ◆" % profile.research_refund()
 	map.queue_redraw()
@@ -167,3 +167,8 @@ func _buy() -> void:
 	_refresh()
 	if not success and feedback.text.is_empty():
 		feedback.text = screen.profile.notice
+
+func _tutorial_anchor() -> Control:
+	if buy.disabled:
+		return map
+	return buy

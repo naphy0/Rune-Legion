@@ -2,10 +2,12 @@ extends SceneTree
 
 const Run := preload("res://game/progression/campaign_run.gd")
 const Screen := preload("res://game/screens/campaign_screen.tscn")
+const Settings := preload("res://game/components/visual_settings.gd")
 const Tutorial := preload("res://game/progression/tutorial.gd")
 
 var failed := false
 var use_touch := false
+var captures := OS.get_environment("RUNE_HOTFIX_SCREENSHOTS")
 
 func _initialize() -> void:
 	call_deferred("_verify")
@@ -37,6 +39,9 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 		run.army[1].id = run.pools["Archer:UR"][0]
 		run.army[1].imprints = ["buildup", "volley", "pierce", "transfer", "execution"]
 	var screen := Screen.instantiate()
+	if not check(screen.has_method("_resume_campaign"), "Campaign screen script loads"):
+		screen.free()
+		return
 	screen.run = run
 	screen.profile = profile
 	root.add_child(screen)
@@ -48,13 +53,53 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 	await RenderingServer.frame_post_draw
 	var donor := run.unit_key(0)
 	var recipient := run.unit_key(1)
+	var dark_reference := Vector2i(100, 25)
+	var field_reference := Vector2i(1030, 424)
+	var off: Image
+	if not guided:
+		off = await _capture("absorption-off")
+		check(not screen.absorb_vortex.is_processing() and not screen.absorption_shade.visible,
+			"OFF stops the frame and shader clocks and clears the dimming")
+		var still: float = screen.absorb_vortex.elapsed
+		var angle: Variant = screen.absorb_vortex.material.get_shader_parameter("angle")
+		await create_timer(0.22).timeout
+		check(screen.absorb_vortex.elapsed == still and screen.absorb_vortex.material.get_shader_parameter("angle") == angle,
+			"The inactive vortex remains stationary")
 	await click(screen.absorb_button)
+	if not guided:
+		var on := await _capture("absorption-on")
+		check(screen.absorption_shade.visible and screen.shop_button.disabled and screen.research_button.disabled,
+			"ON dims the UI and disables unrelated modal actions")
+		check(on.get_pixelv(dark_reference).get_luminance() < off.get_pixelv(dark_reference).get_luminance() * 0.85,
+			"Rendered exterior chrome gets darker")
+		check(on.get_pixelv(field_reference).is_equal_approx(off.get_pixelv(field_reference)),
+			"Rendered battlefield background stays fully illuminated")
+		var frame: int = screen.absorb_vortex.index
+		var angle: Variant = screen.absorb_vortex.material.get_shader_parameter("angle")
+		await create_timer(0.24).timeout
+		check(screen.absorb_vortex.index != frame and screen.absorb_vortex.material.get_shader_parameter("angle") != angle,
+			"ON advances the vortex frames and turns the inner shader")
+		var prior := Settings.reduced
+		Settings.reduced = true
+		var still: float = screen.absorb_vortex.elapsed
+		await create_timer(0.19).timeout
+		check(screen.absorb_vortex.elapsed == still, "Reduced Effects freezes the active vortex")
+		Settings.reduced = prior
 	var ready: bool = screen.absorption_mode and (not guided or screen.guide.absorption_pair == Vector2i(0, 1))
 	if check(ready, "Absorption mode highlights the Knight donor and Archer target"):
 		var before := run.army.duplicate(true)
 		await drag_knight(screen)
 		var opened: bool = screen.absorb_target == recipient and screen.source_key == donor and screen.imprint_panel.is_visible_in_tree()
 		if check(opened, "Pointer drag opens the Knight's native imprint preview"):
+			var screen_bounds: Rect2 = screen.imprint_panel.get_global_rect()
+			check(not screen_bounds.intersects(screen.absorb_banner.get_global_rect())
+				and not screen_bounds.intersects(screen.wave_indicator.get_global_rect())
+				and screen.field.get_global_rect().encloses(screen_bounds), "Preview stays within the field and below the messages")
+			if guided and not use_touch:
+				check(screen.imprint_panel.size == Vector2(600, 300), "Standard preview is a compact 600 × 300")
+				await _capture("absorption-preview")
+			if not guided:
+				await _capture("absorption-replacements")
 			var dropped: Dictionary = screen.field.preparation_units().back()
 			check(dropped.slot == 0 and Vector2(dropped.position).is_equal_approx(run.deployment_position(1))
 				and not screen.field.interactive, "Donor stays at the drop point while input is locked")
@@ -86,8 +131,15 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 				check(("forge_edge" in hero.get("imprints", [])) == inherit_skill, "Only imprint transfer equips Forge Edge")
 				if guided:
 					check(screen.tutorial.is_done(Tutorial.ABSORPTION_LESSON), "Confirmation advances the tutorial")
-					await click(screen.absorb_button)
-					check(not screen.absorption_mode, "The tutorial returns to placement mode")
+				await click(screen.absorb_button)
+				check(not screen.absorption_mode and not screen.absorption_shade.visible
+					and not screen.absorb_vortex.is_processing() and not screen.shop_button.disabled,
+					"OFF restores brightness and the shop action after confirm")
+	if not guided:
+		await click(screen.absorb_button)
+		await click(screen.campaign_button)
+		check(not screen.battlefield_enabled and not screen.absorption_shade.visible
+			and not screen.absorb_vortex.is_processing(), "Leaving for Main Menu removes the dimming and stops the vortex")
 	screen.queue_free()
 	await process_frame
 
@@ -131,3 +183,10 @@ func send(event: InputEvent, point: Vector2) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 	await process_frame
+
+func _capture(name: String) -> Image:
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	if not captures.is_empty():
+		image.save_png(captures.path_join(name + ".png"))
+	return image

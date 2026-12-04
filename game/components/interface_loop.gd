@@ -12,6 +12,7 @@ const CLIPS := {
 var clip: String
 var elapsed := 0.0
 var index := -1
+var playing := true
 
 func _init(id: String) -> void:
 	clip = id
@@ -33,8 +34,12 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	set_process(false)
 
+func set_playing(active: bool) -> void:
+	playing = active
+	_sync_processing()
+
 func _sync_processing() -> void:
-	set_process(is_visible_in_tree())
+	set_process(playing and is_visible_in_tree())
 
 func _process(delta: float) -> void:
 	if not Settings.decorative():

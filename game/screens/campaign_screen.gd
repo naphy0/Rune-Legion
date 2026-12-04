@@ -121,6 +121,8 @@ var absorb_target := ""
 var source_key := ""
 var wave_indicator: Label
 var absorb_banner: Panel
+var absorb_vortex: InterfaceLoop
+var absorption_shade: Control
 var absorb_indicator: Label
 var absorb_instruction: Label
 var absorb_caption: Label
@@ -367,7 +369,9 @@ func _ready() -> void:
 
 	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(35, 32, 122, 122), "magic")
 	absorb_button.toggle_mode = true
-	place(absorb_button, InterfaceLoop.new("absorption"), 0, 0, 122, 122)
+	absorb_vortex = InterfaceLoop.new("absorption")
+	absorb_vortex.set_playing(false)
+	place(absorb_button, absorb_vortex, 0, 0, 122, 122)
 	absorb_caption = UI.label("", 18, UI.IVORY, true)
 	absorb_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	absorb_caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -451,6 +455,12 @@ func _ready() -> void:
 	wave_rewards = UI.stack(false, 12)
 	place(gameplay_canvas, wave_rewards, 1300, 1029, 573, 34)
 	get_window().focus_exited.connect(field.cancel_pointer)
+	absorption_shade = Control.new()
+	absorption_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	absorption_shade.z_index = 8
+	absorption_shade.hide()
+	absorption_shade.draw.connect(_draw_absorption_shade)
+	place(ui, absorption_shade, 0, 0, DESIGN.x, DESIGN.y)
 	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
 	guide.z_index = 10
@@ -610,19 +620,19 @@ func refresh() -> void:
 		elif absorbing:
 			spin_button.tooltip_text = "Finish absorption before spinning."
 	info_button.disabled = not preparing or absorbing
-	wave_button.disabled = not preparing or reviewing or pending_promotion or run.army_count() == 0
+	wave_button.disabled = not preparing or reviewing or (absorbing and not forced_absorption) or pending_promotion or run.army_count() == 0
 	wave_button.text = "Fight" if run.wave_kind() == "Wave" else "Fight " + run.wave_kind()
 	wave_button.tooltip_text = "Recruit a hero before fighting." if run.army_count() == 0 else "Start battle · %s" % run.wave_kind()
 	campaign_button.disabled = reviewing or battle != null or rolling or not run.pending.is_empty() or run.has_core_offer()
-	research_button.disabled = campaign_button.disabled
-	shop_button.disabled = not preparing or reviewing
+	research_button.disabled = campaign_button.disabled or absorbing
+	shop_button.disabled = not preparing or absorbing
 	help_button.disabled = battle != null or rolling or absorbing or not _tutorial_enabled()
 	relic_shop_panel.refresh_bar()
 	_refresh_battle_controls()
 	var reverse := run.cores.equipped("reverse")
 	for reel in 3:
 		var item := nudge_buttons[reel]
-		item.disabled = not preparing or reviewing or run.nudges_remaining() == 0 or run.grid.is_empty()
+		item.disabled = not preparing or absorbing or run.nudges_remaining() == 0 or run.grid.is_empty()
 		item.text = "↓" if reverse else "Nudge"
 		item.tooltip_text = "No Nudges remaining this wave." if nudges == 0 else ("Spin to fill the board before Nudging." if run.grid.is_empty() else "Nudge down")
 		if not item.disabled and ((run.cores.equipped("joker_candle") and int(run.cores.state.candle) == reel) or (run.cores.equipped("foresight_lens") and run.cores.state.foresight and reel == 0)):
@@ -642,7 +652,7 @@ func refresh() -> void:
 	absorb_caption.get_parent().visible = battle == null
 	absorb_button.modulate = Color.WHITE if absorption_mode else Color(0.80, 0.76, 0.88)
 	_refresh_character_panel(preparing)
-	core_panel.refresh(preparing and not reviewing)
+	core_panel.refresh(preparing and not absorbing)
 	field.selected = promotion_slot if selected < 0 else selected
 	field.absorption_source_slot = run.slot_for(source_key)
 	field.absorbing = absorption_mode
@@ -700,7 +710,25 @@ func _refresh_boss_panel() -> void:
 func _tutorial_enabled() -> bool:
 	return not developer_session and tutorial != null and tutorial.profile == profile
 
+func _sync_absorption_presentation() -> void:
+	var active := absorption_mode and battlefield_enabled and gameplay_canvas.visible and battle == null \
+		and not is_instance_valid(overlay) and not growth_dialog
+	absorption_shade.visible = active
+	absorb_vortex.set_playing(active)
+	absorption_shade.queue_redraw()
+
+func _draw_absorption_shade() -> void:
+	var to_shade := absorption_shade.get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
+	var field_bounds := to_shade * Rect2(Vector2.ZERO, field.size)
+	var dim := Color("#09061194")
+	absorption_shade.draw_rect(Rect2(0, 0, DESIGN.x, field_bounds.position.y), dim)
+	absorption_shade.draw_rect(Rect2(0, field_bounds.end.y, DESIGN.x, DESIGN.y - field_bounds.end.y), dim)
+	absorption_shade.draw_rect(Rect2(0, field_bounds.position.y, field_bounds.position.x, field_bounds.size.y), dim)
+	absorption_shade.draw_rect(Rect2(field_bounds.end.x, field_bounds.position.y,
+		DESIGN.x - field_bounds.end.x, field_bounds.size.y), dim)
+
 func _update_tutorial() -> void:
+	_sync_absorption_presentation()
 	if guide == null:
 		return
 	if not _tutorial_enabled():
@@ -780,6 +808,9 @@ func _update_tutorial() -> void:
 	if forced_absorption and not wave_button.disabled:
 		allowed.append(wave_button)
 	match lesson_id:
+		Tutorial.ABSORPTION_LESSON:
+			if absorption_mode:
+				allowed.append(absorb_button)
 		"promotion":
 			allowed.append(field)
 		"nudge":
@@ -913,17 +944,17 @@ func _build_imprint_panel() -> void:
 	detail = UI.label("", 18, UI.IVORY)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	place(character_stats, detail, 14, 10, 276, 325)
-	imprint_panel = panel(stage_panel, 604, 65, 796, 480)
+	imprint_panel = panel(stage_panel, 428, 193, 600, 300)
 	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	imprint_panel.hide()
-	var layout := UI.stack(true, 12)
-	UI.place(imprint_panel, layout, 0, 0, 1, 1, 22, 14, -22, -16)
-	layout.add_child(UI.label("Absorption Preview", 30, UI.GOLD, true))
+	var layout := UI.stack(true, 7)
+	UI.place(imprint_panel, layout, 0, 0, 1, 1, 18, 10, -18, -12)
+	layout.add_child(UI.label("Absorption Preview", 27, UI.GOLD, true))
 	imprint_scroll = ScrollContainer.new()
 	imprint_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	imprint_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(imprint_scroll)
-	var content := UI.stack(true, 12)
+	var content := UI.stack(true, 6)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	imprint_scroll.add_child(content)
 	imprint_source = _imprint_preview_label(content, UI.IVORY)
@@ -932,7 +963,7 @@ func _build_imprint_panel() -> void:
 	var native := UI.stack(false, 14)
 	content.add_child(native)
 	imprint_icon = Art.image(null)
-	imprint_icon.custom_minimum_size = Vector2(64, 64)
+	imprint_icon.custom_minimum_size = Vector2(50, 50)
 	native.add_child(imprint_icon)
 	imprint_effect = _imprint_preview_label(native, UI.IVORY)
 	var transfers := GridContainer.new()
@@ -950,7 +981,7 @@ func _build_imprint_panel() -> void:
 	imprint_cancel = _imprint_preview_button(buttons, "Cancel", _cancel_preview, "secondary")
 
 func _imprint_preview_label(parent: Control, color: Color) -> Label:
-	var label := UI.label("", 20, color)
+	var label := UI.label("", 18, color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(label)
@@ -959,7 +990,8 @@ func _imprint_preview_label(parent: Control, color: Color) -> Label:
 func _imprint_preview_button(parent: Control, text: String, action: Callable, style: String) -> Button:
 	var control := UI.button(text, style)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	control.add_theme_font_size_override("font_size", 19)
+	control.custom_minimum_size.y = 42
+	control.add_theme_font_size_override("font_size", 18)
 	control.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	control.pressed.connect(action)
 	parent.add_child(control)
@@ -1044,6 +1076,11 @@ func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bo
 	imprint_convert.text = "Convert · +%d LV" % review.conversion_gain
 	imprint_convert.disabled = not pending
 	imprint_cancel.disabled = not pending
+	# Keep the common case compact. Extra replacement rows or research details
+	# get just enough room below the banner, with scrolling for longer text.
+	var extra_rows := maxi(0, ceili(options.size() / 2.0) - 1)
+	imprint_panel.size.y = 300 + extra_rows * 49 + (28 if imprint_research.visible else 0)
+	imprint_panel.position.y = maxf(absorb_banner.position.y + absorb_banner.size.y + 15, 343.0 - imprint_panel.size.y * 0.5)
 
 func _refresh_imprint_card(index: int, hero: Dictionary) -> void:
 	var row := inspection_cards[index]
@@ -1278,7 +1315,7 @@ func _show_absorb_preview(key: String) -> void:
 	var actions: Array[Control] = [imprint_cancel, absorb_button, imprint_scroll]
 	actions.append_array(imprint_transfer_buttons)
 	var lesson := "capacity" if forced_absorption and not tutorial.is_done("capacity") else Tutorial.ABSORPTION_LESSON
-	var readable: Array[Control] = [hero_panel, imprint_panel]
+	var readable: Array[Control] = [hero_panel, imprint_panel, absorb_banner]
 	guide.absorption_pair = Vector2i(-1, -1)
 	_guide_action(lesson, imprint_convert, actions, readable)
 	if guide.visible and guide.current.get("id", "") == lesson:
@@ -1364,7 +1401,8 @@ func _show_promotion() -> void:
 		choice.focus_next = choice.focus_neighbor_left
 		choice.focus_previous = choice.focus_neighbor_left
 	choices[0].grab_focus()
-	_guide_action("promotion", choices[0], choices, [card])
+	var readable: Array[Control] = [card]
+	_guide_action("promotion", choices[0], choices, readable)
 
 func _commit_promotion(key: String, tier: int, option: int) -> void:
 	if not growth_dialog or not run.choose_promotion(key, tier, option):
@@ -1684,7 +1722,8 @@ func _pause() -> void:
 		_refresh_battle_controls()
 
 func _refresh_battle_controls() -> void:
-	pause_button.disabled = not run.active and run.pending.is_empty()
+	pause_button.disabled = (absorption_mode and battle == null) or (not run.active and run.pending.is_empty())
+	speed_button.disabled = absorption_mode and battle == null
 	quit_button.disabled = not _can_quit()
 	pause_button.text = "Retry Save" if not run.pending.is_empty() else ("Resume" if paused else "Pause")
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
@@ -1935,6 +1974,9 @@ func _main_menu(message := "") -> void:
 	core_panel.hide_banner()
 	battlefield_enabled = false
 	gameplay_canvas.hide()
+	if manual_absorption:
+		_stop_absorption()
+	_sync_absorption_presentation()
 	character_stats.hide()
 	field.preview = null
 	field.release_environment()

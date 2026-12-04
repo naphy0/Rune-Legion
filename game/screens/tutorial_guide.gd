@@ -86,6 +86,8 @@ func _watchtower_holes() -> Array[Rect2]:
 func _input(event: InputEvent) -> void:
 	if watchtower_archer >= 0:
 		return
+	if screen.absorption_shade.visible and event.is_action_pressed("ui_cancel"):
+		return
 	if event is InputEventKey or event is InputEventJoypadButton:
 		get_viewport().set_input_as_handled()
 		return
@@ -120,7 +122,9 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if current.is_empty():
 		return
-	var remaining: Array[Rect2] = [Rect2(Vector2.ZERO, size)]
+	var remaining: Array[Rect2] = []
+	if not screen.absorption_shade.visible:
+		remaining.append(Rect2(Vector2.ZERO, size))
 	var holes := _rects(targets + readable)
 	if watchtower_archer >= 0:
 		holes = _watchtower_holes()
@@ -168,7 +172,8 @@ func _draw() -> void:
 	draw_rect(outline.grow(5), Color(UI.GOLD, 0.19 + 0.24 * pulse), false, 10)
 	draw_rect(outline, Color(UI.GOLD, 0.78 + 0.20 * pulse), false, 4)
 	var modal_action: bool = is_instance_valid(screen.overlay) and current.get("id", "") in ["buy_relic", "upgrade", "promotion", Tutorial.ABSORPTION_LESSON]
-	var above := outline.position.y > 105.0 and (not modal_action or outline.end.y > size.y - 92.0)
+	var absorption_review: bool = screen.absorption_shade.visible and screen.imprint_panel.is_visible_in_tree()
+	var above := outline.position.y > 105.0 and (not (modal_action or absorption_review) or outline.end.y > size.y - 92.0)
 	var tip := Vector2(outline.get_center().x, outline.position.y - 7 - pulse * 8 if above else outline.end.y + 7 + pulse * 8)
 	var stem := -1.0 if above else 1.0
 	draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-34, 35 * stem),

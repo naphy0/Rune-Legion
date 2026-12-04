@@ -79,7 +79,7 @@ func refresh_bar() -> void:
 		var item := relic_buttons[slot]
 		var relic: Dictionary = shop.state.slots[slot]
 		var locked: bool = slot >= int(shop.state.unlocked)
-		item.disabled = relic.is_empty()
+		item.disabled = screen.absorption_mode or relic.is_empty()
 		var definition := shop.definition(relic.get("id", ""))
 		item.icon = TacticalArt.shop_icon(relic.id, shop.icon_id(relic.id)) if not relic.is_empty() else Premium.art("lock") if locked else null
 		item.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -204,7 +204,8 @@ func show_shop() -> void:
 		allowed.append_array([card.get_node("ShopBack"), dice, recycle])
 		for preview in card.find_children("RelicPreview*", "Button", true, false):
 			allowed.append(preview)
-		screen._guide_action(lesson, allowed[0], allowed, [card])
+		var readable: Array[Control] = [card]
+		screen._guide_action(lesson, allowed[0], allowed, readable)
 
 func _offer(card: Panel, index: int, at: Vector2) -> Button:
 	var shop: Run.Shop = screen.run.shop
