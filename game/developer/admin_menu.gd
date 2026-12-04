@@ -163,6 +163,7 @@ func _build() -> void:
 	var theme := Theme.new()
 	theme.default_font_size = 20
 	shade.theme = theme
+	shade.add_child(preload("res://game/components/context_tooltip.gd").new())
 	var margin := MarginContainer.new()
 	shade.add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -291,7 +292,7 @@ func _result(ok: bool, success: String, failure := "The change could not be appl
 func _characters(parent: Control) -> void:
 	_label(parent, "Summon or modify a character", 25)
 	var row := _row(parent)
-	kinds = _picker(row, Run.CATALOG.classes)
+	kinds = _picker(row, Run.CATALOG.classes + [Run.Jester.CLASS])
 	rarities = _picker(row, [["Common", "N"], ["Rare", "R"], "SR", "SSR", "UR"], 125)
 	forms = _picker(row, [], 272)
 	_fill_forms()
@@ -311,6 +312,9 @@ func _characters(parent: Control) -> void:
 	var capacity := _number(formation, 5, 12, maxi(5, _run().capacity) if _run() != null else 5)
 	_button(formation, "Set capacity", _formation.bind("capacity", capacity))
 	_button(formation, "Heal all allies", _heal)
+	var fixtures := _row(parent)
+	_button(fixtures, "Force Three Jokers", _force_joker_spin.bind(false))
+	_button(fixtures, "Force All-Joker Jackpot", _force_joker_spin.bind(true))
 	var imprint := _row(parent)
 	_label(imprint, "Imprint")
 	var skill := _picker(imprint, _named(Growth.DATA.imprints), 228)
@@ -320,7 +324,28 @@ func _characters(parent: Control) -> void:
 	_button(imprint, "Grant imprint", _grant_imprint.bind(skill, rank))
 	_sync_units()
 
+func _force_joker_spin(jackpot: bool) -> void:
+	if not _prep():
+		return
+	var result := _run().force_joker_spin(jackpot)
+	if result.is_empty():
+		feedback.text = "Finish any pending Core choice before forcing a spin."
+		return
+	sandbox.grid.show_symbols(_run().grid, result.lines)
+	sandbox._show_recruits(result)
+	close()
+
 func _fill_forms() -> void:
+	var previous: Variant = _choice(rarities)
+	rarities.clear()
+	var special: bool = _choice(kinds) == Run.Jester.CLASS
+	if special:
+		_add_choice(rarities, Run.Jester.RARITY, Run.Jester.RARITY)
+	else:
+		for choice in [["Common", "N"], ["Rare", "R"], ["SR", "SR"], ["SSR", "SSR"], ["UR", "UR"]]:
+			_add_choice(rarities, choice[0], choice[1])
+		rarities.select(maxi(0, Growth.RARITIES.find(previous)))
+	rarities.disabled = special
 	forms.clear()
 	_add_choice(forms, "Base · 1 star", Vector2i.ZERO)
 	var paths: Array = Growth.DATA.subclasses[_choice(kinds)]
@@ -354,9 +379,9 @@ func _load_unit() -> void:
 	if run == null or slot < 0 or run.unit_key(slot).is_empty():
 		return
 	var hero := run.hero_at(slot)
-	kinds.select(Run.CATALOG.classes.find(hero["class"]))
-	rarities.select(Growth.RARITIES.find(hero.rarity))
+	kinds.select((Run.CATALOG.classes + [Run.Jester.CLASS]).find(hero["class"]))
 	_fill_forms()
+	rarities.select(maxi(0, Growth.RARITIES.find(hero.rarity)))
 	var promotions: Array = run.army[slot].promotions
 	if not promotions.is_empty():
 		forms.select(1 + (promotions.size() - 1) * 2 + promotions.back())
@@ -706,7 +731,7 @@ func _animations(parent: Control) -> void:
 	_label(row, "Quick access")
 	var quick := _picker(row, [], 264)
 	_add_choice(quick, "Phase 7.11 evolutions", -1)
-	for kind: String in Run.CATALOG.classes:
+	for kind: String in Run.CATALOG.classes + [Run.Jester.CLASS]:
 		_add_appearance(kind, kind, 0, null)
 		var paths: Array = Growth.DATA.subclasses[kind]
 		for tier in paths.size():

@@ -24,10 +24,13 @@ var backgrounded := false
 var combat_paused := false
 var has_recordings := false
 var combat_generation := 0
+var closing := false
 
 func _ready() -> void:
 	instance = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(request_quit)
 	has_recordings = DirAccess.dir_exists_absolute("res://assets/audio") or (
 		Access.available() and DirAccess.dir_exists_absolute("user://audio_pack"))
 	for i in 2:
@@ -97,7 +100,7 @@ func stream(cue: String) -> AudioStreamOggVorbis:
 	return cache[cue]
 
 func music(key: String) -> void:
-	if key == music_key:
+	if closing or key == music_key:
 		return
 	music_key = key
 	if transition != null:
@@ -133,7 +136,7 @@ func _play_music(player: AudioStreamPlayer, recording: AudioStreamOggVorbis, loo
 	player.stream_paused = backgrounded or preview.playing
 
 func sfx(key: String, in_combat := false) -> void:
-	if backgrounded or muted or (in_combat and combat_paused):
+	if closing or backgrounded or muted or (in_combat and combat_paused):
 		return
 	var bank := combat if in_combat else effects
 	var index := bank.find_custom(func(player): return not player.playing)
@@ -154,7 +157,7 @@ func sfx(key: String, in_combat := false) -> void:
 	player.stream_paused = false
 
 func preview_cue(cue: String) -> bool:
-	if not Access.available():
+	if closing or not Access.available():
 		return false
 	var recording := stream(cue)
 	if recording == null:
@@ -228,6 +231,15 @@ func stop_all() -> void:
 		if is_instance_valid(player):
 			player.stop()
 			player.stream = null
+
+func request_quit() -> void:
+	if closing:
+		return
+	closing = true
+	stop_all()
+	# Give the audio server a mix cycle to release its Ogg playback references.
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
 
 func _exit_tree() -> void:
 	stop_all()

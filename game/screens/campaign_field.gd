@@ -4,6 +4,10 @@ const CELEBRATION_TIME := 0.55
 
 const Battle := preload("res://game/progression/auto_battle.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
+const Numbers := preload("res://game/components/combat_numbers.gd")
+const NUMBER_FONT := preload("res://assets/fonts/LiberationSerif-Regular.ttf")
+var number_font := FontVariation.new()
+
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
 const RelicEffects := preload("res://game/screens/relic_effects.gd")
@@ -128,14 +132,20 @@ func release_environment() -> void:
 	environment_chapter = ""
 	environment_slot = -1
 
+var preview_state: Array = []
+
 func refresh_preview() -> void:
-	preview = Battle.new(run, true) if run.active else null
-	preview_formation.clear()
-	if preview != null:
-		for unit in preview.units:
-			if unit.friendly:
-				preview_formation.append(unit)
-		preview_formation.sort_custom(_depth_order)
+	var state: Array = [run.get_instance_id(), run.active, run.chapter_id, run.difficulty, run.wave,
+		run.modifier_id, run.battle_seed, run.army, run.shop.state.slots, run.research_snapshot]
+	if state != preview_state or (preview == null and run.active):
+		preview_state = state.duplicate(true)
+		preview = Battle.new(run, true) if run.active else null
+		preview_formation.clear()
+		if preview != null:
+			for unit in preview.units:
+				if unit.friendly:
+					preview_formation.append(unit)
+			preview_formation.sort_custom(_depth_order)
 	var hero := run.hero_at(selected) if run.active else {}
 	preview_stats = "" if hero.is_empty() else "Lv %d  ·  ATK %d  ·  DEF %d" % [hero.level, hero.attack, hero.defense]
 	preview_stats_width = ceilf(ThemeDB.fallback_font.get_string_size(preview_stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x) + 18
@@ -487,6 +497,8 @@ func _draw() -> void:
 	if display != null:
 		for effect in display.effects:
 			_draw_effect(effect)
+	if battle != null:
+		_draw_combat_numbers(battle.elapsed + finish_animation_time)
 	if Settings.decorative() and pulse < 1.0 and not celebration.is_empty():
 		draw_celebration(self, ground_point(celebration.position), pulse, celebration.tint)
 
@@ -928,11 +940,22 @@ func _draw_effect(effect: Dictionary) -> void:
 	age -= delay
 	if kind.is_empty() and age < 0.20 and delay > 0.0:
 		draw_arc(target, 5 + age * 66, 0.0, TAU, 20, Color(tint, 1.0 - age * 5.0), 2, true)
-	tint.a = clampf(1.0 - age / 0.54, 0.0, 1.0)
-	if tint.a <= 0.0:
-		return
-	var value := ("+" if effect.heal else "−") + str(effect.amount)
-	draw_string(ThemeDB.fallback_font, target + Vector2(12, -18 - age * 37), value, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, tint)
+func _draw_combat_numbers(time: float) -> void:
+	if number_font.base_font == null:
+		number_font.base_font = NUMBER_FONT
+		number_font.variation_embolden = 1.25
+	for entry in battle.numbers.entries:
+		var age: float = time - entry.at
+		if age < 0.0 or age >= Numbers.LIFETIME:
+			continue
+		var alpha := 1.0 - smoothstep(0.32, Numbers.LIFETIME, age)
+		var font_size := 44 if entry.kind == Numbers.Kind.CRITICAL else 34
+		font_size = roundi(font_size * lerpf(0.78, 1.0, smoothstep(0.0, 0.11, age)))
+		var width := number_font.get_string_size(entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var origin := ground_point(entry.position) + Vector2(entry.offset - width * 0.5, -48.0 - age * 58.0 - entry.lane * 33.0)
+		draw_string(number_font, origin + Vector2(2, 3), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0, 0, 0, alpha * 0.75))
+		draw_string_outline(number_font, origin, entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0.06, 0.03, 0.09, alpha))
+		draw_string(number_font, origin, entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(Numbers.COLORS[entry.kind], alpha))
 
 func _draw_rune_card(point: Vector2, angle: float, tint: Color) -> void:
 	var corners := PackedVector2Array()

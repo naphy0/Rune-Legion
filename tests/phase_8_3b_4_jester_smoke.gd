@@ -35,6 +35,8 @@ func _run() -> void:
 	_art()
 	_checkpoints()
 	await _inspection()
+	root.get_node("GameAudio").stop_all()
+	await create_timer(0.25).timeout
 	print("Phase 8.3B.4 Jester: %d failures" % failures)
 	quit(failures)
 

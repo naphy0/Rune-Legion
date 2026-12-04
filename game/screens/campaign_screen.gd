@@ -5,6 +5,8 @@ const Audio := preload("res://game/audio/game_audio.gd")
 const DeveloperAccess := preload("res://game/developer/access.gd")
 const Display := preload("res://game/components/unit_display.gd")
 const Premium := preload("res://game/components/preparation_theme.gd")
+const ContextTooltip := preload("res://game/components/context_tooltip.gd")
+var context_tooltip := ContextTooltip.new()
 const UI := preload("res://game/components/ui_kit.gd")
 const Profile := preload("res://game/progression/profile.gd")
 const Run := preload("res://game/progression/campaign_run.gd")
@@ -178,6 +180,7 @@ func _ready() -> void:
 		campaign_path = run.save_path
 	speed = Visuals.battle_speed
 	add_child(ui)
+	ui.add_child(context_tooltip)
 	resized.connect(_fit)
 	_fit()
 	gameplay_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -223,6 +226,7 @@ func _ready() -> void:
 	place(header, currencies, 42, 4, 515, 56)
 
 	lives_label = UI.label("", 30, Color("#f18b9b"), true)
+	lives_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	lives_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lives_label.tooltip_text = "Remaining lives"
 	place(header, lives_label, 567, 3, 245, 56)
@@ -270,6 +274,7 @@ func _ready() -> void:
 	spin_button.add_theme_font_override("font", UI.SERIF)
 	spin_button.add_theme_font_size_override("font_size", 29)
 	briefing = UI.label("", 19, UI.IVORY)
+	briefing.mouse_filter = Control.MOUSE_FILTER_PASS
 	place(machine, briefing, 34, 583, 229, 55)
 	info_button = prep_button(machine, "", _show_odds, Rect2(269, 590, 48, 48), "secondary", "info")
 	info_button.tooltip_text = "Symbol and recruitment probabilities"
@@ -301,6 +306,7 @@ func _ready() -> void:
 	place(console, hero_panel, 47, 0, 349, 695)
 	hero_panel.scale = Vector2.ONE * 0.96
 	character_name = UI.label("", 27, UI.GOLD, true)
+	character_name.mouse_filter = Control.MOUSE_FILTER_PASS
 	character_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	place(hero_panel, character_name, 16, 42, 219, 37)
 	var stats_button := prep_button(hero_panel, "ⓘ", _toggle_character_stats, Rect2(238, 46, 39, 33))
@@ -311,6 +317,7 @@ func _ready() -> void:
 	character_level_text = UI.label("", 16, UI.IVORY)
 	place(hero_panel, character_level_text, 16, 109, 305, 24)
 	character_native_text = UI.label("", 15, UI.MUTED)
+	character_native_text.mouse_filter = Control.MOUSE_FILTER_PASS
 	character_native_text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	place(hero_panel, character_native_text, 16, 134, 305, 20)
 	place(hero_panel, UI.label("Inherited Imprints", 21, UI.GOLD, true), 16, 157, 305, 26)
@@ -553,6 +560,7 @@ func refresh() -> void:
 		var counter: Label = currencies.find_child(entry[0], true, false)
 		counter.text = "%s %d" % [entry[1], entry[2]]
 		counter.tooltip_text = counter.text
+		counter.mouse_filter = Control.MOUSE_FILTER_PASS
 	var nudges := run.nudges_remaining()
 	briefing.text = "%d spins left  ·  %d %s\n%s" % [run.spins_remaining(), nudges, "nudge" if nudges == 1 else "nudges", run.difficulty]
 	if not run.modifier_id.is_empty():
@@ -1146,13 +1154,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if quit_dialog:
+		if growth_dialog:
+			get_viewport().set_input_as_handled()
+		elif quit_dialog:
 			_close()
 			get_viewport().set_input_as_handled()
 		elif not absorb_target.is_empty():
 			_cancel_preview()
 			get_viewport().set_input_as_handled()
-		elif growth_dialog or absorption_mode:
+		elif absorption_mode:
 			_stop_absorption()
 			get_viewport().set_input_as_handled()
 		elif not field.structure_to_place.is_empty():
@@ -1174,15 +1184,12 @@ func _cover_keyboard_focus() -> void:
 			item.focus_mode = Control.FOCUS_NONE
 
 func _growth_card(title: String, subtitle: String, height: float) -> Panel:
-	_close()
-	_cover_keyboard_focus()
-	var shade := ColorRect.new()
-	shade.color = Color("#09071248")
-	overlay = shade
+	var card := _centered_dialog(Vector2(795, height))
+	card.name = "EvolutionChoice"
 	growth_dialog = true
-	place(ui, shade, 0, 0, 1920, 1080)
+	field.interactive = false
+	field.cancel_pointer()
 	_update_tutorial()
-	var card := panel(shade, 1080, 176, 795, height)
 	place(card, UI.label(title, 40, UI.GOLD, true), 25, 14, 740, 62)
 	place(card, UI.label(subtitle, 22, UI.MUTED), 25, 76, 740, 48)
 	return card
@@ -1250,7 +1257,9 @@ func _commit_absorption(target: String, donor: String, imprint: String, replace:
 	_show_harvest(run.last_harvest)
 	status("Source absorbed. +%d Absorb LV." % gain)
 	refresh()
-	if not run.promotion_options(selected).is_empty():
+	var next := run.next_promotion()
+	if next >= 0:
+		selected = next
 		_show_promotion()
 
 func _show_promotion() -> void:
@@ -1267,22 +1276,30 @@ func _show_promotion() -> void:
 		place(card, UI.label("Compare each path’s role and combat effect before choosing.", 17, UI.GOLD), 25, 121, 740, 24)
 	for index in options.size():
 		var option: Dictionary = options[index]
-		var column := panel(card, 25 + 382 * index, 146, 363, 345)
-		place(column, Art.image(Art.premium_reward_icon("promotion")), 13, 16, 37, 37)
-		place(column, UI.label(option.name, 25, UI.GOLD, true), 56, 9, 293, 49)
-		place(column, UI.label(option.role, 20, UI.MUTED), 16, 61, 331, 40)
+		var column := panel(card, (216 if options.size() == 1 else 25 + 382 * index), 146, 363, 403)
+		var artwork := Sprites.evolution_texture({"class": hero["class"], "subclass": option.name, "visual_stage": tier + 1})
+		var portrait := Art.image(artwork if artwork != null else Art.premium_reward_icon("promotion"))
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		place(column, portrait, 115, 12, 132, 123)
+		var title := UI.label(option.name, 25, UI.GOLD, true)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		place(column, title, 12, 134, 339, 36)
+		place(column, UI.label(option.role, 20, UI.MUTED), 16, 172, 331, 34)
 		var is_jester: bool = hero["class"] == Run.Jester.CLASS
 		if not is_jester:
 			place(column, UI.label("Passive   +%d%% %s" % [
-				roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 111, 331, 44)
+				roundi(float(option.bonus) * 100), Growth.STAT_NAMES[option.stat]], 21), 16, 208, 331, 35)
 		var effect := UI.label(Run.Jester.description(option.name) if is_jester else Growth.effect_text(option), 21)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		place(column, effect, 16, 110 if is_jester else 159, 331, 145 if is_jester else 96)
+		place(column, effect, 16, 206 if is_jester else 242, 331, 126 if is_jester else 86)
 		var branch: int = index if tier == 0 else run.army[selected].promotions[0]
-		choices.append(button(column, "Choose " + option.name, _commit_promotion.bind(key, tier, branch), 16, 265, 331, "gold"))
-	var later := button(card, "Decide later", _stop_absorption, 25, 511, 230)
-	later.grab_focus()
-	choices.append(later)
+		choices.append(button(column, "Choose " + option.name, _commit_promotion.bind(key, tier, branch), 16, 333, 331, "gold"))
+	for choice in choices:
+		choice.focus_neighbor_left = choice.get_path_to(choices.back() if choice == choices.front() else choices.front())
+		choice.focus_neighbor_right = choice.focus_neighbor_left
+		choice.focus_next = choice.focus_neighbor_left
+		choice.focus_previous = choice.focus_neighbor_left
+	choices[0].grab_focus()
 	_guide_action("promotion", choices[0], choices, [card])
 
 func _commit_promotion(key: String, tier: int, option: int) -> void:
@@ -1297,7 +1314,9 @@ func _commit_promotion(key: String, tier: int, option: int) -> void:
 	field.celebrate(selected, UI.GOLD)
 	_tutorial_event("promotion")
 	refresh()
-	if not run.promotion_options(selected).is_empty():
+	var next := run.next_promotion()
+	if next >= 0:
+		selected = next
 		_show_promotion()
 
 func _lock() -> void:
@@ -1641,7 +1660,7 @@ func _process(delta: float) -> void:
 		absorb_halo.queue_redraw()
 	if not is_instance_valid(overlay):
 		field.animate(delta)
-	if battle == null:
+	if battle == null or paused:
 		return
 	if battle.finished:
 		if relic_finish_time > 0.0:
@@ -1656,8 +1675,6 @@ func _process(delta: float) -> void:
 			field.queue_redraw()
 			if relic_finish_time <= 0.0:
 				_finish_battle()
-		return
-	if paused:
 		return
 	accumulator += _combat_delta(delta)
 	while accumulator >= 1.0 / 60.0 and not battle.finished:
@@ -1719,6 +1736,7 @@ func _settle() -> void:
 	if not battle.skill_events.is_empty():
 		var skill_age: float = battle.elapsed - battle.skill_events.back().time
 		relic_finish_time = maxf(relic_finish_time, 0.45 - skill_age)
+	relic_finish_time = maxf(relic_finish_time, battle.numbers.time_remaining(battle.elapsed))
 	for effect: Dictionary in battle.effects:
 		relic_finish_time = maxf(relic_finish_time, Battle.special_effect_end(effect) - effect.age)
 	for event: Dictionary in battle.skill_events:
@@ -1791,6 +1809,14 @@ func _centered_dialog(bounds: Vector2) -> Panel:
 	card.add_theme_stylebox_override("panel", Premium.premium_patch("panel_background", Vector2(24, 19), Color("#776580")))
 	return card
 
+func _confirmation(title: String, message: String, bounds: Vector2) -> Panel:
+	var card := _centered_dialog(bounds)
+	place(card, UI.label(title, 38, UI.GOLD, true), 32, 20, bounds.x - 64, 56)
+	var copy := UI.label(message, 22, UI.IVORY)
+	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, copy, 32, 83, bounds.x - 64, 78)
+	return card
+
 func _modal(title: String, subtitle: String, modal_focus := false, back := Callable(), premium_style := false) -> Panel:
 	var shade := _dialog_shade(Color("#090712ed"), modal_focus)
 	var card := panel(shade, 46, 40, 1828, 1000)
@@ -1804,6 +1830,7 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
+	context_tooltip.dismiss_inspection()
 	quit_dialog = false
 	if guide != null:
 		guide.show_lesson({}, null)
@@ -2038,16 +2065,18 @@ func _settings() -> void:
 		Rect2(1050, 151, 365, 60))
 
 func _reset_progress_prompt() -> void:
-	var card := _modal("Reset All Progress", "This permanently deletes all local progression, including your campaign, unlocks, records and tutorial history.", true, _settings, true)
+	var card := _confirmation("Reset All Progress", "This permanently deletes your local campaign, unlocks, records and tutorial history.", Vector2(790, 465))
 	var instruction := UI.label("Type RESET, then confirm the permanent reset. Display preferences are preserved.", 24)
-	place(card, instruction, 45, 171, 1590, 52)
+	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, instruction, 45, 153, 700, 68)
 	var phrase := LineEdit.new()
 	phrase.name = "ResetPhrase"
 	phrase.placeholder_text = "RESET"
 	phrase.add_theme_font_size_override("font_size", 24)
 	place(card, phrase, 45, 244, 390, 58)
 	var feedback := UI.label("", 22, Color("#ffb5aa"))
-	place(card, feedback, 45, 421, 1200, 50)
+	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	place(card, feedback, 45, 401, 700, 50)
 	var confirm := button(card, "Permanently reset progress", func():
 		if phrase.text != "RESET":
 			return
@@ -2078,7 +2107,7 @@ func _show_reset_retry() -> void:
 		if item is Button and item.text == "Back":
 			item.hide()
 	button(card, "Retry reset", _finish_progress_reset, 45, 175, 300, "gold")
-	button(card, "Quit", func(): get_tree().quit(), 368, 175, 170)
+	button(card, "Quit", Audio.instance.request_quit, 368, 175, 170)
 
 func _finish_progress_reset() -> void:
 	if not progress_reset_pending:
@@ -2236,10 +2265,9 @@ func _request_new_run(chapter: String, difficulty: String, with_loading := false
 	if loading_transition or (with_loading and not is_instance_valid(overlay)):
 		return
 	if run.active:
-		var card := _modal("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(),
-			true, _play_selection if chapter == Campaign.ENDLESS else _campaign_difficulty.bind(chapter), true)
+		var card := _confirmation("Replace campaign?", "Your current %s campaign ends if you start a new one. Earned Rune Crystals and records carry over." % run.chapter_name(), Vector2(880, 465))
 		var definition: Dictionary = Campaign.DATA.chapters.get(chapter, {})
-		place(card, Art.image(Art.premium_campaign_art(chapter), true), 552, 170, 295, 440)
+		place(card, Art.image(Art.premium_campaign_art(chapter), true), 552, 170, 295, 250)
 		place(card, UI.label("%s · %s" % [definition.get("name", "Endless Mode"), difficulty], 30, UI.GOLD, true), 40, 161, 499, 55)
 		_menu_button(card, "Replace and Start", _start_from_map.bind(chapter, difficulty, with_loading), Rect2(40, 247, 430, 65), true)
 		_menu_button(card, "Keep Current Campaign", _resume_campaign, Rect2(40, 329, 430, 65))

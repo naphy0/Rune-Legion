@@ -297,9 +297,9 @@ func _run() -> void:
 	screen.refresh()
 	var shop_bar: RefCounted = screen.relic_shop_panel
 	await click(shop_bar.relic_buttons[0], true)
-	check(shop_bar.relic_tooltip.visible and shop_bar.relic_tooltip_text.text.contains("War Drum"), "Touch opens a floating relic tooltip")
+	check(screen.context_tooltip.visible and screen.context_tooltip.heading.text.contains("War Drum"), "Touch opens a floating relic tooltip")
 	await click(shop_bar.relic_buttons[0], true)
-	check(not shop_bar.relic_tooltip.visible, "Second touch dismisses the floating tooltip")
+	check(not screen.context_tooltip.visible, "Second touch dismisses the floating tooltip")
 	var extra := Run.new_recruit(run.army[0].id)
 	run.army[1] = extra
 	screen.refresh()

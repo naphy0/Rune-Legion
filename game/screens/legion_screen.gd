@@ -51,7 +51,11 @@ func _ready() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.place(self, shade, 0, 0, 1, 1)
 	ui = Control.new()
-	UI.place(self, ui, .5, .5, .5, .5, -960, -540, 960, 540)
+	add_child(ui)
+	ui.size = Vector2(1920, 1080)
+	resized.connect(_fit_ui)
+	_fit_ui()
+	ui.add_child(preload("res://game/components/context_tooltip.gd").new())
 	_build_header()
 	_build_play_area()
 	auto_timer = Timer.new()
@@ -61,6 +65,11 @@ func _ready() -> void:
 	add_child(auto_timer)
 	_set_status(profile.notice if not profile.notice.is_empty() else "Spin the rune grid to recruit your first hero.")
 	_refresh()
+
+func _fit_ui() -> void:
+	var ratio := minf(size.x / ui.size.x, size.y / ui.size.y)
+	ui.scale = Vector2.ONE * ratio
+	ui.position = (size - ui.size * ratio) * 0.5
 
 func _place(parent: Control, child: Control, x: float, y: float, w: float, h: float) -> void:
 	UI.place(parent, child, 0, 0, 0, 0, x, y, x + w, y + h)

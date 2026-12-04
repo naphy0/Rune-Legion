@@ -209,7 +209,7 @@ func _run() -> void:
 
 	isolate(screen, "relic")
 	await click(screen.relic_shop_panel.relic_buttons[0], touch)
-	check(screen.tutorial.is_done("relic") and screen.relic_shop_panel.relic_tooltip.visible, "Relic inspection completes the lesson")
+	check(screen.tutorial.is_done("relic") and screen.context_tooltip.visible, "Relic inspection completes the lesson")
 	await capture("relic-tooltip")
 
 	run.cores.state.sockets[0] = "golden"

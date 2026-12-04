@@ -96,6 +96,7 @@ func on_attack(battle, unit: Dictionary, target: Dictionary, damage: float, actu
 	if equipped.has("life_steal"):
 		var healed := _heal(unit, actual * value("life_steal") * battle.healing_factor * battle.tactical.healing_multiplier())
 		if healed > 0.0:
+			battle.record_healing(unit, healed)
 			emit(battle, "life_steal", target.position, unit.position, "", healed)
 	if target.hp > 0.0:
 		for kind in DAMAGE_OVER_TIME:
@@ -145,6 +146,7 @@ func update(battle, dt: float) -> void:
 			if unit.friendly and unit.hp > 0.0:
 				var healed := _heal(unit, unit.max_hp * value("health_regeneration") * interval * ticks * battle.healing_factor * battle.tactical.healing_multiplier())
 				if healed > 0.0:
+					battle.record_healing(unit, healed)
 					emit(battle, "health_regeneration", unit.position, unit.position, "", healed)
 	for enemy: Dictionary in battle.units:
 		if enemy.friendly or enemy.hp <= 0.0:

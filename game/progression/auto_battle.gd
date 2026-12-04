@@ -16,6 +16,8 @@ const SKILL_FEEDBACK_TIME := 0.9
 const SPECIAL_VFX_TIME := 1.0
 const SPECIAL_EFFECTS := {"Knight": "strike", "Mage": "chain", "Assassin": "pierce", "Tank": "push"}
 const Jester := Run.Jester
+const CombatNumbers := preload("res://game/components/combat_numbers.gd")
+var numbers := CombatNumbers.new()
 const ATTACK_AUDIO := {"Knight": "sword", "Archer": "body_hit_alt", "Mage": "magic_cast",
 	"Assassin": "dagger", "Healer": "magic_cast", "Tank": "shield", "Jester": "magic_cast"}
 
@@ -430,6 +432,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			tactical.overheal(self, target, offered - amount)
 		target.hp += amount
 		if amount > 0.0:
+			record_healing(target, amount)
 			_audio("heal")
 			_skill_feedback(unit, "mending")
 			_skill_feedback(unit, "sacred_light", 0.0, target)
@@ -470,7 +473,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			amount *= 1.0 + tactical.damage_bonus(unit, ranged) + tactical.enemy_damage_bonus(target) + tactical.primary_bonus(unit, target, elapsed) + formation_bonus
 		var primary_amount := amount * (1.0 + buildup)
 		var shield_bonus := tactical.value("shieldbreaker") if unit.friendly else 0.0
-		var actual := _damage(target, primary_amount, impact_delay, impact, shield_bonus, unit, ranged)
+		var actual := _damage(target, primary_amount, impact_delay, impact, shield_bonus, unit, ranged, false, critical)
 		if unit.kind == Jester.CLASS and unit.attack_count % 4 == 0 and target.hp > 0.0:
 			Jester.weaken(target, "jester_trick", 0.15, 3.0, elapsed)
 		if unit.friendly and actual > 0.0:
@@ -489,6 +492,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			var healed := minf(unit.max_hp - unit.hp, actual * (unit.modifiers.get("mending", 0.0) + unit.modifiers.get("vampirism", 0.0)) * tactical.healing_multiplier())
 			if healed > 0.0:
 				unit.hp += healed
+				record_healing(unit, healed)
 				effects.append({"from": origin, "to": origin, "heal": true, "ranged": false, "amount": roundi(healed),
 					"source": unit, "target": unit, "healed": true, "visual_duration": visual_duration, "age": 0.0})
 				_skill_feedback(unit, "mending")
@@ -550,12 +554,16 @@ func _jester_special(unit: Dictionary) -> void:
 		if other.hp > 0.0 and card.has("slow"):
 			Jester.weaken(other, "jester_slow", card.slow, duration, elapsed)
 
-func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0, attacker: Variant = null, ranged := false, area := false) -> float:
+func record_healing(target: Dictionary, amount: float) -> void:
+	numbers.record(target, amount, CombatNumbers.Kind.HEAL, elapsed)
+
+func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0, attacker: Variant = null, ranged := false, area := false, critical := false) -> float:
 	if target.hp <= 0 or amount <= 0:
 		return 0.0
 	if target.get("structure", false):
 		var dealt := minf(amount, target.hp)
 		target.hp -= dealt
+		numbers.record(target, dealt, CombatNumbers.Kind.RECEIVED, elapsed + impact_delay)
 		return dealt
 	var primary_amount := amount
 	var stoneheart_was_used := tactical.stoneheart_used
@@ -608,6 +616,11 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 			amount -= absorbed
 		amount = tactical.stop_lethal(self, target, amount)
 	var actual := minf(float(target.hp), amount)
+	if actual > 0.0:
+		var kind := CombatNumbers.Kind.RECEIVED if target.friendly else CombatNumbers.Kind.CRITICAL if critical else CombatNumbers.Kind.DAMAGE
+		numbers.record(target, actual, kind, elapsed + impact_delay)
+	elif primary_amount > amount:
+		numbers.record(target, primary_amount, CombatNumbers.Kind.BLOCKED, elapsed + impact_delay)
 	if guarding or shield > 0.0:
 		_audio("protection", impact_delay)
 	if guarding:

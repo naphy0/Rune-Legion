@@ -4,9 +4,23 @@ const Access := preload("res://game/developer/access.gd")
 
 var unlimited_spins := false
 var god_mode := false
+var forced_board: Array = []
+
+func force_joker_spin(jackpot: bool) -> Dictionary:
+	if not Access.isolated(self) or not can_manage_cores() or has_core_offer():
+		return {}
+	forced_board = [Cores.WILD, Cores.WILD, Cores.WILD, "Tank", "Healer", "Archer", "Archer", "Mage", "Tank"]
+	if jackpot:
+		forced_board.fill(Cores.WILD)
+	var result := spin_random()
+	forced_board.clear()
+	return result
+
+func _settlement_grid(board: Array) -> Array:
+	return forced_board.duplicate() if Access.isolated(self) and not forced_board.is_empty() else board
 
 func free_spin() -> bool:
-	return unlimited_spins and Access.isolated(self)
+	return (unlimited_spins or not forced_board.is_empty()) and Access.isolated(self)
 
 # The explicit appearance picker may leave a high-level unit at an earlier star.
 func next_promotion() -> int:
@@ -46,7 +60,7 @@ func give_imprint(slot: int, id: String, rank: int, replace: int) -> bool:
 		return false
 	var before := snapshot().duplicate(true)
 	var entry: Dictionary = army[slot]
-	if id == native_imprint(entry) and id not in entry.imprints:
+	if CATALOG.heroes[entry.id].rarity != Jester.RARITY and id == native_imprint(entry) and id not in entry.imprints:
 		entry.native_rank = rank
 	else:
 		if id not in entry.imprints:

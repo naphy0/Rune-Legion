@@ -96,6 +96,8 @@ func _run() -> void:
 	check(weighted.skill_options.size() == 1 and weighted.skill_options[0].replace == 0, "Full inherited slots offer replacement")
 
 	await _overflow()
+	root.get_node("GameAudio").stop_all()
+	await create_timer(0.25).timeout
 	print("Phase 7.6: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -157,6 +159,16 @@ func _overflow() -> void:
 	for id: String in review_screen.Tutorial.ids():
 		review_screen.tutorial.resolve(id, true)
 	review_screen._resume_campaign()
+	# The legacy fixture can resume with multiple earned evolutions. Resolve the
+	# mandatory choices before exercising the independent absorption controls.
+	for step in recovered.army_count() * 2:
+		var slot := recovered.next_promotion()
+		if slot < 0:
+			break
+		var tier: int = recovered.army[slot].promotions.size()
+		var branch: int = recovered.army[slot].promotions[0] if tier > 0 else 0
+		review_screen._commit_promotion(recovered.unit_key(slot), tier, branch)
+	check(recovered.next_promotion() < 0, "Finish queued evolutions before testing absorption")
 	var target := recovered.unit_key(recovered.capacity - 1)
 	var source := recovered.unit_key(last)
 	var preview := recovered.preview_absorption(target, source)

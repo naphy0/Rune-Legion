@@ -168,6 +168,7 @@ func heal_event(battle, unit: Dictionary, amount: float) -> void:
 	if amount <= 0.0:
 		return
 	unit.hp += amount
+	battle.record_healing(unit, amount)
 	battle.effects.append({"from": unit.position, "to": unit.position, "heal": true, "ranged": false,
 		"target": unit, "amount": roundi(amount), "age": 0.0})
 

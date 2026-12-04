@@ -29,15 +29,15 @@ var node_reward_icon: TextureRect
 func open(confirm_reset := false) -> void:
 	var profile = screen.profile
 	if confirm_reset:
-		var card: Panel = screen._modal("Reset Permanent Research?", "Full refund · %d Rune Crystals" % profile.research_refund(), true)
-		screen.place(card, UI.label("This clears purchased constellation nodes. Legacy unlocks and campaign records are preserved.", 25), 34, 173, 1680, 65)
-		screen.button(card, "Cancel", open, 34, 261, 185)
+		var message := "Full refund · %d Rune Crystals\nThis clears constellation purchases. Legacy unlocks and campaign records are preserved." % profile.research_refund()
+		var card: Panel = screen._confirmation("Reset Permanent Research?", message, Vector2(700, 300))
+		screen.button(card, "Cancel", open, 34, 205, 185)
 		screen.button(card, "Confirm free reset", func():
 			var success: bool = profile.reset_research()
 			open()
 			if not success:
 				feedback.text = "Research could not be reset."
-		, 241, 261, 330, "gold")
+		, 241, 205, 330, "gold")
 		return
 	var card: Panel = screen._modal("Research Constellation", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
 	balance = UI.label("", 22, UI.GOLD)

@@ -216,13 +216,13 @@ func _interface() -> void:
 	check(panel.stock_glow.visible and panel.stock_label.visible, "Fresh shop shows glow and NEW STOCK")
 	check(panel.relic_buttons.size() == 8 and panel.relic_buttons[4].tooltip_text == "Locked relic slot",
 		"Header shows all eight slots, including locked slots")
-	check(panel.relic_buttons[0].tooltip_text.contains("War Drum · Level 4") and not panel.relic_tooltip.visible,
+	check(panel.relic_buttons[0].tooltip_text.contains("War Drum · Level 4") and not screen.context_tooltip.visible,
 		"Hover text remains available without a permanent description")
 	panel.relic_buttons[0].pressed.emit()
-	check(panel.relic_tooltip.visible and panel.relic_tooltip_text.text.contains("20% faster attacks.") and screen.overlay == null,
+	check(screen.context_tooltip.visible and screen.context_tooltip.description.text.contains("20% faster attacks.") and screen.overlay == null,
 		"Tap opens a floating relic tooltip")
 	panel.relic_buttons[0].pressed.emit()
-	check(not panel.relic_tooltip.visible, "Tapping the same slot dismisses the floating tooltip")
+	check(not screen.context_tooltip.visible, "Tapping the same slot dismisses the floating tooltip")
 	check(panel.relic_buttons[1].get_theme_stylebox("normal").modulate_color == Color.WHITE.lerp(panel.COLORS.SSR, 0.30),
 		"Equipped socket tint reflects rarity")
 	screen.battle = Battle.new(run)
@@ -263,7 +263,7 @@ func _interface() -> void:
 	check(run.shop.level("flame_orb") == 1 and run.shop.level("war_drum") == 0
 		and run.shop.state.essence == 950 and run.shop.state.stock[0].sold,
 		"Confirm replaces the relic, updates Essence and shows sold stock")
-	check(panel.relic_buttons[0].icon != null and panel.relic_buttons[0].text == "1" and not panel.relic_tooltip.visible,
+	check(panel.relic_buttons[0].icon != null and panel.relic_buttons[0].text == "1" and not screen.context_tooltip.visible,
 		"Replacement updates the icon and clears inspection of the discarded relic")
 	run.shop.state.stock[0].sold = false
 	screen.relic_shop_panel.show_shop()

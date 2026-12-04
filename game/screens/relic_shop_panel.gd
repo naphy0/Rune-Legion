@@ -15,9 +15,6 @@ var feedback: Label
 var stock_glow: Panel
 var stock_label: Label
 var relic_buttons: Array[Button] = []
-var relic_tooltip: Panel
-var relic_tooltip_text: Label
-var tooltip_timer: Timer
 var bar: Control
 var selected_id := ""
 var seen_stock := ""
@@ -43,17 +40,6 @@ func _init(campaign: Control, field_panel: Control) -> void:
 		Premium.premium_button(item, "relic_socket", Vector2.ZERO)
 		item.add_theme_font_size_override("font_size", 16)
 		relic_buttons.append(item)
-	relic_tooltip = screen.prep_panel(field_panel, Rect2(18, -119, 460, 114), "foundry", 38, 36)
-	relic_tooltip.hide()
-	relic_tooltip.z_index = 1
-	relic_tooltip_text = UI.label("", 19, UI.IVORY)
-	relic_tooltip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	relic_tooltip_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(relic_tooltip, relic_tooltip_text, 15, 6, 430, 101)
-	tooltip_timer = Timer.new()
-	tooltip_timer.one_shot = true
-	tooltip_timer.timeout.connect(hide_tooltip)
-	field_panel.add_child(tooltip_timer)
 
 func _stock_key() -> String:
 	return "%s:%d" % [screen.run.run_id, screen.run.shop.state.refresh_wave]
@@ -104,7 +90,6 @@ func update_relic_activity() -> void:
 				caption += " ×%d" % battle.relics.phoenix_charges
 		item.modulate = tint
 		item.text = caption
-	_update_tooltip()
 
 func _relic_text(relic: Dictionary) -> String:
 	var definition: Dictionary = screen.run.shop.definition(relic.id)
@@ -116,29 +101,17 @@ func _relic_text(relic: Dictionary) -> String:
 
 func hide_tooltip() -> void:
 	selected_id = ""
-	relic_tooltip.hide()
-	relic_tooltip_text.text = ""
-	tooltip_timer.stop()
+	screen.context_tooltip.dismiss_inspection()
 
 func _inspect(slot: int) -> void:
-	var id: String = screen.run.shop.state.slots[slot].get("id", "")
-	if id.is_empty() or id == selected_id:
+	var relic: Dictionary = screen.run.shop.state.slots[slot]
+	var id: String = relic.get("id", "")
+	if id.is_empty() or (id == selected_id and screen.context_tooltip.pinned_for > 0.0):
 		hide_tooltip()
 		return
 	selected_id = id
-	relic_tooltip.position.x = clampf(relic_buttons[slot].position.x - 32, 24, bar.size.x - relic_tooltip.size.x - 24)
-	relic_tooltip.show()
-	tooltip_timer.start(4.0)
-	_update_tooltip()
+	screen.context_tooltip.inspect(relic_buttons[slot], _relic_text(relic))
 	screen._tutorial_event("inspect_relic")
-
-func _update_tooltip() -> void:
-	if not relic_tooltip.visible:
-		return
-	var shop: Run.Shop = screen.run.shop
-	var slot := shop.slot_of(selected_id)
-	if slot >= 0:
-		relic_tooltip_text.text = _relic_text(shop.state.slots[slot])
 
 func show_shop() -> void:
 	var run: Run = screen.run

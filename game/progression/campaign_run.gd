@@ -512,6 +512,7 @@ func _spin_transaction(symbols: Array, preferred: int) -> Dictionary:
 		_prepare_core_marks(free)
 	cores.dispatch(Cores.Event.INITIAL_BOARD_TRANSFORMED, {"board": grid, "free": free, "random": rng})
 
+	grid = _settlement_grid(grid)
 	var frames := []
 	var wins := board_lines(grid)
 	var initial := grid.duplicate()
@@ -739,6 +740,9 @@ static func natural_class(symbols: Array, line: Array) -> String:
 			return ""
 		matched = symbol
 	return Cores.WILD if matched.is_empty() else matched
+
+func _settlement_grid(board: Array) -> Array:
+	return board
 
 func _summon_protection() -> bool:
 	var policy: Dictionary = Campaign.DATA.summon_protection

@@ -45,6 +45,7 @@ func _ready() -> void:
 	main.add_child(_build_battlefield())
 	page.add_child(_build_navigation())
 	_build_overlay()
+	add_child(preload("res://game/components/context_tooltip.gd").new())
 	auto_timer = Timer.new()
 	auto_timer.wait_time = 1.1
 	auto_timer.timeout.connect(_summon)

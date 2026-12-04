@@ -43,6 +43,7 @@ func refresh(ready: bool) -> void:
 	var engine: Run.Cores = screen.run.cores
 	var threshold := engine.next_milestone()
 	progress.text = "%d / %d spins" % [int(engine.state.paid), threshold] if threshold else "Rewards complete"
+	progress.mouse_filter = Control.MOUSE_FILTER_PASS
 	progress.tooltip_text = "Paid spins toward the next Rune Core reward"
 	for index in sockets.size():
 		var id: String = engine.state.sockets[index]
@@ -265,14 +266,7 @@ func _replacement() -> void:
 		screen.place(card, UI.label(run.cores.status(id), 20, UI.MUTED), x + 20, y + 63, 690, 40)
 
 func _dialog(title: String, subtitle: String, back := Callable()) -> Panel:
-	screen._close()
-	screen._cover_keyboard_focus()
-	var shade := ColorRect.new()
-	shade.color = Color("#090712d8")
-	screen.overlay = shade
-	screen.place(screen.ui, shade, 0, 0, 1920, 1080)
-	screen._update_tutorial()
-	var card: Panel = screen.panel(shade, 170, 165, FOCUSED_SIZE.x, FOCUSED_SIZE.y)
+	var card: Panel = screen._centered_dialog(FOCUSED_SIZE)
 	screen.place(card, UI.label(title, 49, UI.GOLD, true), 30, 16, 1360, 70)
 	screen.place(card, UI.label(subtitle, 24, UI.MUTED), 32, 91, 1460, 38)
 	dialog_error = UI.label("", 21, Color("#ff929d"))
