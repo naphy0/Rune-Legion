@@ -249,7 +249,7 @@ func _inspection() -> void:
 	check(screen.summon_rows.get_child_count() == 9 and screen.character_rarity.text.contains("Special") and
 		screen.character_rarity.text.contains("2 slots") and screen.character_name.tooltip_text.contains("Reserve duplicate"),
 		"Summon results and inspection identify Special slots and reserve status")
-	check(screen.hud.text.contains("17 / 5") and screen.overflow_label.text.contains("One Jester fights") and
+	check(screen.hud.text.contains("17 / 5") and screen.progression_notice.body.text.contains("One Jester fights") and
 		screen.detail.text.contains("Chaos Deck"), "HUD and stats describe occupancy, duplicates and abilities")
 	screen.queue_free()
 	await process_frame

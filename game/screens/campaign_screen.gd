@@ -97,7 +97,8 @@ var hero_panel: Control
 var odds_text: RichTextLabel
 const GameplayNotice := preload("res://game/components/gameplay_notice.gd")
 var overflow_label: Label
-var capacity_notice: GameplayNotice
+var capacity_notice: Panel
+var progression_notice: GameplayNotice
 var action_notice: GameplayNotice
 var starter_button: Button
 var info_button: Button
@@ -249,6 +250,16 @@ func _ready() -> void:
 	hud = UI.label("", 21, UI.IVORY)
 	hud.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	place(header, hud, 861, 4, 192, 56)
+	capacity_notice = panel(header, 856, 34, 197, 21)
+	capacity_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	capacity_notice.z_index = 9
+	capacity_notice.add_theme_stylebox_override("panel", UI.surface(Color("#3e1625"), Color("#df6678"), 5))
+	overflow_label = UI.label("", 14, Color("#ffd6dc"))
+	overflow_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	overflow_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	place(capacity_notice, overflow_label, 0, 0, 197, 21)
+	capacity_notice.hide()
 	chapter_label = UI.label("", 20, Premium.GOLD, true)
 	chapter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	chapter_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -373,7 +384,7 @@ func _ready() -> void:
 	place(stage_panel, Premium.battlefield_frame(), 0, 0, 1456, 686)
 	_build_imprint_panel()
 
-	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(35, 32, 122, 122), "magic")
+	absorb_button = prep_button(stage_panel, "", _choose_absorption, Rect2(1291, 32, 122, 122), "magic")
 	absorb_button.toggle_mode = true
 	absorb_vortex = InterfaceLoop.new("absorption")
 	absorb_vortex.set_playing(false)
@@ -385,7 +396,7 @@ func _ready() -> void:
 	var absorb_plate := Panel.new()
 	absorb_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	absorb_plate.add_theme_stylebox_override("panel", UI.surface(Color("#24122bee"), Color("#d6a85d"), 7))
-	place(stage_panel, absorb_plate, 26, 158, 145, 30)
+	place(stage_panel, absorb_plate, 1280, 158, 145, 30)
 	place(absorb_plate, absorb_caption, 0, 0, 145, 30)
 	absorb_banner = panel(stage_panel, 434, 96, 588, 72)
 	absorb_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -412,7 +423,7 @@ func _ready() -> void:
 	place(stage_panel, lower_bar, 0, 696, 1456, 90)
 	relic_shop_panel = RelicShopPanel.new(self, lower_bar)
 	shop_button = prep_button(lower_bar, "Skill Shop", _open_skill_shop, Rect2(875, 17, 157, 53), "secondary", "shop")
-	summon_panel = prep_panel(stage_panel, Rect2(1022, 109, 394, 128), "foundry", 30, 37)
+	summon_panel = prep_panel(stage_panel, Rect2(1038, 200, 394, 128), "foundry", 30, 37)
 	summon_panel.hide()
 	summon_title = UI.label("Summoned", 30, UI.GOLD, true)
 	place(summon_panel, summon_title, 19, 10, 240, 50)
@@ -433,11 +444,10 @@ func _ready() -> void:
 	notices.add_theme_constant_override("separation", 10)
 	notices.z_index = 5
 	place(gameplay_canvas, notices, DESIGN.x * 0.5 - 280, 490, 560, 0)
-	capacity_notice = GameplayNotice.new()
+	progression_notice = GameplayNotice.new()
 	action_notice = GameplayNotice.new()
-	notices.add_child(capacity_notice)
+	notices.add_child(progression_notice)
 	notices.add_child(action_notice)
-	overflow_label = capacity_notice.body
 	status_label = UI.label("", 18, Premium.GOLD)
 	status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	place(gameplay_canvas, status_label, 56, 1024, 1220, 43)
@@ -610,17 +620,14 @@ func refresh() -> void:
 	chapter_label.text = "%s · %s" % [run.chapter_name(), run.difficulty]
 	var notice_title := ""
 	var notice_body := ""
-	if battle == null and overflow > 0:
-		notice_title = "Army capacity exceeded"
-		notice_body = "%d %s over capacity.\nAbsorb an ally or fight." % [overflow, "slot" if overflow == 1 else "slots"]
-	elif battle == null and pending_promotion:
+	if battle == null and pending_promotion:
 		notice_title = "Evolution ready"
 		notice_body = "Choose the next evolution before continuing."
 	if battle == null and run.has_jester_reserves():
 		if notice_title.is_empty():
 			notice_title = "Jester reserves"
 		notice_body += ("\n" if not notice_body.is_empty() else "") + "One Jester fights. Absorb duplicates, or keep them in reserve."
-	capacity_notice.update_message(notice_title, notice_body)
+	progression_notice.update_message(notice_title, notice_body)
 	if odds_panel.visible:
 		_update_odds()
 	spin_button.text = "Spin  ·  Free (Admin)" if run.free_spin() else "Spin  ·  %d Gold" % run.spin_cost()
@@ -705,6 +712,7 @@ func _refresh_boss_panel() -> void:
 	var id: String = chapter.get("boss", "")
 	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() not in ["Boss", "Final Boss"]:
 		boss_panel.hide()
+		character_stats.position.y = 54
 		boss_portrait.texture = null
 		boss_portrait_id = ""
 		return
@@ -712,6 +720,7 @@ func _refresh_boss_panel() -> void:
 		boss_portrait.texture = Art.premium_boss_portrait(id)
 		boss_portrait_id = id
 	boss_panel.visible = boss_portrait.texture != null
+	character_stats.position.y = boss_panel.position.y + boss_panel.size.y + 12 if boss_panel.visible else 54
 	var info := run.boss_definition()
 	var hint: String = info.hint
 	if battle != null:
@@ -949,7 +958,7 @@ func _character_text(hero: Dictionary) -> String:
 		"Stars %d  ·  %d inherited slots" % [hero.stars, Growth.unlocked_slots(hero.rarity)],
 		"Health  %d / %d" % [ceili(hero.hp * hero.hp_ratio), hero.hp],
 		"Attack  %d     Defense  %d" % [hero.attack, hero.defense],
-		"Attack speed  %.2f attacks/s" % (1.0 / Battle.attack_period(hero)),
+		"Attack speed  %.2f attacks/s" % ((1.0 + run.bonus("army_speed")) / Battle.attack_period(hero)),
 	])
 
 func _toggle_character_stats() -> void:
@@ -1025,6 +1034,12 @@ func _refresh_character_panel(preparing: bool) -> void:
 	var slot := run.slot_for(recipient) if not review.is_empty() else selected
 	var hero := run.hero_at(slot)
 	imprint_panel.visible = not review.is_empty()
+	progression_notice.visible = not imprint_panel.visible and not progression_notice.body.text.is_empty()
+	var overflow := run.overflow()
+	capacity_notice.visible = battle == null and overflow > 0 and not imprint_panel.visible
+	hud.size.y = 31 if capacity_notice.visible else 56
+	if capacity_notice.visible:
+		overflow_label.text = "!  %d %s over capacity" % [overflow, "slot" if overflow == 1 else "slots"]
 	hero_panel.visible = not hero.is_empty()
 	if hero.is_empty():
 		character_stats.hide()
@@ -1609,7 +1624,7 @@ func _show_summons(results: Array) -> void:
 		row.add_child(copy)
 		summon_rows.add_child(row)
 	summon_title.text = "Summoned · %d" % results.size()
-	summon_scroll.size.y = minf(496, results.size() * 61)
+	summon_scroll.size.y = minf(278, results.size() * 61)
 	summon_scroll.scroll_vertical = 0
 	summon_panel.size.y = 74 + summon_scroll.size.y
 

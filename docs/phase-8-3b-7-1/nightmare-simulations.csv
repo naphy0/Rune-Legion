@@ -1,0 +1,68 @@
+damage_to_enemies,damage_to_heroes,damage_to_structures,ending,enemy_attack_factor,friendly_survivors,level,modifier,recorded_healing,remaining_enemy_hp,remaining_friendly_hp,scenario,seconds,seed,victory,wave
+722,5106,0,army wiped,1.0,0,55,,272,31262,0,ordinary_proxy,4.93,34107,False,34
+13067,17343,565,army wiped,1.0,0,55,,2813,20131,0,balanced_max,11.37,34107,False,34
+19032,21510,565,army wiped,1.0,0,100,,3960,14166,0,balanced_max,13.07,34107,False,34
+33198,16955,565,clear,1.0,5,250,,5770,0,16440,balanced_max,11.62,34107,True,34
+31984,7397,565,clear,1.0,7,500,,5156,0,40836,balanced_max,6.18,34107,True,34
+722,5106,0,army wiped,1.0,0,55,,272,31262,0,ordinary_proxy,4.93,34109,False,34
+13067,17343,565,army wiped,1.0,0,55,,2813,20131,0,balanced_max,11.37,34109,False,34
+19032,21510,565,army wiped,1.0,0,100,,3960,14166,0,balanced_max,13.07,34109,False,34
+33198,16955,565,clear,1.0,5,250,,5770,0,16440,balanced_max,11.62,34109,True,34
+31984,7397,565,clear,1.0,7,500,,5156,0,40836,balanced_max,6.18,34109,True,34
+722,5106,0,army wiped,1.0,0,55,,272,31262,0,ordinary_proxy,4.93,34123,False,34
+13067,17343,565,army wiped,1.0,0,55,,2813,20131,0,balanced_max,11.37,34123,False,34
+19032,21510,565,army wiped,1.0,0,100,,3960,14166,0,balanced_max,13.07,34123,False,34
+33198,16955,565,clear,1.0,5,250,,5770,0,16440,balanced_max,11.62,34123,True,34
+31984,7397,565,clear,1.0,7,500,,5156,0,40836,balanced_max,6.18,34123,True,34
+975,5106,0,army wiped,1.0,0,55,,272,42707,0,ordinary_proxy,5.2,34107,False,35
+10220,17063,565,army wiped,1.0,0,55,,2533,34714,0,balanced_max,10.67,34107,False,35
+15849,20790,565,army wiped,1.0,0,100,,3240,29085,0,balanced_max,12.6,34107,False,35
+44934,27895,565,clear,1.0,3,250,,9966,0,9696,balanced_max,15.65,34107,True,35
+45275,11393,565,clear,1.0,7,500,,7839,0,39523,balanced_max,6.85,34107,True,35
+975,5106,0,army wiped,1.0,0,55,,272,42707,0,ordinary_proxy,5.2,34109,False,35
+10220,17063,565,army wiped,1.0,0,55,,2533,34714,0,balanced_max,10.67,34109,False,35
+15849,20790,565,army wiped,1.0,0,100,,3240,29085,0,balanced_max,12.6,34109,False,35
+44934,27895,565,clear,1.0,3,250,,9966,0,9696,balanced_max,15.65,34109,True,35
+45275,11393,565,clear,1.0,7,500,,7839,0,39523,balanced_max,6.85,34109,True,35
+975,5106,0,army wiped,1.0,0,55,,272,42707,0,ordinary_proxy,5.2,34123,False,35
+10220,17063,565,army wiped,1.0,0,55,,2533,34714,0,balanced_max,10.67,34123,False,35
+15849,20790,565,army wiped,1.0,0,100,,3240,29085,0,balanced_max,12.6,34123,False,35
+44934,27895,565,clear,1.0,3,250,,9966,0,9696,balanced_max,15.65,34123,True,35
+45275,11393,565,clear,1.0,7,500,,7839,0,39523,balanced_max,6.85,34123,True,35
+781,4925,0,army wiped,1.0,0,55,,91,48251,0,ordinary_proxy,4.57,34107,False,49
+7008,16390,565,army wiped,1.0,0,55,,1860,43884,0,balanced_max,8.08,34107,False,49
+9769,19733,565,army wiped,1.0,0,100,,2182,41122,0,balanced_max,8.87,34107,False,49
+28913,34968,945,army wiped,1.0,0,250,,7343,21978,0,balanced_max,13.15,34107,False,49
+50892,28847,0,clear,1.0,5,500,,11989,0,27562,balanced_max,11.58,34107,True,49
+781,4925,0,army wiped,1.0,0,55,,91,48251,0,ordinary_proxy,4.57,34109,False,49
+7008,16390,565,army wiped,1.0,0,55,,1860,43884,0,balanced_max,8.08,34109,False,49
+9769,19733,565,army wiped,1.0,0,100,,2182,41122,0,balanced_max,8.87,34109,False,49
+28913,34968,945,army wiped,1.0,0,250,,7343,21978,0,balanced_max,13.15,34109,False,49
+50892,28847,0,clear,1.0,5,500,,11989,0,27562,balanced_max,11.58,34109,True,49
+781,4925,0,army wiped,1.0,0,55,,91,48251,0,ordinary_proxy,4.57,34123,False,49
+7008,16390,565,army wiped,1.0,0,55,,1860,43884,0,balanced_max,8.08,34123,False,49
+9769,19733,565,army wiped,1.0,0,100,,2182,41122,0,balanced_max,8.87,34123,False,49
+28913,34968,945,army wiped,1.0,0,250,,7343,21978,0,balanced_max,13.15,34123,False,49
+50892,28847,0,clear,1.0,5,500,,11989,0,27562,balanced_max,11.58,34123,True,49
+775,4834,0,army wiped,1.0,0,55,,0,67341,0,ordinary_proxy,4.73,34107,False,50
+8148,16080,565,army wiped,1.0,0,55,,1550,61876,0,balanced_max,9.02,34107,False,50
+11566,20094,565,army wiped,1.0,0,100,,2543,58458,0,balanced_max,10.03,34107,False,50
+26580,33820,945,army wiped,1.0,0,250,,6195,47365,0,balanced_max,12.65,34107,False,50
+81989,63602,565,army wiped,1.0,0,500,,19183,820,0,balanced_max,20.57,34107,False,50
+775,4834,0,army wiped,1.0,0,55,,0,67341,0,ordinary_proxy,4.73,34109,False,50
+8148,16080,565,army wiped,1.0,0,55,,1550,61876,0,balanced_max,9.02,34109,False,50
+11566,20094,565,army wiped,1.0,0,100,,2543,58458,0,balanced_max,10.03,34109,False,50
+26580,33820,945,army wiped,1.0,0,250,,6195,47365,0,balanced_max,12.65,34109,False,50
+81989,63602,565,army wiped,1.0,0,500,,19183,820,0,balanced_max,20.57,34109,False,50
+775,4834,0,army wiped,1.0,0,55,,0,67341,0,ordinary_proxy,4.73,34123,False,50
+8148,16080,565,army wiped,1.0,0,55,,1550,61876,0,balanced_max,9.02,34123,False,50
+11566,20094,565,army wiped,1.0,0,100,,2543,58458,0,balanced_max,10.03,34123,False,50
+26580,33820,945,army wiped,1.0,0,250,,6195,47365,0,balanced_max,12.65,34123,False,50
+81989,63602,565,army wiped,1.0,0,500,,19183,820,0,balanced_max,20.57,34123,False,50
+62321,56458,565,army wiped,1.0,0,500,blood_moon,12039,11624,0,modifier_sensitivity,15.6,34107,False,50
+79181,66061,945,army wiped,1.0,0,500,iron_legion,21642,592,0,modifier_sensitivity,22.58,34107,False,50
+57050,53371,565,army wiped,1.0,0,500,healing_curse,8952,16894,0,modifier_sensitivity,16.27,34107,False,50
+56323,57208,565,army wiped,1.0,0,500,arcane_storm,12788,17622,0,modifier_sensitivity,15.18,34107,False,50
+76980,45131,565,clear,0.88,4,500,,19899,0,19188,proposal_only,16.58,34107,True,50
+76980,45131,565,clear,0.88,4,500,,19899,0,19188,proposal_only,16.58,34109,True,50
+76980,45131,565,clear,0.88,4,500,,19899,0,19188,proposal_only,16.58,34123,True,50

@@ -1,0 +1,293 @@
+attack,attacks_per_second,class,defense,evolution,hp,level,physical_ehp_armor_only,rarity,raw_basic_dps,research
+75,0.976,Knight,56,Knight,480,1,748.8,N,73.2,none
+82,1.02,Knight,56,Knight,545,10,850.2,N,83.6,none
+93,1.093,Knight,56,Knight,653,25,1018.7,N,101.7,none
+104,1.167,Knight,56,Knight,761,50,1187.2,N,121.3,none
+123,1.289,Knight,56,Knight,941,100,1468.0,N,158.5,none
+179,1.557,Knight,56,Knight,1481,250,2310.4,N,278.7,none
+258,1.66,Knight,56,Knight,2240,461,3494.4,N,428.3,none
+273,1.679,Knight,56,Knight,2381,500,3714.4,N,458.4,none
+93,1.093,Knight,81,Divine Guardian,653,25,1181.9,N,101.7,none
+104,1.167,Knight,81,Divine Guardian,761,50,1377.4,N,121.3,none
+123,1.289,Knight,81,Divine Guardian,941,100,1703.2,N,158.5,none
+179,1.557,Knight,81,Divine Guardian,1481,250,2680.6,N,278.7,none
+258,1.66,Knight,81,Divine Guardian,2240,461,4054.4,N,428.3,none
+273,1.679,Knight,81,Divine Guardian,2381,500,4309.6,N,458.4,none
+265,1.351,Knight,206,Divine Guardian,1940,50,5936.4,UR,358.1,none
+313,1.493,Knight,206,Divine Guardian,2399,100,7340.9,UR,467.3,none
+456,1.804,Knight,206,Divine Guardian,3776,250,11554.6,UR,822.6,none
+658,1.923,Knight,206,Divine Guardian,5713,461,17481.8,UR,1265.5,none
+695,1.945,Knight,206,Divine Guardian,6071,500,18577.3,UR,1351.9,none
+85,1.106,Archer,33,Archer,330,1,438.9,N,94.0,none
+93,1.156,Archer,33,Archer,375,10,498.8,N,107.5,none
+105,1.239,Archer,33,Archer,449,25,597.2,N,130.1,none
+118,1.322,Archer,33,Archer,523,50,695.6,N,156.0,none
+139,1.46,Archer,33,Archer,647,100,860.5,N,203.0,none
+203,1.765,Archer,33,Archer,1018,250,1353.9,N,358.2,none
+293,1.881,Archer,33,Archer,1540,461,2048.2,N,551.3,none
+309,1.903,Archer,33,Archer,1637,500,2177.2,N,588.0,none
+105,1.644,Archer,33,Deadeye,449,25,597.2,N,172.6,none
+118,1.754,Archer,33,Deadeye,523,50,695.6,N,207.0,none
+139,1.938,Archer,33,Deadeye,647,100,860.5,N,269.4,none
+203,2.342,Archer,33,Deadeye,1018,250,1353.9,N,475.3,none
+293,2.496,Archer,33,Deadeye,1540,461,2048.2,N,731.5,none
+309,2.525,Archer,33,Deadeye,1637,500,2177.2,N,780.3,none
+302,2.034,Archer,84,Deadeye,1333,50,2452.7,UR,614.3,none
+356,2.247,Archer,84,Deadeye,1648,100,3032.3,UR,799.9,none
+519,2.715,Archer,84,Deadeye,2594,250,4773.0,UR,1409.0,none
+748,2.894,Archer,84,Deadeye,3925,461,7222.0,UR,2165.1,none
+790,2.928,Archer,84,Deadeye,4171,500,7674.6,UR,2312.9,none
+102,0.683,Mage,27,Mage,295,1,374.6,N,69.6,none
+111,0.713,Mage,27,Mage,335,10,425.5,N,79.2,none
+126,0.764,Mage,27,Mage,401,25,509.3,N,96.3,none
+142,0.816,Mage,27,Mage,468,50,594.4,N,115.8,none
+167,0.901,Mage,27,Mage,578,100,734.1,N,150.5,none
+244,1.089,Mage,27,Mage,910,250,1155.7,N,265.6,none
+351,1.161,Mage,27,Mage,1377,461,1748.8,N,407.4,none
+371,1.174,Mage,27,Mage,1463,500,1858.0,N,435.5,none
+126,1.013,Mage,27,Archmage,401,25,509.3,N,127.7,none
+142,1.081,Mage,27,Archmage,468,50,594.4,N,153.5,none
+167,1.194,Mage,27,Archmage,578,100,734.1,N,199.4,none
+244,1.443,Mage,27,Archmage,910,250,1155.7,N,352.1,none
+351,1.539,Mage,27,Archmage,1377,461,1748.8,N,540.0,none
+371,1.556,Mage,27,Archmage,1463,500,1858.0,N,577.3,none
+317,1.271,Mage,122,Archmage,1775,50,3940.5,UR,402.9,none
+374,1.404,Mage,122,Archmage,2195,100,4872.9,UR,525.0,none
+545,1.696,Mage,122,Archmage,3455,250,7670.1,UR,924.5,none
+785,1.808,Mage,122,Archmage,5228,461,11606.2,UR,1419.6,none
+830,1.829,Mage,122,Archmage,5555,500,12332.1,UR,1518.2,none
+94,2.054,Assassin,30,Assassin,315,1,409.5,N,193.0,none
+102,2.146,Assassin,30,Assassin,358,10,465.4,N,218.9,none
+117,2.3,Assassin,30,Assassin,428,25,556.4,N,269.1,none
+131,2.454,Assassin,30,Assassin,499,50,648.7,N,321.5,none
+154,2.711,Assassin,30,Assassin,617,100,802.1,N,417.5,none
+225,3.275,Assassin,30,Assassin,972,250,1263.6,N,737.0,none
+324,3.492,Assassin,30,Assassin,1470,461,1911.0,N,1131.4,none
+342,3.532,Assassin,30,Assassin,1562,500,2030.6,N,1208.0,none
+117,3.04,Assassin,30,Shadow Reaper,428,25,556.4,N,355.7,none
+131,3.244,Assassin,30,Shadow Reaper,499,50,648.7,N,424.9,none
+154,3.583,Assassin,30,Shadow Reaper,617,100,802.1,N,551.8,none
+225,4.329,Assassin,30,Shadow Reaper,972,250,1263.6,N,974.1,none
+324,4.616,Assassin,30,Shadow Reaper,1470,461,1911.0,N,1495.5,none
+342,4.669,Assassin,30,Shadow Reaper,1562,500,2030.6,N,1596.7,none
+334,3.756,Assassin,76,Shadow Reaper,1273,50,2240.5,UR,1254.4,none
+394,4.149,Assassin,76,Shadow Reaper,1574,100,2770.2,UR,1634.5,none
+574,5.013,Assassin,76,Shadow Reaper,2477,250,4359.5,UR,2877.4,none
+827,5.344,Assassin,76,Shadow Reaper,3748,461,6596.5,UR,4419.8,none
+874,5.406,Assassin,76,Shadow Reaper,3983,500,7010.1,UR,4724.6,none
+52,0.809,Healer,40,Healer,390,1,546.0,N,24.4,none
+57,0.845,Healer,40,Healer,443,10,620.2,N,28.0,none
+64,0.906,Healer,40,Healer,530,25,742.0,N,33.6,none
+72,0.967,Healer,40,Healer,618,50,865.2,N,40.4,none
+85,1.068,Healer,40,Healer,764,100,1069.6,N,52.7,none
+124,1.29,Healer,40,Healer,1203,250,1684.2,N,92.8,none
+179,1.376,Healer,40,Healer,1820,461,2548.0,N,142.8,none
+189,1.392,Healer,40,Healer,1934,500,2707.6,N,152.6,none
+64,0.906,Healer,40,High Priestess,764,25,1069.6,N,33.6,none
+72,0.967,Healer,40,High Priestess,890,50,1246.0,N,40.4,none
+85,1.068,Healer,40,High Priestess,1101,100,1541.4,N,52.7,none
+124,1.29,Healer,40,High Priestess,1733,250,2426.2,N,92.8,none
+179,1.376,Healer,40,High Priestess,2621,461,3669.4,N,142.8,none
+189,1.392,Healer,40,High Priestess,2786,500,3900.4,N,152.6,none
+185,1.119,Healer,102,High Priestess,2269,50,4583.4,UR,120.1,none
+218,1.236,Healer,102,High Priestess,2805,100,5666.1,UR,156.3,none
+318,1.493,Healer,102,High Priestess,4416,250,8920.3,UR,275.5,none
+458,1.592,Healer,102,High Priestess,6681,461,13495.6,UR,423.0,none
+484,1.611,Healer,102,High Priestess,7100,500,14342.0,UR,452.1,none
+48,0.517,Tank,80,Tank,610,1,1098.0,N,24.8,none
+52,0.54,Tank,80,Tank,692,10,1245.6,N,28.1,none
+60,0.579,Tank,80,Tank,830,25,1494.0,N,34.7,none
+67,0.617,Tank,80,Tank,967,50,1740.6,N,41.4,none
+79,0.682,Tank,80,Tank,1196,100,2152.8,N,53.9,none
+115,0.824,Tank,80,Tank,1882,250,3387.6,N,94.8,none
+165,0.879,Tank,80,Tank,2847,461,5124.6,N,145.0,none
+175,0.889,Tank,80,Tank,3026,500,5446.8,N,155.5,none
+60,0.579,Tank,125,Iron Fortress,830,25,1867.5,N,34.7,none
+67,0.617,Tank,125,Iron Fortress,967,50,2175.8,N,41.4,none
+79,0.682,Tank,125,Iron Fortress,1196,100,2691.0,N,53.9,none
+115,0.824,Tank,125,Iron Fortress,1882,250,4234.5,N,94.8,none
+165,0.879,Tank,125,Iron Fortress,2847,461,6405.8,N,145.0,none
+175,0.889,Tank,125,Iron Fortress,3026,500,6808.5,N,155.5,none
+279,0.807,Tank,244,Iron Fortress,2045,50,7034.8,UR,225.0,none
+330,0.891,Tank,244,Iron Fortress,2528,100,8696.3,UR,294.0,none
+480,1.077,Tank,244,Iron Fortress,3980,250,13691.2,UR,516.8,none
+692,1.148,Tank,244,Iron Fortress,6021,461,20712.2,UR,794.3,none
+732,1.161,Tank,244,Iron Fortress,6398,500,22009.1,UR,849.9,none
+141,0.542,Tank,141,Tank,1025,1,2470.3,SSR,76.4,none
+154,0.566,Tank,141,Tank,1163,10,2802.8,SSR,87.2,none
+175,0.607,Tank,141,Tank,1394,25,3359.5,SSR,106.2,none
+196,0.647,Tank,141,Tank,1625,50,3916.3,SSR,126.9,none
+231,0.715,Tank,141,Tank,2009,100,4841.7,SSR,165.2,none
+337,0.864,Tank,141,Tank,3162,250,7620.4,SSR,291.2,none
+486,0.921,Tank,141,Tank,4784,461,11529.4,SSR,447.7,none
+513,0.932,Tank,141,Tank,5084,500,12252.4,SSR,477.9,none
+60,0.579,Tank,80,Titan Sentinel,1296,25,2332.8,N,34.7,none
+67,0.617,Tank,80,Titan Sentinel,1511,50,2719.8,N,41.4,none
+79,0.682,Tank,80,Titan Sentinel,1868,100,3362.4,N,53.9,none
+115,0.824,Tank,80,Titan Sentinel,2940,250,5292.0,N,94.8,none
+165,0.879,Tank,80,Titan Sentinel,4449,461,8008.2,N,145.0,none
+175,0.889,Tank,80,Titan Sentinel,4728,500,8510.4,N,155.5,none
+102,0.683,Jester,27,Jester,295,1,374.6,Special,69.6,none
+111,0.713,Jester,27,Jester,335,10,425.5,Special,79.2,none
+126,0.764,Jester,27,Jester,401,25,509.3,Special,96.3,none
+142,0.816,Jester,27,Jester,468,50,594.4,Special,115.8,none
+167,0.901,Jester,27,Jester,578,100,734.1,Special,150.5,none
+244,1.089,Jester,27,Jester,910,250,1155.7,Special,265.6,none
+351,1.161,Jester,27,Jester,1377,461,1748.8,Special,407.4,none
+371,1.174,Jester,27,Jester,1463,500,1858.0,Special,435.5,none
+142,0.816,Jester,27,Phantom Maestro,468,50,594.4,Special,115.8,none
+167,0.901,Jester,27,Phantom Maestro,578,100,734.1,Special,150.5,none
+244,1.089,Jester,27,Phantom Maestro,910,250,1155.7,Special,265.6,none
+351,1.161,Jester,27,Phantom Maestro,1377,461,1748.8,Special,407.4,none
+371,1.174,Jester,27,Phantom Maestro,1463,500,1858.0,Special,435.5,none
+142,0.816,Jester,27,Grand Illusionist,468,50,594.4,Special,115.8,none
+167,0.901,Jester,27,Grand Illusionist,578,100,734.1,Special,150.5,none
+244,1.089,Jester,27,Grand Illusionist,910,250,1155.7,Special,265.6,none
+351,1.161,Jester,27,Grand Illusionist,1377,461,1748.8,Special,407.4,none
+371,1.174,Jester,27,Grand Illusionist,1463,500,1858.0,Special,435.5,none
+80,1.015,Knight,60,Knight,514,1,822.4,N,81.2,maximum
+88,1.061,Knight,60,Knight,583,10,932.8,N,93.4,maximum
+100,1.137,Knight,60,Knight,699,25,1118.4,N,113.7,maximum
+111,1.213,Knight,60,Knight,814,50,1302.4,N,134.7,maximum
+132,1.34,Knight,60,Knight,1007,100,1611.2,N,176.9,maximum
+192,1.619,Knight,60,Knight,1585,250,2536.0,N,310.9,maximum
+276,1.726,Knight,60,Knight,2397,461,3835.2,N,476.5,maximum
+292,1.746,Knight,60,Knight,2548,500,4076.8,N,509.9,maximum
+104,1.137,Knight,87,Divine Guardian,734,25,1372.6,N,118.3,maximum
+117,1.213,Knight,87,Divine Guardian,855,50,1598.9,N,141.9,maximum
+138,1.34,Knight,87,Divine Guardian,1057,100,1976.6,N,184.9,maximum
+201,1.619,Knight,87,Divine Guardian,1664,250,3111.7,N,325.5,maximum
+290,1.726,Knight,87,Divine Guardian,2517,461,4706.8,N,500.7,maximum
+307,1.746,Knight,87,Divine Guardian,2675,500,5002.3,N,536.1,maximum
+298,1.406,Knight,220,Divine Guardian,2180,50,6976.0,UR,418.9,maximum
+352,1.553,Knight,220,Divine Guardian,2695,100,8624.0,UR,546.5,maximum
+512,1.876,Knight,220,Divine Guardian,4242,250,13574.4,UR,960.5,maximum
+739,2.0,Knight,220,Divine Guardian,6419,461,20540.8,UR,1478.1,maximum
+781,2.023,Knight,220,Divine Guardian,6821,500,21827.2,UR,1580.0,maximum
+91,1.151,Archer,35,Archer,353,1,476.6,N,104.7,maximum
+100,1.202,Archer,35,Archer,401,10,541.4,N,120.2,maximum
+112,1.289,Archer,35,Archer,480,25,648.0,N,144.3,maximum
+126,1.375,Archer,35,Archer,560,50,756.0,N,173.3,maximum
+149,1.519,Archer,35,Archer,692,100,934.2,N,226.3,maximum
+217,1.835,Archer,35,Archer,1089,250,1470.2,N,398.3,maximum
+314,1.957,Archer,35,Archer,1648,461,2224.8,N,614.4,maximum
+331,1.979,Archer,35,Archer,1752,500,2365.2,N,655.1,maximum
+118,1.71,Archer,35,Deadeye,504,25,680.4,N,201.8,maximum
+133,1.825,Archer,35,Deadeye,588,50,793.8,N,242.7,maximum
+156,2.015,Archer,35,Deadeye,727,100,981.5,N,314.4,maximum
+228,2.435,Archer,35,Deadeye,1144,250,1544.4,N,555.2,maximum
+329,2.596,Archer,35,Deadeye,1730,461,2335.5,N,854.2,maximum
+347,2.626,Archer,35,Deadeye,1839,500,2482.7,N,911.3,maximum
+339,2.115,Archer,90,Deadeye,1498,50,2846.2,UR,717.1,maximum
+400,2.337,Archer,90,Deadeye,1852,100,3518.8,UR,934.7,maximum
+583,2.823,Archer,90,Deadeye,2914,250,5536.6,UR,1646.1,maximum
+840,3.01,Archer,90,Deadeye,4410,461,8379.0,UR,2528.6,maximum
+888,3.045,Archer,90,Deadeye,4686,500,8903.4,UR,2703.8,maximum
+109,0.71,Mage,29,Mage,316,1,407.6,N,77.4,maximum
+119,0.742,Mage,29,Mage,358,10,461.8,N,88.3,maximum
+135,0.795,Mage,29,Mage,429,25,553.4,N,107.3,maximum
+152,0.848,Mage,29,Mage,501,50,646.3,N,128.9,maximum
+179,0.937,Mage,29,Mage,618,100,797.2,N,167.7,maximum
+261,1.132,Mage,29,Mage,974,250,1256.5,N,295.5,maximum
+376,1.207,Mage,29,Mage,1473,461,1900.2,N,453.9,maximum
+397,1.221,Mage,29,Mage,1565,500,2018.9,N,484.7,maximum
+142,1.054,Mage,29,Archmage,451,25,581.8,N,149.6,maximum
+160,1.124,Mage,29,Archmage,526,50,678.5,N,179.9,maximum
+188,1.242,Mage,29,Archmage,649,100,837.2,N,233.5,maximum
+274,1.501,Mage,29,Archmage,1022,250,1318.4,N,411.2,maximum
+394,1.6,Mage,29,Archmage,1547,461,1995.6,N,630.4,maximum
+417,1.618,Mage,29,Archmage,1644,500,2120.8,N,674.9,maximum
+356,1.322,Mage,131,Archmage,1994,50,4606.1,UR,470.5,maximum
+420,1.46,Mage,131,Archmage,2466,100,5696.5,UR,613.2,maximum
+612,1.764,Mage,131,Archmage,3882,250,8967.4,UR,1079.6,maximum
+882,1.881,Mage,131,Archmage,5874,461,13568.9,UR,1658.9,maximum
+933,1.902,Mage,131,Archmage,6241,500,14416.7,UR,1774.9,maximum
+101,2.136,Assassin,32,Assassin,337,1,444.8,N,215.7,maximum
+109,2.232,Assassin,32,Assassin,383,10,505.6,N,243.3,maximum
+125,2.392,Assassin,32,Assassin,458,25,604.6,N,299.0,maximum
+140,2.552,Assassin,32,Assassin,534,50,704.9,N,357.3,maximum
+165,2.819,Assassin,32,Assassin,660,100,871.2,N,465.2,maximum
+241,3.406,Assassin,32,Assassin,1040,250,1372.8,N,821.0,maximum
+347,3.632,Assassin,32,Assassin,1573,461,2076.4,N,1260.2,maximum
+366,3.673,Assassin,32,Assassin,1671,500,2205.7,N,1344.5,maximum
+131,3.162,Assassin,32,Shadow Reaper,481,25,634.9,N,414.2,maximum
+147,3.373,Assassin,32,Shadow Reaper,561,50,740.5,N,495.9,maximum
+173,3.726,Assassin,32,Shadow Reaper,693,100,914.8,N,644.6,maximum
+253,4.502,Assassin,32,Shadow Reaper,1092,250,1441.4,N,1139.1,maximum
+364,4.8,Assassin,32,Shadow Reaper,1652,461,2180.6,N,1747.3,maximum
+384,4.855,Assassin,32,Shadow Reaper,1755,500,2316.6,N,1864.4,maximum
+375,3.906,Assassin,81,Shadow Reaper,1430,50,2588.3,UR,1464.7,maximum
+443,4.315,Assassin,81,Shadow Reaper,1768,100,3200.1,UR,1911.3,maximum
+645,5.213,Assassin,81,Shadow Reaper,2783,250,5037.2,UR,3362.6,maximum
+929,5.558,Assassin,81,Shadow Reaper,4211,461,7621.9,UR,5163.6,maximum
+982,5.622,Assassin,81,Shadow Reaper,4475,500,8099.8,UR,5520.7,maximum
+56,0.841,Healer,43,Healer,417,1,596.3,N,27.3,maximum
+61,0.879,Healer,43,Healer,474,10,677.8,N,31.1,maximum
+68,0.942,Healer,43,Healer,567,25,810.8,N,37.2,maximum
+77,1.006,Healer,43,Healer,661,50,945.2,N,44.9,maximum
+91,1.111,Healer,43,Healer,817,100,1168.3,N,58.6,maximum
+133,1.342,Healer,43,Healer,1287,250,1840.4,N,103.5,maximum
+192,1.431,Healer,43,Healer,1947,461,2784.2,N,159.3,maximum
+202,1.447,Healer,43,Healer,2069,500,2958.7,N,169.6,maximum
+72,0.942,Healer,43,High Priestess,858,25,1226.9,N,39.4,maximum
+81,1.006,Healer,43,High Priestess,1000,50,1430.0,N,47.2,maximum
+95,1.111,Healer,43,High Priestess,1237,100,1768.9,N,61.2,maximum
+139,1.342,Healer,43,High Priestess,1947,250,2784.2,N,108.2,maximum
+201,1.431,Healer,43,High Priestess,2945,461,4211.3,N,166.8,maximum
+212,1.447,Healer,43,High Priestess,3130,500,4475.9,N,178.0,maximum
+208,1.164,Healer,109,High Priestess,2549,50,5327.4,UR,140.4,maximum
+245,1.285,Healer,109,High Priestess,3151,100,6585.6,UR,182.7,maximum
+357,1.553,Healer,109,High Priestess,4961,250,10368.5,UR,321.6,maximum
+515,1.656,Healer,109,High Priestess,7506,461,15687.5,UR,494.6,maximum
+544,1.675,Healer,109,High Priestess,7977,500,16671.9,UR,528.5,maximum
+51,0.537,Tank,86,Tank,653,1,1214.6,N,27.4,maximum
+56,0.562,Tank,86,Tank,740,10,1376.4,N,31.4,maximum
+64,0.602,Tank,86,Tank,888,25,1651.7,N,38.5,maximum
+72,0.642,Tank,86,Tank,1035,50,1925.1,N,46.2,maximum
+85,0.709,Tank,86,Tank,1280,100,2380.8,N,60.3,maximum
+123,0.857,Tank,86,Tank,2014,250,3746.0,N,105.4,maximum
+177,0.914,Tank,86,Tank,3046,461,5665.6,N,161.7,maximum
+187,0.924,Tank,86,Tank,3238,500,6022.7,N,172.8,maximum
+67,0.602,Tank,134,Iron Fortress,933,25,2183.2,N,40.3,maximum
+75,0.642,Tank,134,Iron Fortress,1086,50,2541.2,N,48.2,maximum
+89,0.709,Tank,134,Iron Fortress,1344,100,3145.0,N,63.1,maximum
+129,0.857,Tank,134,Iron Fortress,2114,250,4946.8,N,110.6,maximum
+185,0.914,Tank,134,Iron Fortress,3199,461,7485.7,N,169.0,maximum
+197,0.924,Tank,134,Iron Fortress,3400,500,7956.0,N,182.1,maximum
+313,0.839,Tank,261,Iron Fortress,2298,50,8295.8,UR,262.6,maximum
+371,0.927,Tank,261,Iron Fortress,2840,100,10252.4,UR,343.8,maximum
+539,1.12,Tank,261,Iron Fortress,4472,250,16143.9,UR,603.5,maximum
+777,1.194,Tank,261,Iron Fortress,6765,461,24421.6,UR,927.5,maximum
+822,1.207,Tank,261,Iron Fortress,7188,500,25948.7,UR,992.5,maximum
+151,0.563,Tank,151,Tank,1097,1,2753.5,SSR,85.1,maximum
+165,0.589,Tank,151,Tank,1244,10,3122.4,SSR,97.1,maximum
+187,0.631,Tank,151,Tank,1492,25,3744.9,SSR,118.0,maximum
+210,0.673,Tank,151,Tank,1739,50,4364.9,SSR,141.4,maximum
+247,0.744,Tank,151,Tank,2150,100,5396.5,SSR,183.7,maximum
+361,0.899,Tank,151,Tank,3383,250,8491.3,SSR,324.4,maximum
+520,0.958,Tank,151,Tank,5119,461,12848.7,SSR,498.1,maximum
+549,0.969,Tank,151,Tank,5440,500,13654.4,SSR,531.9,maximum
+67,0.602,Tank,86,Titan Sentinel,1456,25,2708.2,N,40.3,maximum
+75,0.642,Tank,86,Titan Sentinel,1698,50,3158.3,N,48.2,maximum
+89,0.709,Tank,86,Titan Sentinel,2099,100,3904.1,N,63.1,maximum
+129,0.857,Tank,86,Titan Sentinel,3303,250,6143.6,N,110.6,maximum
+185,0.914,Tank,86,Titan Sentinel,4998,461,9296.3,N,169.0,maximum
+197,0.924,Tank,86,Titan Sentinel,5312,500,9880.3,N,182.1,maximum
+109,0.71,Jester,29,Jester,316,1,407.6,Special,77.4,maximum
+119,0.742,Jester,29,Jester,358,10,461.8,Special,88.3,maximum
+135,0.795,Jester,29,Jester,429,25,553.4,Special,107.3,maximum
+152,0.848,Jester,29,Jester,501,50,646.3,Special,128.9,maximum
+179,0.937,Jester,29,Jester,618,100,797.2,Special,167.7,maximum
+261,1.132,Jester,29,Jester,974,250,1256.5,Special,295.5,maximum
+376,1.207,Jester,29,Jester,1473,461,1900.2,Special,453.9,maximum
+397,1.221,Jester,29,Jester,1565,500,2018.9,Special,484.7,maximum
+160,0.848,Jester,29,Phantom Maestro,526,50,678.5,Special,135.7,maximum
+188,0.937,Jester,29,Phantom Maestro,649,100,837.2,Special,176.2,maximum
+274,1.132,Jester,29,Phantom Maestro,1022,250,1318.4,Special,310.2,maximum
+394,1.207,Jester,29,Phantom Maestro,1547,461,1995.6,Special,475.6,maximum
+417,1.221,Jester,29,Phantom Maestro,1644,500,2120.8,Special,509.1,maximum
+160,0.848,Jester,29,Grand Illusionist,526,50,678.5,Special,135.7,maximum
+188,0.937,Jester,29,Grand Illusionist,649,100,837.2,Special,176.2,maximum
+274,1.132,Jester,29,Grand Illusionist,1022,250,1318.4,Special,310.2,maximum
+394,1.207,Jester,29,Grand Illusionist,1547,461,1995.6,Special,475.6,maximum
+417,1.221,Jester,29,Grand Illusionist,1644,500,2120.8,Special,509.1,maximum

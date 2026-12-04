@@ -30,12 +30,27 @@ func _run() -> void:
 		screen.tutorial.resolve(id, true)
 	screen._resume_campaign()
 	await _warning(screen)
+	root.size = Vector2i(1920, 1080)
+	screen.selected = 1
+	screen.refresh()
+	screen._toggle_character_stats()
+	var absorption: Rect2 = screen.absorb_button.get_global_rect()
+	check(absorption.get_center().x > screen.field.get_global_rect().get_center().x
+		and not absorption.intersects(screen.character_stats.get_global_rect())
+		and not screen.character_stats.get_global_rect().intersects(screen.boss_panel.get_global_rect())
+		and not absorption.intersects(screen.summon_panel.get_global_rect()),
+		"Upper-right vortex does not overlap details or summons")
+	screen._show_summons([{"class": "Knight", "rarity": "N", "basis_points": 10000}])
+	await _capture("details-and-absorption")
 	var donor := run.unit_key(1)
 	var target := run.unit_key(0)
 	_drag(screen, 1, 0)
-	check(screen.absorb_target == target and screen.source_key == donor, "Normal campaign Jester drag opens preview")
+	check(screen.absorb_target == target and screen.source_key == donor and not screen.capacity_notice.visible, "Normal campaign Jester drag opens preview")
+	check(not screen.imprint_panel.get_global_rect().intersects(screen.summon_panel.get_global_rect()),
+		"Summon results and preview have separate areas")
+	await _capture("overflow-preview")
 	screen.imprint_cancel.pressed.emit()
-	check(run.slot_for(donor) == 1 and screen.forced_absorption, "Cancel preserves donor and weighted overflow")
+	check(run.slot_for(donor) == 1 and screen.forced_absorption and screen.capacity_notice.visible, "Cancel preserves donor and weighted overflow")
 	_drag(screen, 1, 0)
 	_confirm(screen, target, donor)
 	check(screen.growth_dialog, "Normal campaign absorption automatically opens the evolution")
@@ -58,14 +73,20 @@ func _warning(screen: Control) -> void:
 		var transform := banner.get_global_transform_with_canvas()
 		var bounds: Rect2 = transform * Rect2(Vector2.ZERO, banner.size)
 		check(banner.visible and screen.overflow_label.text.contains("1 slot over capacity") and
-			is_equal_approx(bounds.get_center().x, screen.size.x * 0.5) and
-			Rect2(Vector2.ZERO, screen.size).encloses(bounds), "Centered singular warning at " + str(resolution))
+			not bounds.intersects(screen.field.get_global_rect()) and bounds.position.y > screen.hud.get_global_rect().position.y and
+			Rect2(Vector2.ZERO, screen.size).encloses(bounds), "Compact singular warning at " + str(resolution))
 		check(banner.mouse_filter == Control.MOUSE_FILTER_IGNORE and not screen.wave_button.disabled and screen.field.interactive,
 			"Warning permits dragging and Fight")
 		var directory := OS.get_environment("RUNE_PHASE5_SCREENSHOTS")
 		if not directory.is_empty() and DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(directory.path_join("overflow-%dx%d.png" % [resolution.x, resolution.y]))
+
+func _capture(name: String) -> void:
+	var directory := OS.get_environment("RUNE_PHASE5_SCREENSHOTS")
+	if not directory.is_empty() and DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png(directory.path_join(name + ".png"))
 
 func _admin(normal: Control) -> void:
 	var f12 := InputEventKey.new()

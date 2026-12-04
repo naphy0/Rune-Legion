@@ -1,0 +1,208 @@
+[
+  {
+    "enemies": [
+      {
+        "name": "Sorcerer",
+        "hp": 5515,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Assassin",
+        "hp": 4412,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 1.1
+      },
+      {
+        "name": "Summoner",
+        "hp": 5515,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Berserker",
+        "hp": 5515,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Necromancer",
+        "hp": 5515,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Sorcerer",
+        "hp": 5515,
+        "attack": 955.48,
+        "defense": 148.63,
+        "base_attacks_per_second": 0.82
+      }
+    ],
+    "kind": "Wave",
+    "wave": 34
+  },
+  {
+    "enemies": [
+      {
+        "name": "Berserker",
+        "hp": 5691,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Necromancer",
+        "hp": 5691,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Sorcerer",
+        "hp": 5691,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Assassin",
+        "hp": 4553,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 1.1
+      },
+      {
+        "name": "Summoner",
+        "hp": 5691,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Berserker",
+        "hp": 5691,
+        "attack": 982.9,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Judgment Sentinel",
+        "hp": 10671,
+        "attack": 1292.03,
+        "defense": 151.37,
+        "base_attacks_per_second": 0.82
+      }
+    ],
+    "kind": "Judgment",
+    "wave": 35
+  },
+  {
+    "enemies": [
+      {
+        "name": "Sorcerer",
+        "hp": 8454,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Assassin",
+        "hp": 6763,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 1.1
+      },
+      {
+        "name": "Summoner",
+        "hp": 8454,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Berserker",
+        "hp": 8454,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Necromancer",
+        "hp": 8454,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Sorcerer",
+        "hp": 8454,
+        "attack": 1403.51,
+        "defense": 189.69,
+        "base_attacks_per_second": 0.82
+      }
+    ],
+    "kind": "Wave",
+    "wave": 49
+  },
+  {
+    "enemies": [
+      {
+        "name": "Berserker",
+        "hp": 8671,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Necromancer",
+        "hp": 8671,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Sorcerer",
+        "hp": 8671,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Assassin",
+        "hp": 6937,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 1.1
+      },
+      {
+        "name": "Summoner",
+        "hp": 8671,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "Berserker",
+        "hp": 8671,
+        "attack": 1436.18,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      },
+      {
+        "name": "The Abyssal Emperor",
+        "hp": 17822,
+        "attack": 1638.46,
+        "defense": 192.42,
+        "base_attacks_per_second": 0.82
+      }
+    ],
+    "kind": "Final Boss",
+    "wave": 50
+  }
+]
