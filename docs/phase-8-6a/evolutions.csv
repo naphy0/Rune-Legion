@@ -1,0 +1,29 @@
+class,tier,path,name,stat,stat_bonus,effect,value,role
+Jester,1,1,Chaos Harlequin,,,,,Area damage and weakening
+Jester,1,2,Arcane Showman,,,,,Ally attack speed
+Jester,2,1,Phantom Maestro,,,,,Area damage and weakening
+Jester,2,2,Grand Illusionist,,,,,Ally attack speed and shielding
+Knight,1,1,Royal Guardian,defense,0.2,push,55,Armored frontline
+Knight,1,2,Rune Blademaster,attack,0.15,chain,0.3,Close-range striker
+Knight,2,1,Divine Guardian,defense,0.2,push,55,Armored frontline
+Knight,2,2,Sword Emperor,attack,0.15,chain,0.3,Close-range striker
+Archer,1,1,Sharpshooter,speed,0.15,attack_range,95,Long-range marksman
+Archer,1,2,Wind Ranger,attack,0.15,ranged_damage,0.2,Ranged damage
+Archer,2,1,Deadeye,speed,0.15,attack_range,95,Long-range marksman
+Archer,2,2,Storm Ranger,attack,0.15,ranged_damage,0.25,Ranged damage
+Mage,1,1,Arcanist,speed,0.15,chain,0.45,Area damage
+Mage,1,2,Flamecaller,hp,0.2,strike,0.25,Heavy spell damage
+Mage,2,1,Archmage,speed,0.15,chain,0.45,Area damage
+Mage,2,2,Inferno Archmage,hp,0.2,strike,0.25,Heavy spell damage
+Assassin,1,1,Shadowblade,speed,0.15,motion,65,Mobile skirmisher
+Assassin,1,2,Phantom,attack,0.15,strike,0.25,Burst striker
+Assassin,2,1,Shadow Reaper,speed,0.15,motion,65,Mobile skirmisher
+Assassin,2,2,Night Phantom,attack,0.15,strike,0.25,Burst striker
+Healer,1,1,Priestess,hp,0.2,heal,0.3,Focused healing
+Healer,1,2,Oracle,speed,0.15,healing_range,140,Long-range support
+Healer,2,1,High Priestess,hp,0.2,heal,0.3,Focused healing
+Healer,2,2,Divine Oracle,speed,0.15,healing_range,140,Long-range support
+Tank,1,1,Iron Guardian,defense,0.25,guard,0.15,Damage mitigation
+Tank,1,2,Rune Sentinel,hp,0.25,push,80,Frontline disruption
+Tank,2,1,Iron Fortress,defense,0.25,guard,0.15,Damage mitigation
+Tank,2,2,Titan Sentinel,hp,0.25,push,80,Frontline disruption

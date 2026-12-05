@@ -1,0 +1,19 @@
+seed,stage,roster,slots,victory,seconds,survivors,enemy HP remaining
+731,3,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,5.47,4,0
+731,3,"[""Knight"",""Archer"",""Jester""]",4,True,4.55,3,0
+731,5,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,14.08,4,0
+731,5,"[""Knight"",""Archer"",""Jester""]",4,True,12.17,2,0
+731,10,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,24.2,4,0
+731,10,"[""Knight"",""Archer"",""Jester""]",4,False,11.43,0,1903
+991,3,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,5.47,4,0
+991,3,"[""Knight"",""Archer"",""Jester""]",4,True,4.55,3,0
+991,5,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,14.08,4,0
+991,5,"[""Knight"",""Archer"",""Jester""]",4,True,10.22,2,0
+991,10,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,24.2,4,0
+991,10,"[""Knight"",""Archer"",""Jester""]",4,False,11.43,0,1435
+1189,3,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,5.47,4,0
+1189,3,"[""Knight"",""Archer"",""Jester""]",4,True,4.55,3,0
+1189,5,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,14.08,4,0
+1189,5,"[""Knight"",""Archer"",""Jester""]",4,True,13.02,2,0
+1189,10,"[""Knight"",""Archer"",""Healer"",""Tank""]",4,True,24.2,4,0
+1189,10,"[""Knight"",""Archer"",""Jester""]",4,False,11.43,0,1435

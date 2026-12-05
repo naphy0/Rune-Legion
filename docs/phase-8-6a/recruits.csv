@@ -1,0 +1,44 @@
+class,rarity,role,faction,HP,ATK,DEF,speed,catalogue ability,native imprint,slot cost
+Healer,SSR,Dawn Oracle,Dawn Covenant,835,184,96,79,Restoring Light,seraphic_grace,1
+Knight,SR,Ashblade,Dawn Covenant,740,146,78,92,Oathstrike,oathkeeper,1
+Archer,R,Thorn Scout,Dawn Covenant,485,92,52,108,Piercing Volley,fletched_gale,1
+Assassin,SR,Veil Dancer,Dawn Covenant,515,158,60,122,Shadow Mark,duskfang,1
+Mage,UR,Sun Empress,Dawn Covenant,1120,228,122,101,Astral Burst,celestial_furnace,1
+Tank,SSR,Moon Sentinel,Dawn Covenant,1025,141,141,65,Iron Ward,rune_citadel,1
+Healer,R,Briar Alchemist,Dawn Covenant,610,71,69,90,Restoring Light,dawn_benediction,1
+Knight,R,Cinder Duelist,Dawn Covenant,530,109,45,99,Oathstrike,iron_rhythm,1
+Mage,R,Storm Disciple,Dawn Covenant,560,99,57,95,Astral Burst,ember_relay,1
+Tank,SR,Frost Paladin,Dawn Covenant,905,108,115,63,Iron Ward,bastion_heart,1
+Mage,SSR,Star Cartographer,Dawn Covenant,680,196,72,112,Astral Burst,runestorm_echo,1
+Tank,UR,Eclipse Warden,Dawn Covenant,1290,201,156,81,Iron Ward,bulwark_eternal,1
+Knight,N,Knight,Dawn Covenant,480,75,56,82,Oathstrike,forge_edge,1
+Knight,SSR,Knight,Dawn Covenant,979,153,114,92,Oathstrike,crown_of_valor,1
+Knight,UR,Spearman,Dawn Covenant,1224,191,143,95,Oathstrike,dawnforged_resolve,1
+Archer,N,Archer,Dawn Covenant,330,85,33,104,Piercing Volley,keen_volley,1
+Archer,SR,Archer,Dawn Covenant,521,134,52,112,Piercing Volley,grove_barrage,1
+Archer,SSR,Archer,Dawn Covenant,673,173,67,116,Piercing Volley,crownseeker,1
+Archer,UR,Archer,Dawn Covenant,841,217,84,121,Piercing Volley,starfall_volley,1
+Mage,N,Mage,Dawn Covenant,295,102,27,86,Astral Burst,echo_thread,1
+Mage,SR,Mage,Dawn Covenant,466,161,43,93,Astral Burst,astral_fracture,1
+Assassin,N,Assassin,Dawn Covenant,315,94,30,115,Shadow Mark,shadow_pierce,1
+Assassin,R,Assassin,Dawn Covenant,397,118,38,120,Shadow Mark,veil_cut,1
+Assassin,SSR,Assassin,Dawn Covenant,643,192,61,129,Shadow Mark,nightfall_blade,1
+Assassin,UR,Assassin,Dawn Covenant,803,240,76,133,Shadow Mark,eclipse_fang,1
+Healer,N,Healer,Dawn Covenant,390,52,40,89,Restoring Light,mending_light,1
+Healer,SR,Healer,Dawn Covenant,616,82,63,96,Restoring Light,merciful_ward,1
+Healer,UR,Healer,Dawn Covenant,994,133,102,103,Restoring Light,everlight_covenant,1
+Tank,N,Tank,Dawn Covenant,610,48,80,62,Iron Ward,stone_rebuff,1
+Tank,R,Tank,Dawn Covenant,769,60,101,64,Iron Ward,iron_mantle,1
+Healer,SSR,Dawn Oracle,Briar Court,835,184,96,79,Restoring Light,seraphic_grace,1
+Knight,SR,Ashblade,Veil Order,740,146,78,92,Oathstrike,oathkeeper,1
+Archer,R,Thorn Scout,Briar Court,485,92,52,108,Piercing Volley,fletched_gale,1
+Assassin,SR,Veil Dancer,Veil Order,515,158,60,122,Shadow Mark,duskfang,1
+Mage,UR,Sun Empress,Briar Court,1120,228,122,101,Astral Burst,celestial_furnace,1
+Tank,SSR,Moon Sentinel,Veil Order,1025,141,141,65,Iron Ward,rune_citadel,1
+Healer,R,Briar Alchemist,Briar Court,610,71,69,90,Restoring Light,dawn_benediction,1
+Knight,R,Cinder Duelist,Veil Order,530,109,45,99,Oathstrike,iron_rhythm,1
+Mage,R,Storm Disciple,Briar Court,560,99,57,95,Astral Burst,ember_relay,1
+Tank,SR,Frost Paladin,Veil Order,905,108,115,63,Iron Ward,bastion_heart,1
+Mage,SSR,Star Cartographer,Briar Court,680,196,72,112,Astral Burst,runestorm_echo,1
+Tank,UR,Eclipse Warden,Veil Order,1290,201,156,81,Iron Ward,bulwark_eternal,1
+Jester,Special,Jester,Dawn Covenant,295,102,27,86,Chaos Deck,echo_thread,2

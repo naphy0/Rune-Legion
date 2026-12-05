@@ -1,0 +1,17 @@
+--- a/tests/phase_8_3b_7_2_campaign.gd
++++ b/tests/phase_8_3b_7_2_campaign.gd
+@@ -63 +63 @@
+-	var profile := _research_fixture(research_percent)
++	var profile := _research_fixture(research_percent, chapter, difficulty)
+@@ -83 +83 @@
+-		"research_nodes": profile.research_ledger.size(), "starting_gold": run.gold}))
++		"research_nodes": profile.research_ledger.size(), "starting_gold": run.gold, "starting_lives": run.lives}))
+@@ -147 +147 @@
+-func _research_fixture(percent: int) -> Run.Profile:
++func _research_fixture(percent: int, target: String, mode: String) -> Run.Profile:
+@@ -150,0 +151,2 @@
++			if Run.Campaign.CHAPTERS.find(chapter) > Run.Campaign.CHAPTERS.find(target) or Run.Campaign.MODES.find(difficulty) > 1 or (chapter == target and (mode == "Easy" or difficulty == "Normal")):
++				continue
+@@ -157 +159 @@
+-	profile.crystals = roundi(budget * clampi(percent, 0, 100) / 100.0)
++	profile.crystals = percent
