@@ -70,6 +70,11 @@ func _run() -> void:
 			check(screen.run.watchtower_slot() < 0 and not screen.tutorial.is_done(LESSON),
 				"An unsuccessful Knight drop does not finish the lesson")
 			var bounds: Rect2 = screen.field.watchtower_drop_bounds()
+			var cabin: Rect2 = screen.field.watchtower_cabin_bounds()
+			check(bounds.get_center().is_equal_approx(cabin.get_center()) and bounds.size.is_equal_approx(cabin.size * 1.5),
+				"The hidden drop region is centered and 50 percent larger")
+			await _drag(screen, 1, use_touch, bounds.end + Vector2(8, 8))
+			check(screen.run.watchtower_slot() == -1, "Dragging outside the hitbox never mounts")
 			for fraction in [Vector2(0.05, 0.05), Vector2(0.95, 0.05), Vector2(0.05, 0.95), Vector2(0.95, 0.95)]:
 				await _drag(screen, 1, use_touch, bounds.position + bounds.size * fraction)
 				check(screen.run.watchtower_slot() == 1 and LESSON in profile.tutorial.completed,
@@ -108,8 +113,9 @@ func _drag_between(field: Control, from: Vector2, to: Vector2, use_touch: bool) 
 	await _send(motion, to_canvas * to)
 	if field.tower_hover:
 		var preview: Dictionary = field.preparation_units().back()
-		check(preview.visual_detached and not field.drag_guide_bounds().intersects(field.watchtower_drop_bounds()),
-			"The active drag preview stays above the scene and clear of the cabin preview")
+		var copies: Array = field.preparation_units().filter(func(unit): return unit.slot == preview.slot)
+		check(copies.size() == 1 and preview.visual_tower_preview and preview.position == Run.FIXED_STRUCTURES.wooden_watchtower,
+			"Hover only shows the small Archer in the cabin")
 		var captures := OS.get_environment("RUNE_WATCHTOWER_PREVIEW")
 		if not captures.is_empty() and not FileAccess.file_exists(captures):
 			await RenderingServer.frame_post_draw

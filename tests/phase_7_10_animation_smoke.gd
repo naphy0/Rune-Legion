@@ -22,15 +22,16 @@ func _initialize() -> void:
 	assert(count == 194)
 	assert(signature == ["701b88db", "7ea3f45c", "ff07be76", "d0a43dd8", "61c01f95", "6762e7ed", "71b6f072", "c9742192"])
 
-	var original := Motion.sample("goblin", "idle", 0.0)
-	var key := String(Motion.clips["goblin/idle"].sheet_path)
-	for actor: String in Motion.CLIPS:
-		for clip: String in Motion.CLIPS[actor].values():
+	var knight := "appearances/knight/royal_guardian_2"
+	var original := Motion.sample(knight, "idle", 0.0)
+	var key := String(Motion.clips[knight + "/idle"].sheet_path)
+	for actor: String in [knight, "appearances/knight/sword_emperor_3"]:
+		for clip: String in ["walk", "normal_attack", "special_attack", "hit"]:
 			Motion.sample(actor, clip, 0.0)
 			assert(Motion.sheet_cache_bytes <= Motion.SHEET_CACHE_BUDGET)
 	assert(not Motion.sheet_cache.has(key))
-	assert(Motion.sample("goblin", "idle", 0.0).texture == original.texture)
-	var later := Motion.sample("goblin", "idle", 0.2)
+	assert(Motion.sample(knight, "idle", 0.0).texture == original.texture)
+	var later := Motion.sample(knight, "idle", 0.2)
 	assert(later.has("texture") and later.bounds.has_area())
 	assert(Motion.sheet_cache_bytes <= Motion.SHEET_CACHE_BUDGET)
 	print("Phase 7.10 animation: 194 frames, pixel-identical sampled outlines and decoded-sheet eviction passed")

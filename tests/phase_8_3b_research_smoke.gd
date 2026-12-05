@@ -140,7 +140,7 @@ func _rewards() -> void:
 	check(_settle(run, 10) and player.crystals == 24, "Intermediate boss awards two")
 	check(_settle(run, 20) and player.crystals == 54, "Normal completion pays 30")
 	check(run.start_campaign("fallen_kingdom", "Easy"), "Forest Normal opens Fallen Kingdom")
-	check(_settle(run, 5, false) and player.crystals == 54, "Terminal defeat pays no new Crystals")
+	check(_settle(run, 5, false) and player.crystals == 54 and run.active, "Retryable Judgment defeat pays no new Crystals")
 	run.start_campaign("whispering_forest", "Easy")
 	check(_settle(run, 10) and player.crystals == 62, "Repeat clear pays eight")
 	player.campaign_records["abyssal_realm:Hard"] = {"highest": 30, "clears": 1}

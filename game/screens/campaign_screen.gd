@@ -55,10 +55,7 @@ var chapter_label: Label
 var battlefield_enabled := true
 var loading_transition := false
 const InterfaceLoop := preload("res://game/components/interface_loop.gd")
-const MenuGlow := preload("res://game/components/menu_glow.gdshader")
-
-var menu_glow: ShaderMaterial
-var menu_clock := 0.0
+const MenuMotion := preload("res://game/components/assignment4_menu.gd")
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
@@ -113,9 +110,6 @@ var wave_button: Button
 var pause_button: Button
 var quit_button: Button
 var quit_dialog := false
-const SpeedServices := preload("res://game/progression/speed_services.gd")
-var speed_services := SpeedServices.new()
-var speed_request_pending := false
 var speed_button: Button
 var lock_button: Button
 var inspection_absorb_button: Button
@@ -194,7 +188,7 @@ func _ready() -> void:
 			profile = run.profile
 		profile_path = profile.path
 		campaign_path = run.save_path
-	speed = 1 if developer_session or not run.speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
+	speed = 1 if developer_session or not _speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
 	add_child(ui)
 	ui.add_child(context_tooltip)
 	resized.connect(_fit)
@@ -236,7 +230,7 @@ func _ready() -> void:
 		var counter := UI.label("", 20, UI.IVORY)
 		counter.name = id
 		counter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		counter.custom_minimum_size.x = 98 if id == "gold" else 129
+		counter.custom_minimum_size.x = 155 if id == "gold" else 104
 		group.add_child(counter)
 		currencies.add_child(group)
 	place(header, currencies, 42, 4, 515, 56)
@@ -377,7 +371,6 @@ func _ready() -> void:
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
 	field.watchtower_dropped.connect(_mount_watchtower)
-	field.structure_placed.connect(_place_structure)
 	field.absorption_dropped.connect(_drop_absorption)
 	field.absorption_hover.connect(_hover_absorption)
 	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
@@ -601,11 +594,17 @@ func refresh() -> void:
 	var pending_growth := growth_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
 	hud.text = "Army slots  %d / %d" % [run.occupied_slots(), run.capacity]
-	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
+	var life_font := lives_label.get_theme_font("font")
+	var life_size := lives_label.get_theme_font_size("font_size")
+	var heart_width := life_font.get_string_size("♥ ", HORIZONTAL_ALIGNMENT_LEFT, -1, life_size).x
+	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 and run.lives * heart_width <= lives_label.size.x else "♥  %d" % run.lives
 	lives_label.tooltip_text = "%d lives remaining" % run.lives
 	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
 		var counter: Label = currencies.find_child(entry[0], true, false)
 		counter.text = "%s %d" % [entry[1], entry[2]]
+		var font := counter.get_theme_font("font")
+		var width := font.get_string_size(counter.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		counter.add_theme_font_size_override("font_size", mini(20, floori(20.0 * counter.custom_minimum_size.x / maxf(width + 3.0, 1.0))))
 		counter.tooltip_text = counter.text
 		counter.mouse_filter = Control.MOUSE_FILTER_PASS
 	var nudges := run.nudges_remaining()
@@ -680,8 +679,6 @@ func refresh() -> void:
 	field.selected = growth_slot if selected < 0 else selected
 	field.absorption_source_slot = run.slot_for(source_key)
 	field.absorbing = absorption_mode
-	if not preparing or reviewing:
-		field.structure_to_place = ""
 	if absorb_target.is_empty():
 		field.absorption_drop_slot = -1
 	field.interactive = preparing and not growth_dialog and absorb_target.is_empty()
@@ -712,6 +709,8 @@ func _open_pending_growth(slot: int) -> void:
 		_show_awakening()
 
 func _refresh_boss_panel() -> void:
+	# Keep the optional detail pane beside the upper-rear tower.
+	character_stats.position.x = 288 if run.shop.slot_of("wooden_watchtower") >= 0 else 12
 	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
 	var id: String = chapter.get("boss", "")
 	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() not in ["Boss", "Final Boss"]:
@@ -764,9 +763,6 @@ func _update_tutorial() -> void:
 		guide.show_lesson({}, null)
 		return
 	if is_instance_valid(overlay) or not absorb_target.is_empty():
-		return
-	if not field.structure_to_place.is_empty():
-		guide.show_lesson({}, null)
 		return
 	var preparation := run.active and battlefield_enabled
 	var clear := run.can_manage_cores() and not run.has_core_offer()
@@ -1289,21 +1285,6 @@ func _stop_absorption() -> void:
 	if not absorb_button.disabled:
 		absorb_button.grab_focus()
 
-func begin_structure_placement(id: String) -> void:
-	_close()
-	field.structure_to_place = id
-	field.cancel_pointer()
-	status("Place %s on friendly ground. Shop or Escape cancels." % run.shop.definition(id).name)
-	_update_tutorial()
-
-func _place_structure(id: String, point: Vector2) -> void:
-	if run.place_tactical_structure(id, point):
-		field.structure_to_place = ""
-		status("%s deployed." % run.shop.definition(id).name)
-		refresh()
-	else:
-		status("Choose a position on friendly ground." if not run.save_failed else "Placement could not be saved.")
-
 func _unhandled_input(event: InputEvent) -> void:
 	if progress_reset_pending or loading_transition:
 		return
@@ -1331,12 +1312,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif absorption_mode:
 			_stop_absorption()
-			get_viewport().set_input_as_handled()
-		elif not field.structure_to_place.is_empty():
-			field.structure_to_place = ""
-			field.cancel_pointer()
-			status("Structure placement cancelled.")
-			_update_tutorial()
 			get_viewport().set_input_as_handled()
 		elif field.pointer != -2:
 			field.cancel_pointer()
@@ -1747,7 +1722,13 @@ func _announce_wave() -> void:
 		style.shadow_color = Color(tint, 0.6)
 		style.shadow_size = 8
 	banner.add_theme_stylebox_override("panel", style)
-	var artwork := Art.premium_reward_icon("promotion") if elite else (Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss) if kind in ["Boss", "Final Boss"] and run.chapter_id in Campaign.CHAPTERS else Art.texture("enemies", "judgment"))
+	var artwork := Art.premium_reward_icon("promotion")
+	if not elite:
+		if kind in ["Boss", "Final Boss"] and run.chapter_id in Campaign.CHAPTERS:
+			artwork = Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss)
+		else:
+			var motion := Battle.CombatAnimation
+			artwork = motion.sample(motion.enemy_actor("judgment"), "idle", 0.0).get("texture")
 	place(banner, Art.image(artwork), 18, 25, 55, 55)
 	var title := _notification_label("ELITE WAVE  ·  %d" % run.wave if elite else "BOSS WAVE  ·  %d" % run.wave, 32, tint)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1822,27 +1803,31 @@ func _refresh_battle_controls() -> void:
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
 	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
-	if not run.speed_allowed(speed):
+	if not _speed_allowed(speed):
 		speed = 1
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to change"
 
+func _speed_allowed(multiplier: int) -> bool:
+	return multiplier in [1, 2, 3] if developer_session else run.speed_allowed(multiplier)
+
 func _speed() -> void:
 	if speed_button.disabled or is_instance_valid(overlay):
 		return
-	if _tutorial_enabled() and profile.speed_two_unlocked and not tutorial.is_done(Tutorial.SPEED_LESSON):
+	if not _speed_allowed(2):
+		var card := _confirmation("Unlock Speed ×2", "Speed ×2 unlocks for free after clearing Stage 5.", Vector2(560, 223))
+		button(card, "Cancel", _close, 32, 152, 128).grab_focus()
+	elif speed == 1:
 		_set_speed(2)
-	elif speed == 1 and run.speed_allowed(2):
-		_set_speed(2)
-	elif speed < 3 and run.speed_allowed(3):
-		_set_speed(3)
 	elif speed == 3:
 		_set_speed(1)
+	elif _speed_allowed(3):
+		_set_speed(3)
 	else:
 		_open_speed_unlock()
 
 func _set_speed(multiplier: int) -> bool:
-	if not run.speed_allowed(multiplier):
+	if not _speed_allowed(multiplier):
 		return false
 	speed = multiplier
 	if not developer_session:
@@ -1855,71 +1840,18 @@ func _set_speed(multiplier: int) -> bool:
 	return true
 
 func _open_speed_unlock() -> void:
-	var price := speed_services.localized_price()
-	if price.is_empty():
-		price = "$9.99 target price"
-	var card := _confirmation("Unlock Speed ×3", "Speed ×2 %s. An ad unlocks ×3 for this campaign, or purchase a permanent unlock." % (
-		"is available" if run.speed_allowed(2) else "unlocks after clearing Stage 5"), Vector2(650, 370))
-	var feedback := UI.label("", 19, UI.MUTED)
-	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(card, feedback, 32, 287, 588, 58)
-	var ad := button(card, "Watch Advertisement", _request_speed.bind("reward", feedback), 32, 164, 255, "gold")
-	var buy := button(card, "Permanent Unlock · " + price, _request_speed.bind("purchase", feedback), 299, 164, 320, "gold")
-	ad.disabled = not run.active or not speed_services.rewarded_available()
-	buy.disabled = not speed_services.billing_available()
-	buy.add_theme_font_size_override("font_size", 17)
-	if speed_services.billing_available():
-		button(card, "Restore purchase", _request_speed.bind("restore", feedback), 299, 225, 190)
-	if ad.disabled and buy.disabled:
-		feedback.text = "Rewarded ads and billing are unavailable in this build."
-	if speed != 1:
-		button(card, "Use ×1", func(): _set_speed(1); _close(), 170, 225, 117)
-	button(card, "Cancel", _close, 32, 225, 128).grab_focus()
-
-func _request_speed(action: String, feedback: Label) -> void:
-	if speed_request_pending or developer_session:
-		return
-	var requested_run := run
-	var requested_profile := profile
-	var requested_id := run.run_id
-	var result := {}
-	speed_request_pending = true
-	match action:
-		"reward":
-			result = await speed_services.request_reward(requested_id)
-		"purchase":
-			result = await speed_services.purchase(SpeedServices.PRODUCT)
-		"restore":
-			result = await speed_services.restore(SpeedServices.PRODUCT)
-	speed_request_pending = false
-	var granted := false
-	if action == "reward":
-		if run == requested_run and run.run_id == requested_id:
-			granted = run.apply_verified_speed_reward(result)
-	elif profile == requested_profile:
-		granted = profile.apply_verified_speed_purchase(result)
-	if granted:
-		_set_speed(3)
-		if is_instance_valid(feedback) and feedback.is_inside_tree():
-			_close()
-	elif is_instance_valid(feedback):
-		feedback.text = "Speed remains locked. No verified reward or purchase was received."
+	var card := _confirmation("Premium Speed ×3", "Speed ×3 requires a permanent Premium unlock.", Vector2(560, 223))
+	button(card, "Cancel", _close, 32, 152, 128).grab_focus()
+	button(card, "Use ×1", func(): _set_speed(1); _close(), 172, 152, 128)
 
 func _combat_delta(delta: float) -> float:
-	return minf(delta, 0.25) * (speed if run.speed_allowed(speed) else 1) * (2.0 / 3.0)
+	return minf(delta, 0.25) * (speed if _speed_allowed(speed) else 1) * (2.0 / 3.0)
 
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
-	if speed == 3 and not run.speed_allowed(3):
-		_refresh_battle_controls()
-	if menu_glow != null:
-		if Visuals.decorative():
-			menu_clock = fposmod(menu_clock + delta, TAU * 100.0)
-			menu_glow.set_shader_parameter("phase", menu_clock * 1.3)
-		menu_glow.set_shader_parameter("strength", 1.0 if Visuals.decorative() else 0.0)
 	if not is_instance_valid(overlay):
 		field.animate(delta)
 	if battle == null or paused:
@@ -1999,7 +1931,7 @@ func _settle() -> void:
 			relic_finish_time = maxf(relic_finish_time, unit.get("visual_revive_at", -INF) + TacticalArt.duration("phoenix_revival") - battle.elapsed)
 		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
 		var death_tail := 0.0 if unit.friendly else Battle.CombatAnimation.DEATH_TIME
-		if unit.hp <= 0 and death_age < death_tail and not Battle.CombatAnimation.actor_for(unit).is_empty():
+		if unit.hp <= 0 and death_age < death_tail and unit.has("definition") and unit.get("art_id", "") in Battle.CombatAnimation.ENEMY_DEATH_TAIL:
 			relic_finish_time = maxf(relic_finish_time, death_tail - death_age)
 	if not battle.skill_events.is_empty():
 		var skill_age: float = battle.elapsed - battle.skill_events.back().time
@@ -2010,6 +1942,7 @@ func _settle() -> void:
 	for event: Dictionary in battle.skill_events:
 		if field.SKILL_VFX.has(event.effect) and not event.get("nature_arrow", false):
 			relic_finish_time = maxf(relic_finish_time, event.time + Battle.SPECIAL_VFX_TIME - battle.elapsed)
+	relic_finish_time = maxf(relic_finish_time, battle.advanced_fx.tail(battle.elapsed))
 	if relic_finish_time > 0.0:
 		pause_button.disabled = true
 		quit_button.disabled = true
@@ -2026,7 +1959,7 @@ func _finish_battle() -> void:
 	run.preparation_locked = false
 	field.battle = null
 	field.release_combat_art()
-	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
+	status("Wave cleared. Rewards saved." if won else ("No lives remaining." if not run.active else "Stage lost. One life spent. Your formation is ready to retry."))
 	refresh()
 	cascade_label.text = ""
 	_clear_wave_announcement()
@@ -2053,7 +1986,6 @@ func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
-		field.structure_to_place = ""
 		relic_shop_panel.mark_stock_seen()
 		if not run.acknowledge_shop_stock():
 			status("New stock could not be marked as seen.")
@@ -2100,7 +2032,6 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
-	menu_glow = null
 	if relic_shop_panel != null:
 		relic_shop_panel.close_shop()
 	growth_dialog = false
@@ -2163,11 +2094,9 @@ func _main_menu(message := "") -> void:
 	var menu := _menu_overlay()
 	var art := Art.premium_texture("menu/main_menu.webp")
 	var backdrop := Art.image(art if art != null else Art.SANCTUM, true)
-	if art != null:
-		menu_glow = ShaderMaterial.new()
-		menu_glow.shader = MenuGlow
-		backdrop.material = menu_glow
 	place(menu, backdrop, 0, 0, DESIGN.x, DESIGN.y)
+	if art != null:
+		place(menu, MenuMotion.new(), 0, 0, DESIGN.x, DESIGN.y)
 	var rail := premium_panel(menu, Rect2(50, 50, 510, 980), "panel_background", Vector2(27, 21), true, Color("#65546e"))
 	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
 	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
@@ -2604,7 +2533,7 @@ func _results() -> void:
 	place(card, title, 30, 24, 750, 68)
 	var campaign_detail := "%s  ·  %s" % [run.chapter_name(), run.difficulty]
 	if not won:
-		campaign_detail += "  ·  " + ("No lives remaining" if run.lives == 0 else "%s defeat ends the run" % run.wave_kind())
+		campaign_detail += "  ·  No lives remaining"
 	var campaign := UI.label(campaign_detail, 23, UI.IVORY)
 	campaign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(card, campaign, 30, 92, 750, 36)

@@ -81,7 +81,7 @@ func _rects(items: Array[Control]) -> Array[Rect2]:
 func _watchtower_holes() -> Array[Rect2]:
 	var field: Control = screen.field
 	var to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
-	return [to_guide * field.hero_guide_bounds(watchtower_archer), to_guide * field.watchtower_drop_bounds()]
+	return [to_guide * field.hero_guide_bounds(watchtower_archer), to_guide * field.watchtower_cabin_bounds()]
 
 func _input(event: InputEvent) -> void:
 	if watchtower_archer >= 0:
@@ -122,17 +122,17 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if current.is_empty():
 		return
+	if watchtower_archer >= 0:
+		if not screen.field.dragging:
+			var anchors := _watchtower_holes()
+			draw_rect(anchors[0], UI.GOLD, false, 3)
+			_draw_drag_arrow(anchors[0].get_center(), anchors[1].get_center())
+		return
 	var remaining: Array[Rect2] = []
 	if not screen.absorption_shade.visible:
 		remaining.append(Rect2(Vector2.ZERO, size))
 	var holes := _rects(targets + readable)
-	if watchtower_archer >= 0:
-		holes = _watchtower_holes()
-		if screen.field.dragging:
-			var field: Control = screen.field
-			var to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
-			holes.append(to_guide * field.drag_guide_bounds())
-	elif absorption_pair.x >= 0:
+	if absorption_pair.x >= 0:
 		holes = _rects(readable)
 		var field: Control = screen.field
 		var field_to_guide := get_global_transform_with_canvas().affine_inverse() * field.get_global_transform_with_canvas()
@@ -154,12 +154,6 @@ func _draw() -> void:
 	for rect: Rect2 in remaining:
 		if rect.has_area():
 			draw_rect(rect, Color("#090611a6"))
-	if watchtower_archer >= 0:
-		for hole: Rect2 in holes.slice(0, 2):
-			draw_rect(hole, UI.GOLD, false, 3)
-		if not screen.field.dragging:
-			_draw_drag_arrow(holes[0].get_center(), holes[1].get_center())
-		return
 	if absorption_pair.x >= 0:
 		if not screen.field.dragging:
 			_draw_absorption_path()

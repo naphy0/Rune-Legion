@@ -47,6 +47,8 @@ var army_ranged_damage := 0.0
 var enemy_speed := 0.0
 var enemy_magic := 0.0
 var healing_factor := 1.0
+const AdvancedEffects := preload("res://game/components/assignment4_effects.gd")
+var advanced_fx := AdvancedEffects.new()
 var ability_events: Array[Dictionary] = []
 var reinforcements: Array[Dictionary] = []
 
@@ -120,7 +122,8 @@ func _build_legacy_encounter(run: Run) -> void:
 			"defense": float(opening.get("defense", 19.0)) * scale, "range": 280.0 if ranged else 66.0,
 			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
 			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {},
-			"elite": elite, "essence_reward": run.enemy_essence(leader, elite)
+			"elite": elite, "essence_reward": run.enemy_essence(leader, elite),
+			"art_id": ("forest_guardian" if boss else "judgment") if leader else ("sorcerer" if ranged else "warrior")
 		})
 
 func _build_encounter(run: Run) -> void:
@@ -240,16 +243,20 @@ func _enemy_ability(unit: Dictionary) -> void:
 	if ability in ["area", "curse", "sandstorm", "freeze"] or (ability == "phase" and phase > 0):
 		radius = 145.0 if ability == "area" else 210.0
 	var notice := {"ability": ability, "text": names[ability], "unit": unit, "phase": phase,
-		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + 0.9}
+		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + CombatAnimation.ABILITY_WARNING_TIME}
 	# The event holds the caster for rendering; the caster's warning holds only cast data.
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
 	CombatAnimation.aim(unit, Vector2(unit.position).direction_to(target.position))
+	unit.visual_cast_direction = CombatAnimation.direction(unit)
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
 	_audio("boss_impact")
 	unit.visual_cast_at = elapsed
+	var cue := AdvancedEffects.hostile(unit, AdvancedEffects.Cue.RELEASE, int(cast.get("phase", 0)))
+	if not cue.is_empty():
+		advanced_fx.add(cue, elapsed, cast.point, unit if cast.ability == "regrow" else {})
 	match cast.ability:
 		"summon", "regrow", "curse":
 			if cast.ability == "regrow":
@@ -263,6 +270,8 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 					other.hp = other.max_hp * 0.35
 					other.visual_revive_at = elapsed
 					other.enemy_revived = true
+					if unit.get("art_id") == "necromancer":
+						advanced_fx.add("necromancer_revive", elapsed, other.position, other)
 					break
 		"phase":
 			if cast.phase == 0:
@@ -287,10 +296,14 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 			other.weakened_until = elapsed + 4.5
 		if other.hp > 0.0:
 			tactical.cleanse(self, other)
+			if unit.get("art_id") == "frost_dragon" and elapsed < other.get("chilled_until", 0.0):
+				advanced_fx.add("frost_dragon_chilled", elapsed, other.position, other, Vector2.INF, other.chilled_until - elapsed, "chill")
 
 func _shield_enemy(unit: Dictionary) -> void:
 	unit.enemy_shield_until = elapsed + 3.0
 	unit.enemy_shield = unit.max_hp * 0.16
+	advanced_fx.add(AdvancedEffects.hostile(unit, AdvancedEffects.Cue.BARRIER, unit.get("phase", 0)),
+		elapsed, unit.position, unit, Vector2.INF, unit.enemy_shield_until - elapsed, "barrier")
 
 func _summon_enemy(unit: Dictionary) -> void:
 	if units.filter(func(other): return not other.friendly and other.hp > 0).size() + reinforcements.size() >= 12:
@@ -298,9 +311,10 @@ func _summon_enemy(unit: Dictionary) -> void:
 	var offset := Vector2(45, 48 if int(unit.ability_uses) % 2 == 0 else -48)
 	var definition: Dictionary = Run.Campaign.DATA.archetypes.warrior.duplicate()
 	definition.name = unit.definition.get("summon_name", "Reinforcement")
-	reinforcements.append(_enemy(definition, units.size() + reinforcements.size(),
-		(Vector2(unit.position) + offset).clamp(Vector2(70, 92), FIELD - Vector2(70, 74)),
+	var position := (Vector2(unit.position) + offset).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
+	reinforcements.append(_enemy(definition, units.size() + reinforcements.size(), position,
 		unit.max_hp * 0.22, unit.attack * 0.45, unit.defense * 0.55, 0))
+	advanced_fx.add(AdvancedEffects.hostile(unit, AdvancedEffects.Cue.ARRIVAL, unit.get("phase", 0)), elapsed, position)
 
 static func special_effect_end(event: Dictionary) -> float:
 	if event.get("nature_arrow", false) or event.get("visual_action") == "chain" or event.get("healed", false):
@@ -311,6 +325,7 @@ func advance(dt: float) -> void:
 	if finished:
 		return
 	elapsed += dt
+	advanced_fx.prune(elapsed)
 	for index in range(ability_events.size() - 1, -1, -1):
 		var warning := ability_events[index]
 		if elapsed > warning.due + 0.45 or warning.unit.hp <= 0:
@@ -399,8 +414,13 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		unit.position = (origin + movement.limit_length() * float(unit.motion) * dt).clamp(
 			Vector2(70, 92), FIELD - Vector2(70, 74))
 		if unit.position != origin:
+			if not unit.friendly:
+				var displacement := origin.direction_to(unit.position)
+				unit.visual_walk_direction = displacement if absf(displacement.x) > 0.001 else CombatAnimation.direction(unit)
 			if elapsed - unit.get("visual_move_at", -INF) > CombatAnimation.MOVE_GRACE:
 				unit.visual_walk_started = elapsed
+				if unit.friendly and unit.display_name in ["Shadowblade", "Shadow Reaper"]:
+					advanced_fx.add("assassin_shadow_step", elapsed, origin, unit)
 			unit.visual_move_at = elapsed
 		return
 	if elapsed >= unit.get("jester_due", INF):
@@ -427,6 +447,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var ranged: bool = unit.range > 100
 	unit.visual_action = "heal" if healing else ("cast" if unit.kind in ["Mage", "Healer"] else ("ranged" if ranged else "melee"))
 	unit.visual_action_at = elapsed
+	if not unit.friendly:
+		unit.visual_attack_direction = CombatAnimation.direction(unit)
 	unit.erase("visual_special_at")
 	if unit.get("visual_bow_special", false):
 		unit.visual_special_at = elapsed
@@ -436,6 +458,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var impact_delay := CombatAnimation.PROJECTILE_TIME if shot else 0.0
 	var impact := "magic_impact" if unit.visual_action == "cast" or unit.kind == Jester.CLASS else ("arrow_impact" if shot else "")
 	var visual_duration := CombatAnimation.action_duration(unit)
+	var advanced_arrow := ""
 	if healing:
 		var offered: float = float(unit.attack) * 0.70 * (1.0 + unit.modifiers.get("heal", 0.0) + unit.modifiers.get("mending", 0.0) + unit.modifiers.get("sacred_light", 0.0))
 		if unit.friendly:
@@ -447,6 +470,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			tactical.overheal(self, target, offered - amount)
 		target.hp += amount
 		if amount > 0.0:
+			var heal_art := AdvancedEffects.heal(unit)
+			advanced_fx.add(heal_art, elapsed, end, target, origin if heal_art == "healer_oracle_thread" else Vector2.INF)
 			record_healing(target, amount)
 			_audio("heal")
 			_skill_feedback(unit, "mending")
@@ -497,12 +522,29 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 			tactical.primary_followup(self, unit, target, primary_amount, ranged)
 		relics.on_attack(self, unit, target, primary_amount, actual, ranged)
 		if actual > 0.0:
+			if shot:
+				advanced_arrow = AdvancedEffects.arrow(unit)
+			if unit.friendly:
+				var skills: Dictionary = unit.get("unit_skills", {})
+				if unit.kind == "Knight" and skills.has("forge_edge"):
+					advanced_fx.add("knight_forge_crest", elapsed + impact_delay, end, target)
+				elif unit.kind == "Assassin":
+					if pierce > 0.0 and target.defense > 0.0:
+						advanced_fx.add("assassin_pierce_notch", elapsed + impact_delay, end, target)
+					if unit.display_name in ["Phantom", "Night Phantom"]:
+						advanced_fx.add("assassin_phantom_edge", elapsed + impact_delay, end, target)
+				elif unit.kind == "Mage" and unit.display_name in ["Flamecaller", "Inferno Archmage"]:
+					advanced_fx.add("mage_flamecaller_strike", elapsed + impact_delay, end, target)
 			if buildup > 0.0:
 				_skill_feedback(unit, "buildup", impact_delay, target)
+			if unit.friendly and unit.kind == "Mage" and unit.visual_stage > 0 and unit.modifiers.get("strike", 0.0) > 0.0:
+				unit.visual_special_at = elapsed
 			_skill_feedback(unit, "strike", impact_delay, target)
 			if opening > 0.0:
 				_skill_feedback(unit, "opening_strike", impact_delay, target)
 			if pierce > 0.0 and target.defense > 0.0:
+				if unit.friendly and unit.kind == "Assassin" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "pierce", impact_delay, target)
 			var healed := minf(unit.max_hp - unit.hp, actual * (unit.modifiers.get("mending", 0.0) + unit.modifiers.get("vampirism", 0.0)) * tactical.healing_multiplier())
 			if healed > 0.0:
@@ -516,6 +558,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		var chain: float = primary_amount * unit.modifiers.get("chain", 0.0)
 		if chain + transfer > 0.0 and _chain(unit, target, end, chain + transfer):
 			if chain > 0.0:
+				if unit.friendly and unit.kind == "Mage" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "chain")
 			if transfer > 0.0:
 				_skill_feedback(unit, "transfer")
@@ -536,11 +580,23 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		if push > 0 and target.hp > 0:
 			target.position = (end + origin.direction_to(end) * push).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
 			if target.position != end:
+				var push_art := ""
+				if unit.friendly and unit.kind == "Knight":
+					push_art = "knight_guardian_rebuff"
+				elif unit.friendly and unit.kind == "Tank":
+					if unit.display_name in ["Rune Sentinel", "Titan Sentinel"]:
+						push_art = "tank_sentinel_quake"
+					elif unit.get("unit_skills", {}).has("stone_rebuff"):
+						push_art = "tank_stone_rebuff"
+				advanced_fx.add(push_art, elapsed + impact_delay, end, {}, origin)
+				if unit.friendly and unit.kind == "Tank" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "push")
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
 		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,
 		"source": unit, "target": target, "nature_arrow": unit.get("visual_bow_special", false),
-		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0})
+		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0,
+		"advanced_arrow": advanced_arrow, "tower_shot": occupied and shot})
 
 func _jester_special(unit: Dictionary) -> void:
 	var cast: Dictionary = unit.jester_cast
@@ -556,8 +612,12 @@ func _jester_special(unit: Dictionary) -> void:
 		return center.distance_squared_to(a.position) < center.distance_squared_to(b.position))
 	var duration: float = card.get("duration", 0.0)
 	_audio("magic_cast")
+	var card_art: String = AdvancedEffects.JESTER.get(unit.display_name, "")
+	if unit.visual_stage == 0:
+		card_art = "jester_golden_deck" if support else ("jester_crimson_deck" if card.has("damage") else "jester_violet_deck")
+	advanced_fx.add(card_art, elapsed, center, unit if support else {})
 	effects.append({"from": unit.position, "to": center, "age": 0.0, "heal": false, "ranged": false,
-		"amount": 0, "jester_burst": card.get("color", Color("#ffdb76") if support else Color("#c28dff"))})
+		"amount": 0, "advanced_burst": card_art, "jester_burst": card.get("color", Color("#ffdb76") if support else Color("#c28dff"))})
 	for other: Dictionary in recipients.slice(0, int(card.get("limit", recipients.size()))):
 		if support:
 			other.jester_haste = Vector2(float(card.haste) * power, elapsed + duration)
@@ -645,6 +705,8 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		_audio("protection", impact_delay)
 	if guarding:
 		target.visual_guard_at = elapsed + impact_delay
+		if target.get("display_name") in ["Iron Guardian", "Iron Fortress"]:
+			advanced_fx.add("tank_iron_guard_cap", target.visual_guard_at, target.position, target)
 	if actual > 0.0:
 		var cue := impact_cue
 		if cue.is_empty():
@@ -686,6 +748,7 @@ func _skill_feedback(unit: Dictionary, effect: String, delay := 0.0, target: Dic
 			skill_events.append({"name": definition.name, "position": target.get("position", unit.position),
 				"target": target, "slot": unit.slot, "time": elapsed + delay, "effect": effect,
 				"nature_arrow": effect == "opening_strike" and unit.get("visual_bow_special", false),
+				"advanced_impact": (unit.kind == "Knight" and id == "forge_edge") or (unit.kind == "Assassin" and effect == "pierce"),
 				"visual_duration": CombatAnimation.action_duration(unit)})
 
 func _chain(source: Dictionary, primary: Dictionary, origin: Vector2, amount: float) -> bool:
@@ -700,9 +763,19 @@ func _chain(source: Dictionary, primary: Dictionary, origin: Vector2, amount: fl
 			distance = gap
 	if closest.is_empty():
 		return false
-	_damage(closest, amount)
+	var actual := _damage(closest, amount)
+	var chain_art := ""
+	if actual > 0.0 and source.friendly:
+		if source.kind == "Knight" and source.display_name in ["Rune Blademaster", "Sword Emperor"]:
+			chain_art = "knight_blademaster_chain"
+		elif source.kind == "Mage" and source.modifiers.get("chain", 0.0) > 0.0:
+			if source.get("unit_skills", {}).has("echo_thread"):
+				chain_art = "mage_echo_sigil"
+			elif source.display_name in ["Arcanist", "Archmage"]:
+				chain_art = "mage_arcanist_chain"
+		advanced_fx.add(chain_art, elapsed, closest.position, closest, origin)
 	effects.append({"from": origin, "to": closest.position, "amount": roundi(amount),
-		"heal": false, "ranged": true, "visual_action": "chain", "source": source, "target": closest,
+		"heal": false, "ranged": true, "visual_action": "chain", "source": source, "target": closest, "advanced_chain": chain_art,
 		"visual_duration": CombatAnimation.action_duration(source), "age": 0.0})
 	return true
 

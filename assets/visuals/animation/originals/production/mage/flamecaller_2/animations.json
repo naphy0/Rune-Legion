@@ -1,0 +1,294 @@
+{
+  "anchor": [
+    0,
+    0
+  ],
+  "baked_scale": 1.35,
+  "animations": {
+    "idle": {
+      "loop": true,
+      "duration_ms": [
+        180,
+        180,
+        180,
+        180,
+        180,
+        180,
+        180,
+        180
+      ],
+      "frame_paths": [
+        "frames/idle/00.webp",
+        "frames/idle/01.webp",
+        "frames/idle/02.webp",
+        "frames/idle/03.webp",
+        "frames/idle/04.webp",
+        "frames/idle/05.webp",
+        "frames/idle/06.webp",
+        "frames/idle/07.webp"
+      ],
+      "frame_origins": [
+        [
+          -63.224,
+          -146.0
+        ],
+        [
+          -65.645,
+          -146.0
+        ],
+        [
+          -67.354,
+          -146.0
+        ],
+        [
+          -67.0,
+          -146.0
+        ],
+        [
+          -67.354,
+          -146.0
+        ],
+        [
+          -66.5,
+          -145.0
+        ],
+        [
+          -61.341,
+          -145.0
+        ],
+        [
+          -59.953,
+          -145.0
+        ]
+      ]
+    },
+    "walk": {
+      "loop": true,
+      "duration_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "frame_paths": [
+        "frames/walk/00.webp",
+        "frames/walk/01.webp",
+        "frames/walk/02.webp",
+        "frames/walk/03.webp",
+        "frames/walk/04.webp",
+        "frames/walk/05.webp",
+        "frames/walk/06.webp",
+        "frames/walk/07.webp"
+      ],
+      "frame_origins": [
+        [
+          -65.411,
+          -144.0
+        ],
+        [
+          -64.879,
+          -144.0
+        ],
+        [
+          -64.879,
+          -144.0
+        ],
+        [
+          -69.328,
+          -143.0
+        ],
+        [
+          -66.442,
+          -146.0
+        ],
+        [
+          -63.2,
+          -139.0
+        ],
+        [
+          -62.844,
+          -142.0
+        ],
+        [
+          -61.454,
+          -143.0
+        ]
+      ]
+    },
+    "normal_attack": {
+      "loop": false,
+      "duration_ms": [
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120,
+        120
+      ],
+      "frame_paths": [
+        "frames/normal_attack/00.webp",
+        "frames/normal_attack/01.webp",
+        "frames/normal_attack/02.webp",
+        "frames/normal_attack/03.webp",
+        "frames/normal_attack/04.webp",
+        "frames/normal_attack/05.webp",
+        "frames/normal_attack/06.webp",
+        "frames/normal_attack/07.webp"
+      ],
+      "frame_origins": [
+        [
+          -64.287,
+          -147.0
+        ],
+        [
+          -63.57,
+          -144.0
+        ],
+        [
+          -62.254,
+          -147.0
+        ],
+        [
+          -59.99,
+          -151.0
+        ],
+        [
+          -63.27,
+          -145.0
+        ],
+        [
+          -64.707,
+          -146.0
+        ],
+        [
+          -65.756,
+          -146.0
+        ],
+        [
+          -62.919,
+          -146.0
+        ]
+      ]
+    },
+    "special_attack": {
+      "loop": false,
+      "duration_ms": [
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        140,
+        140
+      ],
+      "frame_paths": [
+        "frames/special_attack/00.webp",
+        "frames/special_attack/01.webp",
+        "frames/special_attack/02.webp",
+        "frames/special_attack/03.webp",
+        "frames/special_attack/04.webp",
+        "frames/special_attack/05.webp",
+        "frames/special_attack/06.webp",
+        "frames/special_attack/07.webp"
+      ],
+      "frame_origins": [
+        [
+          -59.977,
+          -131.0
+        ],
+        [
+          -62.411,
+          -131.0
+        ],
+        [
+          -60.752,
+          -139.0
+        ],
+        [
+          -66.044,
+          -137.0
+        ],
+        [
+          -74.18,
+          -132.0
+        ],
+        [
+          -72.653,
+          -130.0
+        ],
+        [
+          -61.931,
+          -131.0
+        ],
+        [
+          -61.331,
+          -129.0
+        ]
+      ]
+    },
+    "hit": {
+      "loop": false,
+      "duration_ms": [
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "frame_paths": [
+        "frames/hit/00.webp",
+        "frames/hit/01.webp",
+        "frames/hit/02.webp",
+        "frames/hit/03.webp",
+        "frames/hit/04.webp",
+        "frames/hit/05.webp",
+        "frames/hit/06.webp",
+        "frames/hit/07.webp"
+      ],
+      "frame_origins": [
+        [
+          -59.184,
+          -159.0
+        ],
+        [
+          -58.281,
+          -161.0
+        ],
+        [
+          -60.515,
+          -155.0
+        ],
+        [
+          -67.758,
+          -149.0
+        ],
+        [
+          -62.837,
+          -153.0
+        ],
+        [
+          -61.605,
+          -155.0
+        ],
+        [
+          -60.572,
+          -159.0
+        ],
+        [
+          -59.733,
+          -160.0
+        ]
+      ]
+    }
+  }
+}

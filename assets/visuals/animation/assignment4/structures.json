@@ -1,0 +1,58 @@
+{
+  "guardian_golem": {
+    "pivot": [
+      166.5,
+      272
+    ],
+    "size": [
+      166.5,
+      137.0
+    ],
+    "dimensions": [
+      333,
+      274
+    ]
+  },
+  "guardian_totem": {
+    "pivot": [
+      91.5,
+      278
+    ],
+    "size": [
+      91.5,
+      140.0
+    ],
+    "dimensions": [
+      183,
+      280
+    ]
+  },
+  "arcane_circle": {
+    "pivot": [
+      129.0,
+      160
+    ],
+    "size": [
+      129.0,
+      81.0
+    ],
+    "dimensions": [
+      258,
+      162
+    ]
+  },
+  "astral_rift": {
+    "pivot": [
+      96.5,
+      248
+    ],
+    "size": [
+      96.5,
+      125.0
+    ],
+    "dimensions": [
+      193,
+      250
+    ]
+  }
+}

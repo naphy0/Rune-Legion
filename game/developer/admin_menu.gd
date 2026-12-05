@@ -450,12 +450,10 @@ func _progression(parent: Control) -> void:
 	var new_lives := _number(lives, 1, 99, maxi(1, _run().lives) if _run() != null else 5)
 	_button(lives, "Set lives", _set_lives.bind(new_lives))
 	free_spins = _toggle(lives, "Unlimited free spins", _run() != null and _run().unlimited_spins, _set_free_spins)
-	_label(parent, "Speed test entitlements", 25)
+	_label(parent, "Battle speed", 25)
 	var speeds := _row(parent)
-	_button(speeds, "Unlock ×2", _test_speed.bind("two"))
-	_button(speeds, "Grant temporary ×3", _test_speed.bind("temporary"))
-	_button(speeds, "Grant permanent ×3", _test_speed.bind("permanent"))
-	_button(speeds, "Reset speed progression", _test_speed.bind("reset"))
+	for multiplier in [1, 2, 3]:
+		_button(speeds, "Set ×%d" % multiplier, _test_speed.bind(multiplier))
 	_label(parent, "Campaign and research", 25)
 	var research := _row(parent)
 	_button(research, "Unlock all maps and difficulties", _unlock_maps)
@@ -497,27 +495,9 @@ func _currency(currency: OptionButton, input: SpinBox, add: bool) -> void:
 			run.shop.state.essence = mini(1000000000, amount + (int(run.shop.state.essence) if add else 0))
 		_result(run.save_edit(before), kind + " saved.")
 
-func _test_speed(action: String) -> void:
-	if not _prep():
-		return
-	var run := _run()
-	var player := _profile()
-	var ok := false
-	match action:
-		"two":
-			ok = player.set_test_speeds(true, player.speed_three_unlocked)
-		"permanent":
-			ok = player.set_test_speeds(player.speed_two_unlocked, true)
-		"temporary":
-			ok = run.apply_verified_speed_reward({"status": "verified", "run_id": run.run_id})
-		"reset":
-			var before := run.snapshot().duplicate(true)
-			run.speed_reward_until = 0
-			ok = run.save_edit(before) and player.set_test_speeds(false, false)
-			if ok:
-				sandbox._set_speed(1)
-	sandbox._refresh_battle_controls()
-	_result(ok, "Sandbox speed entitlements saved.")
+func _test_speed(multiplier: int) -> void:
+	if is_instance_valid(sandbox):
+		_result(sandbox._set_speed(multiplier), "Sandbox speed set to ×%d." % multiplier)
 
 func _set_lives(input: SpinBox) -> void:
 	if not _prep():
@@ -772,6 +752,9 @@ func _animations(parent: Control) -> void:
 		for tier in paths.size():
 			for branch: Dictionary in paths[tier]:
 				_add_appearance(kind, branch.name, tier + 1, quick if kind in ["Knight", "Archer"] else null)
+	for group: Dictionary in [Campaign.DATA.archetypes, Campaign.DATA.bosses]:
+		for id: String in group:
+			_add_choice(preview_appearance, group[id].name, {"art_id": id})
 	preview_appearance.select(0)
 	quick.select(0)
 	quick.item_selected.connect(func(index: int):
@@ -804,7 +787,7 @@ func _add_appearance(kind: String, name: String, stage: int, quick: OptionButton
 func _show_pose(next: String) -> void:
 	var look: Dictionary = _choice(preview_appearance)
 	pose = next
-	preview.show_pose(look, "ranged" if look["class"] == "Archer" and next == "melee" else next)
+	preview.show_pose(look, "ranged" if look.get("class") == "Archer" and next == "melee" else next)
 
 func _audio_preview(parent: Control) -> void:
 	_label(parent, "Preview supplied audio", 25)

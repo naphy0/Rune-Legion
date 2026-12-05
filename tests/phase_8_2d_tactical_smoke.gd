@@ -154,8 +154,10 @@ func _position_and_structures() -> void:
 	near(battle.tactical.structure("guardian_totem").hp, 400.0, "Totem HP")
 	near(battle.tactical.structure("guardian_golem").hp, 500.0, "Golem HP")
 	near(battle.tactical.structure("astral_rift").hp, 450.0, "Rift HP")
-	near(battle.tactical.attack_speed_factor(mage), 1.25, "Circle and Rift attack speed")
+	near(battle.tactical.attack_speed_factor(mage), 1.15, "Circle attack speed")
+	mage.position = battle.tactical.structure("astral_rift").position
 	near(battle.tactical.primary_bonus(mage, foe, 0.0), 0.12, "Rift boosts primary damage in its radius")
+	mage.position = battle.tactical.structure("guardian_totem").position
 	near(battle.tactical.guard_multiplier(mage, 0.0, false), 0.88, "Totem protection aura")
 	var golem: Dictionary = battle.tactical.structure("guardian_golem")
 	foe.position = Vector2(golem.position) + Vector2(25, 0)
@@ -174,6 +176,7 @@ func _position_and_structures() -> void:
 	battle.elapsed = 4.0
 	battle.tactical.update(battle)
 	near(foe.hp, before, "Destroyed golem stops attacking")
+	foe.position = Vector2(mage.position) + Vector2(50, 0)
 	var second := foe.duplicate(true)
 	second.position += Vector2(50, 0)
 	battle.units.append(second)
@@ -225,15 +228,17 @@ func _final_transactions() -> void:
 			run.shop.state.stock = [{"id": id, "sold": false}, {"id": "shield_wall", "sold": false}, {"id": "phoenix_egg", "sold": false}]
 			check(run.buy_relic(0) and not run.buy_relic(0) and run.shop.level(id) == rank, "Buy and upgrade " + id)
 			check("%d" not in run.shop.describe(id, rank), "Description renders for " + id)
-		var placed := Run.default_deployment(0) + Vector2(16, 0)
 		if run.shop.definition(id).get("structure", false):
-			check(run.place_tactical_structure(id, Run.default_deployment(0)) and run.place_tactical_structure(id, placed),
-				"Place and move " + id)
+			var structure: Variant = Battle.new(run).tactical.structure(id)
+			check(structure != null and structure.position == Run.FIXED_STRUCTURES[id], "Auto-deploy " + id)
+			# Legacy checkpoints may still carry coordinates from the placement tool.
+			run.shop.state.slots[run.shop.slot_of(id)].position = [0.1, 0.1]
+			check(run.save(), "Write legacy position " + id)
 		var restored := Run.new(run.profile, path, false)
 		check(restored.resumed_checkpoint and restored.shop.level(id) == run.shop.max_rank(id), "Restore " + id)
 		if run.shop.definition(id).get("structure", false):
 			var structure: Variant = Battle.new(restored).tactical.structure(id)
-			check(structure != null and Vector2(structure.position).is_equal_approx(placed), "Restore moved position " + id)
+			check(structure != null and structure.position == Run.FIXED_STRUCTURES[id], "Restore automatic position " + id)
 		var slot := run.shop.slot_of(id)
 		var before: int = run.shop.state.essence
 		var refund := run.shop.refund(slot)

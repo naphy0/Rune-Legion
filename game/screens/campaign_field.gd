@@ -21,8 +21,6 @@ const Display := preload("res://game/components/unit_display.gd")
 signal picked(slot: int)
 signal deployed(key: String, point: Vector2)
 signal watchtower_dropped(key: String)
-signal structure_placed(id: String, point: Vector2)
-var structure_to_place := ""
 signal absorption_dropped(donor: String, target: String, destination: Vector2)
 signal absorption_hover(donor: String, target: String)
 
@@ -32,8 +30,9 @@ const FRIENDLY_SCALE := 1.24
 const COMBATANT_VISUAL_SCALE := 1.2
 const SPRITE_EXTENT := 108.0
 const STRUCTURE_FOOT_OFFSET := Vector2(0, 21)
-const TOWER_ART_SCALE := 0.325
-const TOWER_ARCHER_SCALE := 0.60
+const TOWER_ART_SCALE := 0.285
+const TOWER_ARCHER_SCALE := 0.43
+const TOWER_DROP_SCALE := 1.5
 const TOWER_CABIN_ART_BOUNDS := Rect2(192, 251, 542, 313)
 const BARRICADE_ART_SCALE := 0.335
 const STRUCTURE_HEIGHT := {
@@ -67,19 +66,22 @@ func _hero_anchor(slot: int) -> Vector2:
 
 func _tower_platform() -> Vector2:
 	var tower: Dictionary = TacticalArt.STRUCTURES.wooden_watchtower
-	return _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower).position \
-		+ Vector2(tower.mount_anchor[0], tower.mount_anchor[1]) * TOWER_ART_SCALE
+	# Seat the Archer's head in the opening between the opaque roof and railing.
+	var cabin_pivot := Vector2(tower.mount_anchor[0], tower.mount_anchor[1] + 17.0)
+	return _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower).position + cabin_pivot * TOWER_ART_SCALE
 
-func watchtower_drop_bounds() -> Rect2:
+func watchtower_cabin_bounds() -> Rect2:
 	var bounds := _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower)
 	return Rect2(bounds.position + TOWER_CABIN_ART_BOUNDS.position * TOWER_ART_SCALE,
 		TOWER_CABIN_ART_BOUNDS.size * TOWER_ART_SCALE)
 
+func watchtower_drop_bounds() -> Rect2:
+	var cabin := watchtower_cabin_bounds()
+	var extent := cabin.size * TOWER_DROP_SCALE
+	return Rect2(cabin.get_center() - extent * 0.5, extent)
+
 func hero_guide_bounds(slot: int) -> Rect2:
 	return Rect2(_hero_anchor(slot) - Vector2(56, 116), Vector2(112, 158))
-
-func drag_guide_bounds() -> Rect2:
-	return Rect2(ground_point(drag_visual_point) - Vector2(84, 135), Vector2(168, 177))
 
 func _structure_bounds(id: String, position: Vector2) -> Rect2:
 	var art: Dictionary = TacticalArt.STRUCTURES[id]
@@ -228,9 +230,6 @@ func _gui_input(event: InputEvent) -> void:
 func _begin_pointer(index: int, point: Vector2) -> void:
 	pointer = index
 	press_point = point
-	if not structure_to_place.is_empty():
-		accept_event()
-		return
 	dragged_slot = _hit(point, -1, false, true)
 	if dragged_slot >= 0 and selected >= 0 and selected < run.army.size() and not run.unit_key(selected).is_empty():
 		var nearest := _hero_anchor(dragged_slot).distance_to(point)
@@ -318,8 +317,7 @@ func _move_pointer(point: Vector2) -> void:
 	var next := world_point(point) if absorbing or dragged_slot == run.watchtower_slot() else run.deployment_position(dragged_slot) + (point - press_point) / GROUND_SCALE
 	next = next.clamp(Run.DEPLOYMENT.position, Run.DEPLOYMENT.end)
 	tower_hover = _can_hover_tower(point)
-	# Keep the mouse/touch preview separate from the clamped deployment coordinates.
-	drag_visual_point = world_point(Vector2(watchtower_drop_bounds().end.x + 92, point.y + 42)) if tower_hover else next
+	drag_visual_point = next
 	var prior := run.deployment_position(dragged_slot) if drag_move_at == -INF else drag_point
 	if not next.is_equal_approx(prior):
 		if visual_time - drag_move_at > Motion.MOVE_GRACE:
@@ -344,11 +342,6 @@ func _can_hover_tower(point: Vector2) -> bool:
 	return (occupant < 0 or occupant == dragged_slot) and run.hero_at(dragged_slot).get("class") == "Archer"
 
 func _release_pointer(point: Vector2) -> void:
-	if not structure_to_place.is_empty():
-		cancel_pointer()
-		get_viewport().set_input_as_handled()
-		structure_placed.emit(structure_to_place, world_point(point))
-		return
 	_move_pointer(point)
 	var key := drag_key
 	var target := run.unit_key(drop_slot)
@@ -356,7 +349,7 @@ func _release_pointer(point: Vector2) -> void:
 	var was_dragging := dragging
 	var destination := drag_point
 	var tower_drop := tower_hover
-	var invalid_tower_drop := not absorbing and not tower_drop and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_drop_bounds().has_point(point)
+	var invalid_tower_drop := not absorbing and not tower_drop and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_cabin_bounds().has_point(point)
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
@@ -398,7 +391,11 @@ func preparation_units() -> Array:
 			var moving: Dictionary = unit.duplicate()
 			moving.visual_detached = true
 			moving.position = drag_visual_point if dragging else absorption_drop_position
-			if dragging:
+			if dragging and tower_hover:
+				moving.position = Run.FIXED_STRUCTURES.wooden_watchtower
+				moving.visual_tower_preview = true
+				moving.visual_direction = Vector2.RIGHT
+			elif dragging:
 				moving.visual_move_at = drag_move_at
 				moving.visual_walk_started = drag_walk_started
 				moving.visual_direction = drag_direction
@@ -420,17 +417,129 @@ func _draw_environment(texture: Texture2D, opacity: float) -> void:
 	var shown := display_size / maxf(display_size.x / native.x, display_size.y / native.y)
 	draw_texture_rect_region(texture, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown), Color(1.0, 1.0, 1.0, opacity))
 
+const AddedArt := preload("res://game/components/assignment4_art.gd")
+var added_art := AddedArt.new()
+var structure_art := AddedArt.new()
+const MAX_ADDED_EFFECTS := 12
+const STATUS_ACCENTS := ["tactical_burn_application", "tactical_poison_application", "tactical_chill_application", "frost_dragon_chilled"]
+const BARRIER_ART := ["judgment_barrier_raise", "pharaoh_barrier", "emperor_guard", "shield_bearer_barrier"]
+
+func _draw_added_clip(id: String, position: Vector2, ms: float, angle := 0.0,
+		width := 0.0, emphasis := 1.0, opacity := 1.0) -> bool:
+	var spec: Dictionary = AddedArt.COMBAT.get(id, {})
+	if spec.is_empty():
+		return false
+	var row := AddedArt.frame(spec, ms)
+	if row.is_empty():
+		return false
+	var image := added_art.texture(row[0])
+	if image == null:
+		return false
+	var display := Vector2(spec.size[0], spec.size[1]) * emphasis
+	if width > 0.0:
+		display.x = width
+	var ratio := display / Vector2(spec.canvas[0], spec.canvas[1])
+	var offset := Vector2(row[2] - spec.anchor[0], row[3] - spec.anchor[1]) * ratio
+	draw_set_transform(position, angle)
+	draw_texture_rect(image, Rect2(offset, image.get_size() * ratio), false, Color(1, 1, 1, opacity))
+	draw_set_transform(Vector2.ZERO)
+	return true
+
+func _effect_emphasis(id: String, spec: Dictionary, victim: Dictionary) -> float:
+	if id == "tactical_ricochet_tracer" or id in STATUS_ACCENTS:
+		return 1.18
+	if id.begins_with("jester_"):
+		return 1.60
+	if spec.attachment == "area":
+		return 1.12
+	if id in BARRIER_ART:
+		return 1.12
+	if spec.attachment == "projectile":
+		return 1.35
+	var reference_height := 108.0 * _body_scale(victim) if not victim.is_empty() else 126.0
+	return clampf(reference_height * 1.20 / float(spec.size[1]), 1.08, 1.65)
+
+func _draw_added_events(ground_layer: bool) -> void:
+	if not Settings.decorative():
+		if ground_layer:
+			added_art.clear()
+		return
+	var drawn := 0
+	var time := battle.elapsed + finish_animation_time
+	var events := battle.advanced_fx.events
+	for index in range(events.size() - 1, -1, -1):
+		var event: Dictionary = events[index]
+		var spec: Dictionary = AddedArt.COMBAT[event.id]
+		if time < event.at or time >= event.until:
+			continue
+		var raised_impact: bool = spec.ground and event.id.ends_with("_impact")
+		if spec.ground != ground_layer and not (raised_impact and not ground_layer):
+			continue
+		var actor: Dictionary = event.actor
+		if event.state == "barrier" and (actor.hp <= 0.0 or actor.get("enemy_shield", 0.0) <= 0.0):
+			continue
+		if event.state == "chill" and (actor.hp <= 0.0 or time >= actor.get("chilled_until", 0.0)):
+			continue
+		var point: Vector2 = actor.get("position", event.point)
+		var feet := ground_point(point) + Vector2(0, 27)
+		var low: bool = spec.ground or event.id in STATUS_ACCENTS
+		var center := feet if low else _body_point(point, actor, Vector2(0, -54))
+		var fraction: float = (time - event.at) / (event.until - event.at)
+		var ms: float = (time - event.at) * 1000.0 if spec.loop else fraction * spec.ms
+		var angle := 0.0
+		var width := 0.0
+		if event.origin != Vector2.INF:
+			var source := ground_point(event.origin) + Vector2(0, -29)
+			var delta := center - source
+			angle = delta.angle()
+			if event.id == "tactical_ricochet_tracer":
+				center = source.lerp(center, clampf(ms / spec.ms, 0.0, 1.0))
+			elif spec.attachment == "projectile":
+				center = source.lerp(center, 0.5)
+				width = clampf(delta.length(), 32.0, float(spec.size[0]) * 1.6)
+		var emphasis := _effect_emphasis(event.id, spec, actor)
+		var opacity := 1.0
+		if raised_impact and not ground_layer:
+			# Keep the ground footprint readable through sprites for the first part of the impact.
+			opacity = 0.42 * (1.0 - smoothstep(0.16, 0.60, fraction))
+			if opacity <= 0.0:
+				continue
+		if _draw_added_clip(event.id, center, ms, angle, width, emphasis, opacity):
+			drawn += 1
+			if drawn >= MAX_ADDED_EFFECTS:
+				break
+
+func _draw_added_warning(warning: Dictionary) -> void:
+	if not Settings.decorative() or battle.elapsed >= warning.due or warning.unit.hp <= 0.0:
+		return
+	var mapping := Battle.AdvancedEffects
+	var id := mapping.hostile(warning.unit, mapping.Cue.WARNING, warning.phase)
+	if id.is_empty():
+		return
+	var spec: Dictionary = AddedArt.COMBAT[id]
+	var point: Vector2 = warning.point if spec.attachment == "area" else warning.unit.position
+	var age: float = battle.elapsed + Battle.CombatAnimation.ABILITY_WARNING_TIME - warning.due
+	var center := ground_point(point) + Vector2(0, 27)
+	var emphasis := 1.08
+	if spec.attachment != "area":
+		center = _body_point(point, warning.unit, Vector2(0, -116))
+		emphasis = 1.48
+	_draw_added_clip(id, center, age * 1000.0, 0.0, 0.0, emphasis)
+
 func release_combat_art() -> void:
 	combat_art.clear()
+	added_art.clear()
+	structure_art.clear()
 
 func _draw_premium_effects() -> void:
 	var drawn := 0
 	if not Settings.decorative():
-		if not combat_art.is_empty():
-			release_combat_art()
+		combat_art.clear()
 		return
 	for index in range(battle.relics.events.size() - 1, -1, -1):
 		var event: Dictionary = battle.relics.events[index]
+		if not event.get("assignment4", "").is_empty():
+			continue
 		var effect: String = RELIC_ART.get(event.kind, "")
 		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.44):
 			drawn += 1
@@ -465,7 +574,11 @@ func _projectile_origin(event: Dictionary) -> Vector2:
 	var socket := Vector2(44, -58) if bow_release else Vector2(31, -64)
 	if event.to.x < event.from.x:
 		socket.x = -socket.x
-	return _body_point(event.from, event.get("source", {}), socket)
+	var source: Dictionary = event.get("source", {})
+	if bow_release and event.get("tower_shot", false):
+		# The sprite is drawn at cabin scale with its feet on the platform.
+		return _tower_platform() + socket * _body_scale(source) * TOWER_ARCHER_SCALE
+	return _body_point(event.from, source, socket)
 
 func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0, point_override := Vector2.INF) -> bool:
 	var age: float = event.age - delay
@@ -512,7 +625,7 @@ func _draw() -> void:
 	_draw_environment(environment if environment != null else Art.SANCTUM, environment_opacity)
 	draw_rect(Rect2(0, 0, size.x, size.y), Color("#150f2533"))
 	var display := battle if battle != null else preview
-	if battle == null and ((dragging and not absorbing) or not structure_to_place.is_empty()):
+	if battle == null and dragging and not absorbing and not tower_hover:
 		var ground := Rect2(ground_point(Run.DEPLOYMENT.position), Run.DEPLOYMENT.size * GROUND_SCALE)
 		draw_rect(ground, Color("#b3e7c321"))
 		draw_rect(ground, Color("#b3e7c387"), false, 2)
@@ -521,7 +634,9 @@ func _draw() -> void:
 		draw_set_transform(GROUND_ORIGIN + Vector2(0, 27), 0.0, GROUND_SCALE)
 		RelicEffects.draw_ground(self, battle)
 		draw_set_transform(Vector2.ZERO)
+		_draw_added_events(true)
 		for warning: Dictionary in battle.ability_events:
+			_draw_added_warning(warning)
 			_draw_warning(warning)
 	if display != null:
 		_draw_structures(display)
@@ -538,15 +653,6 @@ func _draw() -> void:
 			_draw_special_effects(time)
 		else:
 			render_units.assign(preparation_units())
-			if tower_hover and dragging and not render_units.is_empty():
-				var ghost: Dictionary = render_units.back().duplicate()
-				ghost.position = Run.FIXED_STRUCTURES.wooden_watchtower
-				ghost.visual_tower_preview = true
-				_draw_unit(ghost, health_bars)
-				_draw_tower_foreground()
-				var cabin := watchtower_drop_bounds()
-				draw_rect(cabin, Color(UI.GOLD, 0.10))
-				draw_rect(cabin, Color(UI.GOLD, 0.94), false, 3)
 		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if not _tower_offset(unit).is_zero_approx():
@@ -571,6 +677,7 @@ func _draw() -> void:
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d / +%d LV" % [drop_preview.gain, drop_preview.conversion_gain], HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
 	if battle != null:
 		_draw_premium_effects()
+		_draw_added_events(false)
 	_draw_health_bars(health_bars)
 	if battle != null:
 		RelicEffects.draw_events(self, battle, ground_point)
@@ -613,6 +720,18 @@ func _draw_structures(display: Battle) -> void:
 			draw_set_transform(Vector2.ZERO)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
 		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
+		if AddedArt.STRUCTURES.has(item.id):
+			var dedicated: Dictionary = AddedArt.STRUCTURES[item.id]
+			var extent := Vector2(dedicated.size[0], dedicated.size[1])
+			var ratio := extent / Vector2(dedicated.dimensions[0], dedicated.dimensions[1])
+			var anchor := Vector2(dedicated.pivot[0], dedicated.pivot[1]) * ratio
+			var sprite := structure_art.texture("structures/" + item.id + "/static.webp")
+			if sprite != null:
+				draw_texture_rect(sprite, Rect2(point - anchor, extent), false)
+				if battle != null and item.hp < item.max_hp:
+					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42, 4)), Color("#241534"))
+					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
+				continue
 		var artwork := TacticalArt.structure_frame(item.id, time, item.get("visual_hit_at", -INF))
 		var texture := TacticalArt.shop_icon(item.id, spec.icon) if artwork.is_empty() else null
 		if artwork.is_empty():
@@ -640,7 +759,8 @@ func _draw_structures(display: Battle) -> void:
 			else:
 				draw_texture_rect(artwork.texture, bounds, false)
 		elif texture != null:
-			draw_texture_rect(texture, Rect2(point + Vector2(-23, -48), Vector2(46, 46)), false)
+			var icon_size := 124.0 if item.id == "guardian_totem" else 46.0
+			draw_texture_rect(texture, Rect2(point + Vector2(-icon_size * 0.5, -icon_size), Vector2.ONE * icon_size), false)
 		if battle != null and item.hp < item.max_hp:
 			draw_rect(Rect2(point + Vector2(-21, bar_offset), Vector2(42, 4)), Color("#241534"))
 			draw_rect(Rect2(point + Vector2(-21, bar_offset), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
@@ -734,12 +854,12 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	var fade := 1.0
 	var tilt := 0.0
 	var flash := Color.WHITE
-	var direction := Motion.direction(unit)
-	var facing := -1.0 if direction.x < -0.06 else 1.0
-	var stretch := Vector2.ONE
-	var actor := Motion.actor_for(unit)
 	var ghost: bool = unit.get("visual_tower_preview", false)
 	var animation := "idle" if ghost else Motion.state(unit, phase)
+	var direction := Motion.pose_direction(unit, animation)
+	var facing := -1.0 if direction.x < (-0.06 if unit.friendly else 0.0) else 1.0
+	var stretch := Vector2.ONE
+	var actor := Motion.actor_for(unit)
 	var frame := Motion.frame_for(actor, unit, animation, phase)
 	if frame.get("empty", false):
 		if not dragging or unit.slot != dragged_slot:
@@ -749,10 +869,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		var age: float = phase - unit.get("visual_death_at", -INF)
 		if not alive:
 			fade = clampf(1.0 - (age - Motion.DEATH_TIME * 0.67) / (Motion.DEATH_TIME * 0.33), 0.0, 1.0)
-			# Archer and witch have no authored death. Use a grounded fall and fade.
-			if not Motion.CLIPS[actor].has("death") and actor != "slime-boss":
-				tilt = facing * (1.0 - fade) * 0.88
-				stretch.y = lerpf(0.62, 1.0, fade)
+			tilt = facing * (1.0 - fade) * 0.88
+			stretch.y = lerpf(0.62, 1.0, fade)
 		elif animation == "revive":
 			var revived := clampf((phase - unit.visual_revive_at) / Motion.REVIVAL_TIME, 0.0, 1.0)
 			fade = lerpf(0.45, 1.0, revived)
@@ -812,7 +930,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if unit.get("jester_reserve", false):
 		flash = flash.lerp(Color("#b1a0ca"), 0.5)
 	if ghost:
-		fade *= 0.68
+		fade *= 0.85
 	var visual_factor := factor * COMBATANT_VISUAL_SCALE
 	var elevation := _tower_offset(unit)
 	var mounted := not elevation.is_zero_approx()
@@ -832,11 +950,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_set_transform(Vector2.ZERO)
 	var asset: Texture2D = frame.get("texture")
 	if asset == null:
-		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
-			"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
+		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Sprites.fallback(unit.kind, true)
 	if not unit.friendly:
-		if not asset is AtlasTexture:
-			# Dedicated enemy art faces left at rest.
+		if frame.get("faces_left", false):
 			facing *= -1.0
 		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})
@@ -857,7 +973,11 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
 		if not unit.friendly and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
-			shield_tint = Color("#e8ca83")
+			var mapping := Battle.AdvancedEffects
+			var barrier := mapping.hostile(unit, mapping.Cue.BARRIER, unit.get("phase", 0))
+			var has_barrier := Settings.decorative() and not barrier.is_empty() and battle.advanced_fx.has_state(unit, "barrier", phase)
+			if not has_barrier:
+				shield_tint = Color("#e8ca83")
 		if shield_tint.a > 0.0:
 			var radius := sprite_bounds.size.length() * 0.5 + 6.0
 			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
@@ -945,6 +1065,8 @@ static func _class_effect(event: Dictionary) -> String:
 
 func _draw_special_effects(time: float) -> void:
 	for event: Dictionary in battle.skill_events:
+		if Settings.decorative() and event.get("advanced_impact", false):
+			continue
 		var kind: String = SKILL_VFX.get(event.effect, "")
 		if kind.is_empty() or event.get("nature_arrow", false):
 			continue
@@ -952,7 +1074,7 @@ func _draw_special_effects(time: float) -> void:
 		var center := _body_point(recipient.get("position", event.position), recipient, Vector2(0, -33))
 		_draw_class_texture(kind, "special", center, time - event.time, Battle.SPECIAL_VFX_TIME, 92.0)
 	for event: Dictionary in battle.effects:
-		if Battle.special_effect_end(event) == 0.0:
+		if Battle.special_effect_end(event) == 0.0 or (Settings.decorative() and not event.get("advanced_chain", "").is_empty()):
 			continue
 		var age: float = event.age - event.get("impact_delay", 0.0)
 		if not event.heal:
@@ -1024,14 +1146,14 @@ func _draw_class_effect(kind: String, event: Dictionary, target: Vector2, age: f
 	var heading := (target - source).angle()
 	var normal_kind: String = CLASS_VFX[kind].normal.kind
 	if delay > 0.0 and age < delay:
-		_draw_class_texture(kind, "normal", source.lerp(target, age / delay), age, delay, 48.0, heading)
+		_draw_class_texture(kind, "normal", source.lerp(target, age / delay), age, delay, 63.0, heading)
 		return
 	var impact_age := age - delay
 	if normal_kind == "melee":
 		var approach := ground_point(event.from).direction_to(ground_point(event.to))
-		_draw_class_texture(kind, "normal", target - approach * 21.0, impact_age, 0.22, 78.0, approach.angle(), 0.69)
+		_draw_class_texture(kind, "normal", target - approach * 21.0, impact_age, 0.25, 91.0, approach.angle(), 0.78)
 	if not event.get("nature_arrow", false):
-		_draw_class_texture(kind, "impact", target, impact_age, 0.22, 59.0)
+		_draw_class_texture(kind, "impact", target, impact_age, 0.25, 72.0)
 
 func _draw_effect(effect: Dictionary) -> void:
 	var tint := Color("#94f4b8") if effect.heal else Color("#ffd397")
@@ -1043,6 +1165,8 @@ func _draw_effect(effect: Dictionary) -> void:
 		return
 	var target := _impact_point(effect)
 	if effect.has("jester_burst"):
+		if Settings.decorative() and not effect.get("advanced_burst", "").is_empty():
+			return
 		var color: Color = effect.jester_burst
 		var progress := clampf(age / 0.54, 0.0, 1.0)
 		color.a *= 1.0 - progress
@@ -1051,6 +1175,14 @@ func _draw_effect(effect: Dictionary) -> void:
 			var offset := Vector2.from_angle(index * TAU / 6.0 + progress) * lerpf(20.0, 92.0, progress)
 			_draw_rune_card(target + offset, offset.angle(), color)
 		return
+	var arrow: String = effect.get("advanced_arrow", "")
+	if Settings.decorative() and not arrow.is_empty() and age < delay:
+		var origin := _projectile_origin(effect)
+		var progress := age / delay
+		var clip: Dictionary = AddedArt.COMBAT[arrow]
+		if _draw_added_clip(arrow, origin.lerp(target, progress), progress * float(clip.ms),
+				(target - origin).angle(), 0.0, 1.32):
+			return
 	var kind := _class_effect(effect)
 	if not kind.is_empty():
 		_draw_class_effect(kind, effect, target, age, delay)

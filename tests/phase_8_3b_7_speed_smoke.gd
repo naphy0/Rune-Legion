@@ -2,7 +2,6 @@ extends SceneTree
 
 const Run := preload("res://game/progression/campaign_run.gd")
 const Screen := preload("res://game/screens/campaign_screen.tscn")
-const SpeedServices := preload("res://game/progression/speed_services.gd")
 const Access := preload("res://game/developer/access.gd")
 const PROFILE := "user://phase87-test-profile.json"
 const CHECKPOINT := "user://phase87-test-run.json"
@@ -32,14 +31,16 @@ func _run() -> void:
 	screen._resume_campaign()
 	check(screen.speed == 1 and run.speed_allowed(1) and not run.speed_allowed(2) and not run.speed_allowed(3),
 		"New profiles start at ×1 with higher speeds locked")
+	for wave in range(1, 6):
+		run.wave = wave
+		check(screen.speed == 1 and not screen._set_speed(2) and not screen._set_speed(3),
+			"First-clear progression runs at ×1 through Stage %d" % wave)
 	screen.speed_button.pressed.emit()
-	check(is_instance_valid(screen.overlay) and not screen._set_speed(3), "Locked ×3 exposes an unlock dialog without activation")
-	check(_button(screen.overlay, "Watch Advertisement").disabled
-		and _button(screen.overlay, "Permanent Unlock · $9.99 target price").disabled, "Unconfigured providers are visibly unavailable")
-	check((await screen.speed_services.request_reward(run.run_id)).status == "unavailable"
-		and (await screen.speed_services.purchase(SpeedServices.PRODUCT)).status == "unavailable",
-		"Production defaults never report a verified transaction")
-	await _capture("speed-unlock")
+	check(is_instance_valid(screen.overlay) and _label_contains(screen.overlay, "clearing Stage 5"),
+		"Early speed click explains the Stage 5 requirement")
+	check(screen.overlay.find_children("*", "Button", true, false).size() == 1
+		and _button(screen.overlay, "Cancel") != null, "Early speed dialog offers only Cancel")
+	await _capture("speed-before-stage-5")
 	screen._close()
 
 	run.wave = 5
@@ -63,7 +64,21 @@ func _run() -> void:
 		"Stage 5 victory persists ×2 and shows the immediate Speed lesson")
 	await _capture("speed-tutorial")
 	screen.speed_button.pressed.emit()
-	check(screen.speed == 2 and screen.tutorial.is_done(screen.Tutorial.SPEED_LESSON), "Speed action completes the lesson")
+	check(screen.speed == 2 and screen.tutorial.is_done(screen.Tutorial.SPEED_LESSON) and not is_instance_valid(screen.overlay),
+		"Speed action switches to free ×2 immediately and completes the lesson")
+	await _capture("speed-after-stage-5")
+	screen.speed_button.pressed.emit()
+	check(is_instance_valid(screen.overlay) and _label_contains(screen.overlay, "permanent Premium unlock") and screen.speed == 2,
+		"Locked ×3 shows a Premium explanation without changing speed")
+	check(screen.overlay.find_children("*", "Button", true, false).size() == 2
+		and _button(screen.overlay, "Cancel") != null and _button(screen.overlay, "Use ×1") != null,
+		"Premium dialog has no purchase or advertisement controls")
+	await _capture("speed-premium")
+	_button(screen.overlay, "Cancel").pressed.emit()
+	check(screen.speed == 2 and not is_instance_valid(screen.overlay), "Cancel keeps ×2")
+	screen.speed_button.pressed.emit()
+	_button(screen.overlay, "Use ×1").pressed.emit()
+	check(screen.speed == 1 and not is_instance_valid(screen.overlay), "Players can return to ×1 without Premium")
 	var reloaded := Run.Profile.new(PROFILE)
 	check(reloaded.speed_two_unlocked and screen.Tutorial.SPEED_LESSON in reloaded.tutorial.completed,
 		"Speed ×2 and tutorial completion survive reload")
@@ -74,16 +89,22 @@ func _run() -> void:
 	var legacy_path := "user://phase87-legacy-profile.json"
 	check(profile._write_snapshot(legacy_path, legacy)
 		and Run.Profile.new(legacy_path).speed_two_unlocked, "A pre-speed profile that reached Stage 6 receives ×2")
-	check(not run.apply_verified_speed_reward({"status": "cancelled", "run_id": run.run_id})
-		and not run.apply_verified_speed_reward({"status": "verified", "run_id": "stale"})
-		and not run.speed_allowed(3), "Cancelled or stale rewarded callbacks grant nothing")
-	check(run.apply_verified_speed_reward({"status": "verified", "run_id": run.run_id})
-		and Run.new(Run.Profile.new(PROFILE), CHECKPOINT, false).speed_allowed(3), "Verified reward lasts across resume of the same campaign")
-	run.start_campaign("whispering_forest", "Easy", true)
-	check(run.speed_allowed(2) and not run.speed_allowed(3), "Starting another campaign removes temporary ×3")
+	check(run.begin_battle(), "Write a recoverable attempt for the migration check")
+	var old_checkpoint := run.snapshot()
+	old_checkpoint.speed_reward_until = -1
+	var legacy_run_path := "user://phase85f-legacy-campaign.json"
+	check(Run.Store.write(legacy_run_path, old_checkpoint), "Write a legacy advertisement-era checkpoint")
+	var restored := Run.new(Run.Profile.new(PROFILE), legacy_run_path, false)
+	check(restored.resumed_checkpoint and restored.speed_allowed(2) and not restored.speed_allowed(3),
+		"Legacy campaign resumes and ignores the old temporary entitlement")
 	check(not profile.apply_verified_speed_purchase({"status": "verified", "product": "wrong_sku"})
-		and profile.apply_verified_speed_purchase({"status": "verified", "product": SpeedServices.PRODUCT})
-		and Run.Profile.new(PROFILE).speed_three_unlocked, "Only the verified speed SKU grants permanent ×3")
+		and profile.apply_verified_speed_purchase({"status": "verified", "product": "rune_legion_speed_x3"})
+		and Run.Profile.new(PROFILE).speed_three_unlocked, "Existing verified Premium entitlement remains permanent")
+	screen._set_speed(2)
+	screen.speed_button.pressed.emit()
+	check(screen.speed == 3 and not is_instance_valid(screen.overlay), "Premium ×3 switches offline")
+	check(run.start_campaign("whispering_forest", "Easy", true), "Restart before the shop checks")
+	screen._resume_campaign()
 	check(screen.tutorial.replay() and profile.speed_two_unlocked and profile.speed_three_unlocked,
 		"Replaying tutorials does not change earned entitlements")
 	_shop_controls(screen)
@@ -132,17 +153,16 @@ func _sandbox(screen: Control) -> void:
 	var sandbox_run: Run = sandbox.run
 	sandbox_run.start_campaign("whispering_forest", "Easy", true)
 	var original: Dictionary = screen.profile._snapshot()
-	_button(admin.sheet, "Reset speed progression").pressed.emit()
-	_button(admin.sheet, "Unlock ×2").pressed.emit()
-	check(sandbox_run.speed_allowed(2), "F12 grants ×2 to the sandbox")
-	_button(admin.sheet, "Grant temporary ×3").pressed.emit()
-	check(sandbox_run.speed_allowed(3) and not sandbox_run.profile.speed_three_unlocked, "F12 grants temporary ×3")
-	_button(admin.sheet, "Grant permanent ×3").pressed.emit()
-	check(sandbox_run.profile.speed_three_unlocked, "F12 grants permanent ×3 to the sandbox")
-	_button(admin.sheet, "Reset speed progression").pressed.emit()
-	check(not sandbox_run.speed_allowed(2) and not sandbox_run.speed_allowed(3)
-		and screen.profile._snapshot() == original, "Reset affects only sandbox speed progression")
+	for multiplier in [3, 2, 1]:
+		_button(admin.sheet, "Set ×%d" % multiplier).pressed.emit()
+		check(sandbox.speed == multiplier and is_equal_approx(sandbox._combat_delta(0.12), 0.08 * multiplier),
+			"Admin can select ×%d during Stage 1 without an entitlement" % multiplier)
+	check(not sandbox_run.profile.speed_three_unlocked and screen.profile._snapshot() == original,
+		"Admin speed selection leaves profile entitlements unchanged")
 	admin.exit_admin()
+
+func _label_contains(parent: Control, message: String) -> bool:
+	return parent.find_children("*", "Label", true, false).any(func(label): return message in label.text)
 
 func _button(parent: Control, caption: String) -> Button:
 	for button: Button in parent.find_children("*", "Button", true, false):

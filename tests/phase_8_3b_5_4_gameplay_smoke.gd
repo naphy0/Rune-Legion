@@ -105,14 +105,25 @@ func _defeats(screen: Control) -> void:
 	screen.wave_button.pressed.emit()
 	check(screen.battle != null and screen.battle != battle and run.wave == wave and run.lives == lives - 1,
 		"Fight starts a fresh attempt on the same wave after regrouping")
-	for outcome in [[wave, 1, "Wave"], [5, 3, "Judgment"], [10, 3, "Boss"], [20, 3, "Final Boss"]]:
-		var terminal := Run.new(Run.Profile.new(""), "", false)
-		terminal.profile.campaign_records[Run.Campaign.key("whispering_forest", "Easy")] = {"highest": 10, "clears": 1}
-		terminal.start_campaign("whispering_forest", "Normal")
-		terminal.wave = outcome[0]
-		terminal.lives = outcome[1]
-		check(terminal.wave_kind() == outcome[2] and terminal.begin_battle(), "Open " + str(outcome))
-		var attempt := terminal.battle_id
-		check(terminal.complete_battle(false, {}, 0, 0, attempt)
-			and terminal.result == "Defeat" and not terminal.active and terminal.lives == int(outcome[1]) - 1,
-			"Terminal defeat rule for " + str(outcome))
+	for outcome in [
+		["whispering_forest", "Normal", 1, "Wave"], ["whispering_forest", "Normal", 5, "Judgment"],
+		["whispering_forest", "Normal", 10, "Boss"], ["whispering_forest", "Normal", 20, "Final Boss"],
+		["endless", "Easy", 1, "Wave"], ["endless", "Easy", 5, "Elite"], ["endless", "Easy", 10, "Judgment"],
+	]:
+		var retry := Run.new(Run.Profile.new(""), "", false)
+		retry.profile.campaign_records[Run.Campaign.key("whispering_forest", "Easy")] = {"highest": 10, "clears": 1}
+		retry.profile.campaign_records[Run.Campaign.key("abyssal_realm", "Hard")] = {"highest": 30, "clears": 1}
+		check(retry.start_campaign(outcome[0], outcome[1]), "Start " + str(outcome))
+		retry.wave = outcome[2]
+		retry.lives = 2
+		var crystals := retry.profile.crystals
+		check(retry.wave_kind() == outcome[3] and retry.begin_battle(), "Open " + str(outcome))
+		var attempt := retry.battle_id
+		check(retry.complete_battle(false, {}, 0, 0, attempt) and retry.active and retry.lives == 1
+			and retry.wave == outcome[2] and retry.profile.crystals == crystals, "Retryable defeat " + str(outcome))
+		var retry_gold := retry.gold
+		check(retry.complete_battle(false, {}, 0, 0, attempt) and retry.lives == 1 and retry.gold == retry_gold,
+			"Duplicate defeat is idempotent " + str(outcome))
+		check(retry.begin_battle() and retry.battle_id != attempt, "New retry attempt " + str(outcome))
+		check(retry.complete_battle(false, {}, 0, 0, retry.battle_id) and retry.result == "Defeat"
+			and not retry.active and retry.lives == 0, "Only the final life ends the run " + str(outcome))
