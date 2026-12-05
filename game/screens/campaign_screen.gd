@@ -110,9 +110,6 @@ var wave_button: Button
 var pause_button: Button
 var quit_button: Button
 var quit_dialog := false
-const SpeedServices := preload("res://game/progression/speed_services.gd")
-var speed_services := SpeedServices.new()
-var speed_request_pending := false
 var speed_button: Button
 var lock_button: Button
 var inspection_absorb_button: Button
@@ -191,7 +188,7 @@ func _ready() -> void:
 			profile = run.profile
 		profile_path = profile.path
 		campaign_path = run.save_path
-	speed = 1 if developer_session or not run.speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
+	speed = 1 if developer_session or not _speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
 	add_child(ui)
 	ui.add_child(context_tooltip)
 	resized.connect(_fit)
@@ -1806,27 +1803,31 @@ func _refresh_battle_controls() -> void:
 	pause_button.modulate = UI.GOLD if paused else Color.WHITE
 	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
-	if not run.speed_allowed(speed):
+	if not _speed_allowed(speed):
 		speed = 1
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to change"
 
+func _speed_allowed(multiplier: int) -> bool:
+	return multiplier in [1, 2, 3] if developer_session else run.speed_allowed(multiplier)
+
 func _speed() -> void:
 	if speed_button.disabled or is_instance_valid(overlay):
 		return
-	if _tutorial_enabled() and profile.speed_two_unlocked and not tutorial.is_done(Tutorial.SPEED_LESSON):
+	if not _speed_allowed(2):
+		var card := _confirmation("Unlock Speed ×2", "Speed ×2 unlocks for free after clearing Stage 5.", Vector2(560, 223))
+		button(card, "Cancel", _close, 32, 152, 128).grab_focus()
+	elif speed == 1:
 		_set_speed(2)
-	elif speed == 1 and run.speed_allowed(2):
-		_set_speed(2)
-	elif speed < 3 and run.speed_allowed(3):
-		_set_speed(3)
 	elif speed == 3:
 		_set_speed(1)
+	elif _speed_allowed(3):
+		_set_speed(3)
 	else:
 		_open_speed_unlock()
 
 func _set_speed(multiplier: int) -> bool:
-	if not run.speed_allowed(multiplier):
+	if not _speed_allowed(multiplier):
 		return false
 	speed = multiplier
 	if not developer_session:
@@ -1839,66 +1840,18 @@ func _set_speed(multiplier: int) -> bool:
 	return true
 
 func _open_speed_unlock() -> void:
-	var price := speed_services.localized_price()
-	if price.is_empty():
-		price = "$9.99 target price"
-	var card := _confirmation("Unlock Speed ×3", "Speed ×2 %s. An ad unlocks ×3 for this campaign, or purchase a permanent unlock." % (
-		"is available" if run.speed_allowed(2) else "unlocks after clearing Stage 5"), Vector2(650, 370))
-	var feedback := UI.label("", 19, UI.MUTED)
-	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	place(card, feedback, 32, 287, 588, 58)
-	var ad := button(card, "Watch Advertisement", _request_speed.bind("reward", feedback), 32, 164, 255, "gold")
-	var buy := button(card, "Permanent Unlock · " + price, _request_speed.bind("purchase", feedback), 299, 164, 320, "gold")
-	ad.disabled = not run.active or not speed_services.rewarded_available()
-	buy.disabled = not speed_services.billing_available()
-	buy.add_theme_font_size_override("font_size", 17)
-	if speed_services.billing_available():
-		button(card, "Restore purchase", _request_speed.bind("restore", feedback), 299, 225, 190)
-	if ad.disabled and buy.disabled:
-		feedback.text = "Rewarded ads and billing are unavailable in this build."
-	if speed != 1:
-		button(card, "Use ×1", func(): _set_speed(1); _close(), 170, 225, 117)
-	button(card, "Cancel", _close, 32, 225, 128).grab_focus()
-
-func _request_speed(action: String, feedback: Label) -> void:
-	if speed_request_pending or developer_session:
-		return
-	var requested_run := run
-	var requested_profile := profile
-	var requested_id := run.run_id
-	var result := {}
-	speed_request_pending = true
-	match action:
-		"reward":
-			result = await speed_services.request_reward(requested_id)
-		"purchase":
-			result = await speed_services.purchase(SpeedServices.PRODUCT)
-		"restore":
-			result = await speed_services.restore(SpeedServices.PRODUCT)
-	speed_request_pending = false
-	var granted := false
-	if action == "reward":
-		if run == requested_run and run.run_id == requested_id:
-			granted = run.apply_verified_speed_reward(result)
-	elif profile == requested_profile:
-		granted = profile.apply_verified_speed_purchase(result)
-	if granted:
-		_set_speed(3)
-		if is_instance_valid(feedback) and feedback.is_inside_tree():
-			_close()
-	elif is_instance_valid(feedback):
-		feedback.text = "Speed remains locked. No verified reward or purchase was received."
+	var card := _confirmation("Premium Speed ×3", "Speed ×3 requires a permanent Premium unlock.", Vector2(560, 223))
+	button(card, "Cancel", _close, 32, 152, 128).grab_focus()
+	button(card, "Use ×1", func(): _set_speed(1); _close(), 172, 152, 128)
 
 func _combat_delta(delta: float) -> float:
-	return minf(delta, 0.25) * (speed if run.speed_allowed(speed) else 1) * (2.0 / 3.0)
+	return minf(delta, 0.25) * (speed if _speed_allowed(speed) else 1) * (2.0 / 3.0)
 
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
 	if progress_reset_pending or quit_dialog:
 		return
-	if speed == 3 and not run.speed_allowed(3):
-		_refresh_battle_controls()
 	if not is_instance_valid(overlay):
 		field.animate(delta)
 	if battle == null or paused:

@@ -45,7 +45,6 @@ var rewarded_stages := 0
 var stage_misses := 0
 var losing_streak := 0
 var preparation_locked := false
-var speed_reward_until := 0
 var save_failed := false
 var unreadable_checkpoint := false
 var resumed_checkpoint := false
@@ -118,7 +117,6 @@ func _new_attempt_id() -> String:
 	return Crypto.new().generate_random_bytes(16).hex_encode()
 
 func _reset_campaign() -> void:
-	speed_reward_until = 0
 	_initialize_campaign_rng()
 	battle_id = ""
 	battle_seed = ""
@@ -1737,7 +1735,7 @@ func snapshot() -> Dictionary:
 		"version": SAVE_VERSION, "rng_state": str(rng.state), "chapter_id": chapter_id,
 		"modifier_id": modifier_id, "wave_essence": wave_essence, "battle_id": battle_id, "battle_seed": battle_seed, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": saved_army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
-		"wave": wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages, "speed_reward_until": speed_reward_until,
+		"wave": wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages,
 		"stage_misses": stage_misses, "losing_streak": losing_streak, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
 		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "line_gold_carry": line_gold_carry, "bonuses": bonuses, "result": result, "pending": pending
@@ -1750,19 +1748,7 @@ func speed_allowed(multiplier: int) -> bool:
 		2:
 			return profile.speed_two_unlocked
 		3:
-			return profile.speed_three_unlocked or (active and (speed_reward_until == -1
-				or speed_reward_until > int(Time.get_unix_time_from_system())))
-	return false
-
-func apply_verified_speed_reward(reward: Dictionary) -> bool:
-	if not active or reward.get("status") != "verified" or reward.get("run_id") != run_id:
-		return false
-	var duration := preload("res://game/progression/speed_services.gd").REWARDED_DURATION_SECONDS
-	var previous := speed_reward_until
-	speed_reward_until = -1 if duration == 0 else int(Time.get_unix_time_from_system()) + duration
-	if save():
-		return true
-	speed_reward_until = previous
+			return profile.speed_two_unlocked and profile.speed_three_unlocked
 	return false
 
 func abandon_campaign() -> bool:
@@ -1864,9 +1850,9 @@ func _validate_run(data: Dictionary) -> bool:
 	elif chapter != Campaign.ENDLESS or mode != "Easy":
 		return false
 	data.campaign_length = limit if chapter in Campaign.CHAPTERS else 0
-	data.merge({"rewarded_stages": 0, "stage_misses": 0, "losing_streak": 0, "speed_reward_until": 0})
-	if not Profile._integer(data.speed_reward_until) or data.speed_reward_until < -1:
-		data.speed_reward_until = 0
+	data.merge({"rewarded_stages": 0, "stage_misses": 0, "losing_streak": 0})
+	# Older checkpoints may contain a now-retired temporary speed grant.
+	data.erase("speed_reward_until")
 	for field in ["rewarded_stages", "stage_misses", "losing_streak"]:
 		if not Profile._integer(data[field]) or data[field] < 0:
 			return false

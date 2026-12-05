@@ -265,7 +265,7 @@ func reset() -> bool:
 	return _commit(previous, true)
 
 func apply_verified_speed_purchase(result: Dictionary) -> bool:
-	if result.get("status") != "verified" or result.get("product") != preload("res://game/progression/speed_services.gd").PRODUCT:
+	if result.get("status") != "verified" or result.get("product") != "rune_legion_speed_x3":
 		return false
 	if speed_three_unlocked:
 		return true

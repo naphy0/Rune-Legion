@@ -32,6 +32,7 @@ const SPRITE_EXTENT := 108.0
 const STRUCTURE_FOOT_OFFSET := Vector2(0, 21)
 const TOWER_ART_SCALE := 0.285
 const TOWER_ARCHER_SCALE := 0.43
+const TOWER_DROP_SCALE := 1.5
 const TOWER_CABIN_ART_BOUNDS := Rect2(192, 251, 542, 313)
 const BARRICADE_ART_SCALE := 0.335
 const STRUCTURE_HEIGHT := {
@@ -69,16 +70,18 @@ func _tower_platform() -> Vector2:
 	var cabin_pivot := Vector2(tower.mount_anchor[0], tower.mount_anchor[1] + 17.0)
 	return _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower).position + cabin_pivot * TOWER_ART_SCALE
 
-func watchtower_drop_bounds() -> Rect2:
+func watchtower_cabin_bounds() -> Rect2:
 	var bounds := _structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower)
 	return Rect2(bounds.position + TOWER_CABIN_ART_BOUNDS.position * TOWER_ART_SCALE,
 		TOWER_CABIN_ART_BOUNDS.size * TOWER_ART_SCALE)
 
+func watchtower_drop_bounds() -> Rect2:
+	var cabin := watchtower_cabin_bounds()
+	var extent := cabin.size * TOWER_DROP_SCALE
+	return Rect2(cabin.get_center() - extent * 0.5, extent)
+
 func hero_guide_bounds(slot: int) -> Rect2:
 	return Rect2(_hero_anchor(slot) - Vector2(56, 116), Vector2(112, 158))
-
-func drag_guide_bounds() -> Rect2:
-	return Rect2(ground_point(drag_visual_point) - Vector2(84, 135), Vector2(168, 177))
 
 func _structure_bounds(id: String, position: Vector2) -> Rect2:
 	var art: Dictionary = TacticalArt.STRUCTURES[id]
@@ -346,7 +349,7 @@ func _release_pointer(point: Vector2) -> void:
 	var was_dragging := dragging
 	var destination := drag_point
 	var tower_drop := tower_hover
-	var invalid_tower_drop := not absorbing and not tower_drop and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_drop_bounds().has_point(point)
+	var invalid_tower_drop := not absorbing and not tower_drop and run.shop.slot_of("wooden_watchtower") >= 0 and watchtower_cabin_bounds().has_point(point)
 	cancel_pointer()
 	get_viewport().set_input_as_handled()
 	if was_dragging:
@@ -571,7 +574,11 @@ func _projectile_origin(event: Dictionary) -> Vector2:
 	var socket := Vector2(44, -58) if bow_release else Vector2(31, -64)
 	if event.to.x < event.from.x:
 		socket.x = -socket.x
-	return _body_point(event.from, event.get("source", {}), socket)
+	var source: Dictionary = event.get("source", {})
+	if bow_release and event.get("tower_shot", false):
+		# The sprite is drawn at cabin scale with its feet on the platform.
+		return _tower_platform() + socket * _body_scale(source) * TOWER_ARCHER_SCALE
+	return _body_point(event.from, source, socket)
 
 func _paint_combat_effect(effect: String, event: Dictionary, lifetime: float, delay := 0.0, point_override := Vector2.INF) -> bool:
 	var age: float = event.age - delay
@@ -646,10 +653,6 @@ func _draw() -> void:
 			_draw_special_effects(time)
 		else:
 			render_units.assign(preparation_units())
-			if tower_hover and dragging:
-				var cabin := watchtower_drop_bounds()
-				draw_rect(cabin, Color(UI.GOLD, 0.10))
-				draw_rect(cabin, Color(UI.GOLD, 0.94), false, 3)
 		for unit in render_units:
 			_draw_unit(unit, health_bars)
 			if not _tower_offset(unit).is_zero_approx():

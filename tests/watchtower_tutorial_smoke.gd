@@ -70,6 +70,11 @@ func _run() -> void:
 			check(screen.run.watchtower_slot() < 0 and not screen.tutorial.is_done(LESSON),
 				"An unsuccessful Knight drop does not finish the lesson")
 			var bounds: Rect2 = screen.field.watchtower_drop_bounds()
+			var cabin: Rect2 = screen.field.watchtower_cabin_bounds()
+			check(bounds.get_center().is_equal_approx(cabin.get_center()) and bounds.size.is_equal_approx(cabin.size * 1.5),
+				"The hidden drop region is centered and 50 percent larger")
+			await _drag(screen, 1, use_touch, bounds.end + Vector2(8, 8))
+			check(screen.run.watchtower_slot() == -1, "Dragging outside the hitbox never mounts")
 			for fraction in [Vector2(0.05, 0.05), Vector2(0.95, 0.05), Vector2(0.05, 0.95), Vector2(0.95, 0.95)]:
 				await _drag(screen, 1, use_touch, bounds.position + bounds.size * fraction)
 				check(screen.run.watchtower_slot() == 1 and LESSON in profile.tutorial.completed,

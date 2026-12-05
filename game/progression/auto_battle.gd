@@ -596,7 +596,7 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,
 		"source": unit, "target": target, "nature_arrow": unit.get("visual_bow_special", false),
 		"healed": healing and amount > 0.0, "visual_duration": visual_duration, "age": 0.0,
-		"advanced_arrow": advanced_arrow})
+		"advanced_arrow": advanced_arrow, "tower_shot": occupied and shot})
 
 func _jester_special(unit: Dictionary) -> void:
 	var cast: Dictionary = unit.jester_cast
