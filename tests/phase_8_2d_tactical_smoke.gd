@@ -1,6 +1,5 @@
 extends "res://tests/phase_8_2c_tactical_smoke.gd"
 
-const SandboxBattle := preload("res://game/developer/sandbox_battle.gd")
 
 const FINAL_BATCH := [
 	"phantom_cloak", "venom_mushroom", "war_drum", "frostwalker_powder", "runic_boots", "vengeance_thorn", "shattered_aegis",

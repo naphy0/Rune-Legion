@@ -2,7 +2,6 @@ extends SceneTree
 
 const Run := preload("res://game/progression/campaign_run.gd")
 const Screen := preload("res://game/screens/campaign_screen.tscn")
-const Access := preload("res://game/developer/access.gd")
 const PROFILE := "user://phase87-test-profile.json"
 const CHECKPOINT := "user://phase87-test-run.json"
 var failures := 0
@@ -110,8 +109,6 @@ func _run() -> void:
 	_shop_controls(screen)
 	await _capture("shop-dice")
 	screen._close()
-	if Access.available():
-		await _sandbox(screen)
 	screen.queue_free()
 	root.get_node("GameAudio").stop_all()
 	await create_timer(0.25).timeout
@@ -139,27 +136,6 @@ func _shop_controls(screen: Control) -> void:
 	dice.pressed.emit()
 	check(screen.run.shop.state.essence == 0 and screen.run.shop.state.rerolls == 0 and dice.tooltip_text.is_empty()
 		and "Not enough Essence" in screen.relic_shop_panel.detail_body.text, "Unaffordable touch-style dice selection displays details without spending")
-
-func _sandbox(screen: Control) -> void:
-	var event := InputEventKey.new()
-	event.keycode = KEY_F12
-	event.pressed = true
-	root.push_input(event)
-	var admin := screen.get_children().back() as CanvasLayer
-	check(admin != null and is_instance_valid(admin.get("sheet")), "F12 opens isolated developer UI")
-	if admin == null or not is_instance_valid(admin.get("sheet")):
-		return
-	var sandbox: Control = admin.sandbox
-	var sandbox_run: Run = sandbox.run
-	sandbox_run.start_campaign("whispering_forest", "Easy", true)
-	var original: Dictionary = screen.profile._snapshot()
-	for multiplier in [3, 2, 1]:
-		_button(admin.sheet, "Set ×%d" % multiplier).pressed.emit()
-		check(sandbox.speed == multiplier and is_equal_approx(sandbox._combat_delta(0.12), 0.08 * multiplier),
-			"Admin can select ×%d during Stage 1 without an entitlement" % multiplier)
-	check(not sandbox_run.profile.speed_three_unlocked and screen.profile._snapshot() == original,
-		"Admin speed selection leaves profile entitlements unchanged")
-	admin.exit_admin()
 
 func _label_contains(parent: Control, message: String) -> bool:
 	return parent.find_children("*", "Label", true, false).any(func(label): return message in label.text)

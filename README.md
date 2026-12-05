@@ -43,14 +43,9 @@ Evolution sheets and metadata are paired in `assets/visuals/animation/appearance
 
 Windows and Android exports exclude documentation and smoke tests. Runtime evolution sheets are imported losslessly without dimension caps. Static evolution sprite imports retain their existing size cap.
 
-## Developer Admin Mode
+## Local Admin access
 
-Run the project from the Godot editor and press **F12**. For a developer Windows or Android export, add the custom feature `rune_legion_developer` to the export preset and export with debug enabled. Use **F12** on Windows or tap **Developer** on Android. Release builds disable developer access even when the custom feature is present.
-
-- Open **Battles → Open stage** to start a sandbox campaign. Use **Characters** to summon or edit units and **Progression** for currencies, research, Rune Cores, and Tactical Skills.
-- During combat, open Admin Mode to pause the simulation and test enemy spawning, battle resets, God mode, and outcome settlement. Close the menu to resume. F8 opens the Rune Core and deterministic slot-board fixtures during sandbox preparation. Choose a board and select **Apply and spin**. The Nudge fixture automatically moves the left reel after the spin settles.
-- In **Animations**, choose an appearance and clip. Use **Quick access** for the eight Phase 7.11 evolutions, or pause and step through frames at the selected speed.
-- **Close** hides the menu and keeps the sandbox active. **Exit Admin Mode** returns to the regular game. The developer profile and checkpoint live under `user://developer/`. **Reset developer profile and campaign** clears those files. Free spins, God mode, and the research prerequisite override are session toggles.
+The hidden panel works in the regular game and uses the current local save. Owner setup, sharing and verification instructions are in the [Phase 8.6B guide](docs/phase-8-6b/README.md).
 
 ## Audio
 

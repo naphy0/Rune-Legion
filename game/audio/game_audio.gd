@@ -1,6 +1,5 @@
 extends Node
 
-const Access := preload("res://game/developer/access.gd")
 const CUES := preload("res://game/audio/cues.json").data
 const DEFAULTS := {"Master": 1.0, "Music": 0.6, "SFX": 0.8}
 const SETTINGS := "user://audio_settings.cfg"
@@ -15,7 +14,6 @@ var music_key := ""
 var music_players: Array[AudioStreamPlayer] = []
 var effects: Array[AudioStreamPlayer] = []
 var combat: Array[AudioStreamPlayer] = []
-var preview: AudioStreamPlayer
 var cache := {}
 var music_index := 0
 var transition: Tween
@@ -31,16 +29,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(request_quit)
-	has_recordings = DirAccess.dir_exists_absolute("res://assets/audio") or (
-		Access.available() and DirAccess.dir_exists_absolute("user://audio_pack"))
+	has_recordings = DirAccess.dir_exists_absolute("res://assets/audio")
 	for i in 2:
 		music_players.append(_player("Music"))
 	for i in 6:
 		effects.append(_player("SFX"))
 	for i in COMBAT_LIMIT:
 		combat.append(_player("SFX"))
-	preview = _player("SFX")
-	preview.finished.connect(stop_preview)
 	load_preferences()
 
 func _player(bus: String) -> AudioStreamPlayer:
@@ -90,12 +85,10 @@ func stream(cue: String) -> AudioStreamOggVorbis:
 		return null
 	if not cache.has(cue):
 		var approved := "res://assets/audio/" + cue
-		var local := "user://audio_pack/" + cue
 		var recording: AudioStreamOggVorbis
 		if ResourceLoader.exists(approved):
 			recording = load(approved)
-		elif Access.available() and FileAccess.file_exists(local):
-			recording = AudioStreamOggVorbis.load_from_file(local)
+
 		cache[cue] = recording
 	return cache[cue]
 
@@ -133,7 +126,7 @@ func _play_music(player: AudioStreamPlayer, recording: AudioStreamOggVorbis, loo
 	recording.loop = loop
 	player.volume_db = db
 	player.play()
-	player.stream_paused = backgrounded or preview.playing
+	player.stream_paused = backgrounded
 
 func sfx(key: String, in_combat := false) -> void:
 	if closing or backgrounded or muted or (in_combat and combat_paused):
@@ -156,28 +149,6 @@ func sfx(key: String, in_combat := false) -> void:
 	player.play()
 	player.stream_paused = false
 
-func preview_cue(cue: String) -> bool:
-	if closing or not Access.available():
-		return false
-	var recording := stream(cue)
-	if recording == null:
-		return false
-	preview.stop()
-	# Separate loop policy from the gameplay stream using the same compressed packets.
-	preview.stream = recording.duplicate()
-	preview.stream.loop = false
-	preview.bus = "Music" if cue.begins_with("music/") else "SFX"
-	preview.play()
-	preview.stream_paused = backgrounded
-	for player in music_players:
-		player.stream_paused = true
-	return true
-
-func stop_preview() -> void:
-	_release_player(preview)
-	for player in music_players:
-		player.stream_paused = backgrounded
-
 func finish_combat(cue: String, wait: float) -> void:
 	var generation := combat_generation
 	await get_tree().create_timer(maxf(0.0, wait)).timeout
@@ -194,7 +165,7 @@ func stop_combat() -> void:
 func active_counts() -> Vector3i:
 	return Vector3i(music_players.filter(func(p): return p.playing).size(),
 		effects.filter(func(p): return p.playing).size() + combat.filter(func(p): return p.playing).size(),
-		int(preview.playing))
+		0)
 
 func pause_combat(paused: bool) -> void:
 	combat_paused = paused
@@ -202,7 +173,7 @@ func pause_combat(paused: bool) -> void:
 		player.stream_paused = paused or backgrounded
 
 func _notification(what: int) -> void:
-	if preview == null:
+	if music_players.is_empty():
 		return
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		backgrounded = true
@@ -216,11 +187,10 @@ func _notification(what: int) -> void:
 		else:
 			transition.play()
 	for player in music_players:
-		player.stream_paused = backgrounded or preview.playing
+		player.stream_paused = backgrounded
 	for player in effects:
 		player.stream_paused = backgrounded
 	pause_combat(combat_paused)
-	preview.stream_paused = backgrounded
 
 
 func _release_player(player: AudioStreamPlayer) -> void:
@@ -231,7 +201,7 @@ func stop_all() -> void:
 	combat_generation += 1
 	if transition != null:
 		transition.kill()
-	for player: AudioStreamPlayer in music_players + effects + combat + [preview]:
+	for player: AudioStreamPlayer in music_players + effects + combat:
 		if is_instance_valid(player):
 			_release_player(player)
 

@@ -2,7 +2,6 @@ extends SceneTree
 
 const Screen := preload("res://game/screens/campaign_screen.tscn")
 const Run := preload("res://game/progression/campaign_run.gd")
-const Access := preload("res://game/developer/access.gd")
 const JOKERS := [Run.Cores.WILD, Run.Cores.WILD, Run.Cores.WILD, "Tank", "Healer", "Archer", "Archer", "Mage", "Tank"]
 var failures := 0
 
@@ -58,7 +57,6 @@ func _run() -> void:
 	await process_frame
 	check(not screen.capacity_notice.visible and run.occupied_slots() == 5 and not screen.forced_absorption,
 		"Resolving overflow removes the warning and absorption requirement")
-	await _admin(screen)
 	screen.queue_free()
 	root.get_node("GameAudio").stop_all()
 	await create_timer(0.25).timeout
@@ -87,97 +85,6 @@ func _capture(name: String) -> void:
 	if not directory.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(directory.path_join(name + ".png"))
-
-func _admin(normal: Control) -> void:
-	var f12 := InputEventKey.new()
-	f12.keycode = KEY_F12
-	f12.pressed = true
-	root.push_input(f12)
-	var admin: Node = normal.get_children().back()
-	var screen: Control = admin.get("sandbox")
-	if not is_instance_valid(screen) or not Access.isolated(screen.run):
-		check(false, "F12 opens isolated Admin session")
-		return
-	var run: Run = screen.run
-	run.start_campaign("whispering_forest", "Easy")
-	screen._resume_campaign()
-	_summon(admin, Run.Jester.CLASS, 16, 0)
-	check(not is_instance_valid(admin.get("sheet")) and screen.growth_dialog, "Admin summon opens the mandatory evolution automatically")
-	_press(screen.overlay, "Choose Chaos Harlequin")
-	check(run.hero_at(0).subclass == "Chaos Harlequin", "Choose Jester evolution through the shared popup")
-
-	admin.toggle()
-	_summon(admin, "Knight", 1, 0)
-	_summon(admin, "Knight", 1, 0)
-	admin.close()
-	screen.absorb_button.pressed.emit()
-	var jester_key := run.unit_key(0)
-	var donor := run.unit_key(1)
-	run.army[1].locked = true
-	_drag(screen, 1, 0)
-	check(screen.action_notice.body.text.contains("Unlock the source"), "Locked donor explains the block")
-	run.army[1].locked = false
-	_drag(screen, 1, 0, true)
-	check(screen.absorb_target == jester_key, "Dropping on the recipient sprite works above its ground anchor")
-	_confirm(screen, jester_key, donor)
-	_drag(screen, 2, 0)
-	_confirm(screen, jester_key, run.unit_key(2))
-
-	# Every remaining form is tested as a donor to an ordinary recipient.
-	for form in [2, 3, 4]:
-		admin.toggle()
-		_summon(admin, Run.Jester.CLASS, 28 if form in [3, 4] else 16, form)
-		_summon(admin, "Knight", 1, 0)
-		admin.close()
-		var source := 1
-		var recipient := 2
-		var source_key := run.unit_key(source)
-		var recipient_key := run.unit_key(recipient)
-		_drag(screen, source, recipient)
-		_confirm(screen, recipient_key, source_key)
-		for tier in 2:
-			if not screen.growth_dialog:
-				break
-			var promoted: int = screen.selected
-			var options := run.promotion_options(promoted)
-			if options.is_empty():
-				break
-			_press(screen.overlay, "Choose " + str(options[0].name))
-		check(screen.absorption_mode, "Manual mode survives mandatory evolution after conversion")
-		check(run.change_formation("remove", recipient), "Clear recipient for the next developer fixture")
-
-	admin.toggle()
-	_summon(admin, Run.Jester.CLASS, 1, 0)
-	admin.close()
-	var duplicate := run.unit_key(1)
-	_drag(screen, 1, 0)
-	_confirm(screen, jester_key, duplicate)
-	check(run.army_count() == 1 and run.occupied_slots() == 2, "Duplicate Jester transfer frees two slots")
-	check(screen.growth_dialog, "Admin absorption automatically opens the evolution")
-	if screen.growth_dialog:
-		_press(screen.overlay, "Choose Phantom Maestro")
-
-	admin.toggle()
-	_summon(admin, "Knight", 1, 0)
-	admin.level.value = 12
-	_press(admin.sheet, "Apply to selected")
-	check(screen.growth_dialog and not is_instance_valid(admin.get("sheet")), "Admin level edit opens the mandatory evolution")
-	_press(screen.overlay, "Choose Royal Guardian")
-	check(screen.growth_dialog and run.hero_at(1).visual_stage == 1, "Second earned threshold queues immediately")
-	_press(screen.overlay, "Choose Divine Guardian")
-	check(not screen.growth_dialog and run.hero_at(1).visual_stage == 2 and screen.absorption_mode,
-		"Ordinary Admin evolution queue completes and restores manual absorption")
-	for button: Button in screen.hero_panel.find_children("*", "Button", true, false):
-		check(button.text != "Upgrade", "Inspection has no manual Upgrade button")
-	admin.exit_admin()
-	await process_frame
-
-func _summon(admin: Node, kind: String, level: int, form: int) -> void:
-	admin.kinds.select((Run.CATALOG.classes + [Run.Jester.CLASS]).find(kind))
-	admin._fill_forms()
-	admin.forms.select(form)
-	admin.level.value = level
-	_press(admin.sheet, "Summon")
 
 func _press(parent: Control, caption: String) -> void:
 	for button: Button in parent.find_children("*", "Button", true, false):

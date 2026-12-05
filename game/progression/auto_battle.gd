@@ -637,7 +637,7 @@ func record_healing(target: Dictionary, amount: float) -> void:
 	numbers.record(target, amount, CombatNumbers.Kind.HEAL, elapsed)
 
 func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue := "", shield_bonus := 0.0, attacker: Variant = null, ranged := false, area := false, critical := false) -> float:
-	if target.hp <= 0 or amount <= 0:
+	if target.hp <= 0 or amount <= 0 or (target.friendly and Run.AdminSession.unlocked and Run.AdminSession.invincible):
 		return 0.0
 	if target.get("structure", false):
 		var dealt := minf(amount, target.hp)

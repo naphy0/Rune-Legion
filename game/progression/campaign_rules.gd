@@ -31,11 +31,11 @@ static func discovered(records: Dictionary, chapter: String) -> bool:
 static func available(records: Dictionary, chapter: String, difficulty: String) -> bool:
 	var mode := MODES.find(difficulty)
 	if chapter == ENDLESS:
-		return mode == 0 and cleared(records, CHAPTERS[-1], "Hard")
+		return mode == 0 and (cleared(records, CHAPTERS[-1], "Hard") or records.get(key(chapter, difficulty), {}).get("discovered", false))
 	if mode < 0 or not discovered(records, chapter):
 		return false
 	var record: Dictionary = records.get(key(chapter, difficulty), {})
-	return mode == 0 or record.get("highest", 0) > 0 or record.get("clears", 0) > 0 or cleared(records, chapter, MODES[mode - 1])
+	return mode == 0 or record.get("discovered", false) or record.get("highest", 0) > 0 or record.get("clears", 0) > 0 or cleared(records, chapter, MODES[mode - 1])
 
 static func migrate_difficulty(old: String) -> String:
 	var index := LEGACY_MODES.find(old)

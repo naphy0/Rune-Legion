@@ -3,9 +3,6 @@ extends SceneTree
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
 const Screen := preload("res://game/screens/campaign_screen.tscn")
-const Access := preload("res://game/developer/access.gd")
-const SandboxProfile := preload("res://game/developer/sandbox_profile.gd")
-const SandboxRun := preload("res://game/developer/sandbox_run.gd")
 const CHECKPOINT := "user://phase873-awakening.json"
 var failures := 0
 
@@ -83,7 +80,6 @@ func _run() -> void:
 		check(reopened.choose_promotion(key, 1, 0) and reopened.awakening_options(0).size() == 3,
 			"All earned milestones remain available after final evolution")
 		_formation(reopened)
-	_admin()
 	print("Phase 8.3B.7.3 Awakening: %d failures" % failures)
 	quit(failures)
 
@@ -101,25 +97,6 @@ func _formation(run: Run) -> void:
 	check(run.hero_at(0).faction_formation == 0.0, "Duplicate class does not earn formation")
 	run.army[1] = Run.new_recruit(partner)
 	check(is_equal_approx(run.hero_at(0).faction_formation, 0.05), "Distinct same-faction classes restore formation")
-
-func _admin() -> void:
-	if not Access.available():
-		return
-	DirAccess.make_dir_recursive_absolute(Access.DIRECTORY)
-	var profile := SandboxProfile.new(Access.PROFILE)
-	check(profile.grant_research(), "Admin research grant")
-	var run := SandboxRun.new(profile, Access.CHECKPOINT, false)
-	run.start_campaign("whispering_forest", "Easy")
-	var slot := run.set_character("Jester", "Special", 80, 2, 0)
-	if not check(slot >= 0, "Sandbox summon works"):
-		return
-	var key := run.unit_key(slot)
-	check(run.choose_awakening(key, 0, 0), "Sandbox selects Awakening")
-	check(run.occupied_slots() == 2, "Awakened Jester retains two-slot requirement")
-	var battle := Battle.new(run)
-	check(battle.units[0].jester_due < 8.0, "Awakening affects Jester card cooldown")
-	check(run.set_character("Jester", "Special", 29, 2, 0, slot) >= 0 and run.hero_at(slot).awakenings.is_empty(),
-		"Admin lowering a level removes only no-longer-qualified selections")
 
 func _click(button: Button, touch: bool) -> void:
 	var point := button.get_global_transform_with_canvas() * (button.size / 2.0)

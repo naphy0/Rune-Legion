@@ -4,7 +4,6 @@ const Screen := preload("res://game/screens/campaign_screen.tscn")
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
 const Tooltip := preload("res://game/components/context_tooltip.gd")
-const Access := preload("res://game/developer/access.gd")
 const Board := ["Knight", "Knight", "Knight", "Tank", "Healer", "Archer", "Archer", "Mage", "Tank"]
 var failures := 0
 
@@ -28,7 +27,6 @@ func _run() -> void:
 	await process_frame
 	for id: String in screen.Tutorial.ids():
 		screen.tutorial.resolve(id, true)
-	await _admin(screen)
 	await _layouts(screen)
 	_numbers(run)
 	await _combat_capture(screen)
@@ -38,49 +36,6 @@ func _run() -> void:
 	await create_timer(0.25).timeout
 	print("Phase 8.3B.4.1: %d failures" % failures)
 	quit(failures)
-
-func _admin(screen: Control) -> void:
-	if not Access.available():
-		check(false, "Developer build required for F12 verification")
-		return
-	var admin: Node
-	for child in screen.get_children():
-		if child.has_method("exit_admin"):
-			admin = child
-			break
-	check(admin != null, "F12 Admin Mode is attached in editor build")
-	if admin == null:
-		return
-	var key := InputEventKey.new()
-	key.keycode = KEY_F12
-	key.pressed = true
-	admin._input(key)
-	check(is_instance_valid(admin.sheet) and Access.isolated(admin.sandbox.run), "F12 enters isolated developer sandbox")
-	var run: Run = admin.sandbox.run
-	run.start_campaign("whispering_forest", "Easy")
-	admin.sandbox._resume_campaign()
-	admin.kinds.select(admin.kinds.item_count - 1)
-	admin._fill_forms()
-	check(admin.forms.item_count == 5 and admin.rarities.disabled, "Jester exposes all forms and fixed Special rarity")
-	for form in admin.forms.item_count:
-		admin.forms.select(form)
-		var expected: String = ["Jester", "Chaos Harlequin", "Arcane Showman", "Phantom Maestro", "Grand Illusionist"][form]
-		var level: int = [1, 16, 16, 28, 28][form]
-		admin.level.value = level
-		admin._set_character(true)
-		check(run.hero_at(form).subclass == expected and run.hero_at(form).level == level, "Admin summon and level: " + expected)
-	check(run.occupied_slots() == 10 and run.combat_slots().size() == 1, "Five Jesters occupy ten slots and one fights")
-	check(run.give_imprint(0, "echo_thread", 2, -1) and run.army[0].imprint_ranks.echo_thread == 2,
-		"Admin grants inherited Imprint to Jester")
-	var result: Dictionary = run.force_joker_spin(false)
-	check(result.get("recruited", 0) == 1 and result.summons[0].rarity == "Special", "Forced three-Joker reel settlement")
-	result = run.force_joker_spin(true)
-	check(result.get("recruited", 0) == 9 and result.bonus_essence == 4 and result.summons.back().guaranteed_ur,
-		"Forced all-Joker Jackpot settlement")
-	admin.exit_admin()
-	await process_frame
-	check(screen.visible and not screen.developer_suspended and screen.run.army_count() == 2,
-		"Exiting F12 restores unchanged normal run")
 
 func _layouts(screen: Control) -> void:
 	var run: Run = screen.run

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rune Legion Admin access file</title>
+<style>
+  body { font: 1rem system-ui; margin: 2rem auto; padding: 0 1rem; max-width: 34rem; color: #f8e4b8; background: #21132d; }
+  label { display: block; margin: 1rem 0; }
+  input, button { box-sizing: border-box; display: block; font: inherit; margin-top: .35rem; padding: .8rem; width: 100%; }
+  button { background: #efcf87; border: 0; border-radius: .4rem; color: #21132d; cursor: pointer; }
+  button:disabled { opacity: .6; }
+</style>
+<h1>Create your Admin access file</h1>
+<p>Your code stays inside this page. Choose a unique phrase of at least 12 characters. The downloaded file contains a salted verifier.</p>
+<form>
+  <label>Your access code<input id="code" type="password" required minlength="12" maxlength="256" autocomplete="off"></label>
+  <label>Enter the code again<input id="confirmation" type="password" required autocomplete="off"></label>
+  <button>Create and download access file</button>
+</form>
+<p id="status" role="status"></p>
+<script>
+  const form = document.querySelector("form");
+  const code = document.querySelector("#code");
+  const confirmation = document.querySelector("#confirmation");
+  const button = document.querySelector("button");
+  const status = document.querySelector("#status");
+  const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    status.textContent = "";
+    if (code.value !== confirmation.value) {
+      status.textContent = "The codes do not match.";
+      return;
+    }
+    if (!globalThis.crypto?.subtle) {
+      status.textContent = "Open this downloaded HTML file in a current browser.";
+      return;
+    }
+    const bytes = new TextEncoder().encode(code.value);
+    if (bytes.length > 256) {
+      status.textContent = "Choose a shorter access code.";
+      return;
+    }
+    button.disabled = true;
+    try {
+      const iterations = 210000;
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey("raw", bytes, "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits({name: "PBKDF2", hash: "SHA-256", salt, iterations}, key, 256);
+      const file = {version: 1, salt: hex(salt), iterations, digest: hex(new Uint8Array(bits))};
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(file)], {type: "application/json"}));
+      link.download = "rune-legion-admin.json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      form.reset();
+      status.textContent = "Access file downloaded. Import it from Rune Legion’s hidden access dialog.";
+    } catch {
+      status.textContent = "The access file could not be created. Please try again.";
+    } finally {
+      bytes.fill(0);
+      button.disabled = false;
+    }
+  });
+</script>
+</html>

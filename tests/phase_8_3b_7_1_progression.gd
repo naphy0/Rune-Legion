@@ -2,9 +2,6 @@ extends SceneTree
 
 const Run := preload("res://game/progression/campaign_run.gd")
 const Battle := preload("res://game/progression/auto_battle.gd")
-const SandboxRun := preload("res://game/developer/sandbox_run.gd")
-const SandboxProfile := preload("res://game/developer/sandbox_profile.gd")
-const Access := preload("res://game/developer/access.gd")
 const Screen := preload("res://game/screens/campaign_screen.tscn")
 
 const LEVELS := [1, 10, 25, 50, 100, 250, 461, 500]
@@ -68,10 +65,6 @@ func _run() -> void:
 		_simulate(max_run, 50, 34107, "modifier_sensitivity", 500, true, modifier)
 	for seed in [34107, 34109, 34123]:
 		_simulate(max_run, 50, seed, "proposal_only", 500, true, "", 0.88)
-	if Access.available():
-		await _admin()
-	else:
-		check(false, "Developer access is required for the isolated Admin check")
 	print("Phase 8.3B.7.1 progression: %d failures" % failures)
 	quit(failures)
 
@@ -164,39 +157,3 @@ func _simulate(run: Run, wave: int, seed: int, name: String, level: int, advance
 		"recorded_healing": roundi(battle.healing), "friendly_survivors": living,
 		"remaining_friendly_hp": roundi(friendly_hp), "remaining_enemy_hp": roundi(enemy_hp),
 		"ending": "clear" if battle.victory else ("army wiped" if living == 0 else "timeout")}))
-
-func _admin() -> void:
-	check(DirAccess.make_dir_recursive_absolute(Access.DIRECTORY) == OK, "Developer directory exists")
-	var profile := SandboxProfile.new(Access.PROFILE)
-	var run := SandboxRun.new(profile, Access.CHECKPOINT, false)
-	check(profile.unlock_campaigns() and run.start_campaign("abyssal_realm", "Nightmare")
-		and is_zero_approx(run.bonus("army_speed")), "Fresh isolated run starts without purchased research")
-	check(profile.grant_research() and is_zero_approx(run.bonus("army_speed")),
-		"Grant Research respects the active campaign's frozen research")
-	check(run.start_campaign("abyssal_realm", "Nightmare") and run.bonus("army_speed") > 0.0
-		and run.bonus("army_attack") > 0.0, "New Admin campaign applies granted research")
-	run.wave = 34
-	if run.set_character("Tank", "N", 100, 2, 0) != 0:
-		check(false, "Admin summon")
-		return
-	var before := run.hero_at(0)
-	if run.set_character("Tank", "N", 461, 2, 0, 0) != 0:
-		check(false, "Admin changes existing hero to LV 461")
-		return
-	var hero := run.hero_at(0)
-	var combat := Battle.new(run).units[0]
-	check(hero.hp > before.hp and hero.attack > before.attack and hero.defense == before.defense
-		and Battle.attack_period(hero) < Battle.attack_period(before), "Admin changes HP, attack and cadence with fixed level defense")
-	check(combat.attack == hero.attack and combat.defense == hero.defense and combat.max_hp == hero.hp,
-		"Admin LV 461 display inputs equal battle inputs")
-	var screen := Screen.instantiate()
-	screen.run = run
-	screen.developer_session = true
-	root.add_child(screen)
-	var cadence := (1.0 + run.bonus("army_speed")) / float(combat.period)
-	check(screen._character_text(hero).contains("%.2f attacks/s" % cadence), "Details show the permanent research cadence")
-	print("ADMIN ", JSON.stringify({"level": hero.level, "hero": hero.subclass, "hp": hero.hp, "attack": hero.attack,
-		"defense": hero.defense, "old_panel_rate": 1.0 / combat.period, "permanent_rate": cadence}))
-	screen.queue_free()
-	root.get_node("GameAudio").stop_all()
-	await process_frame

@@ -1,5 +1,6 @@
 extends "res://game/progression/run.gd"
 
+const AdminSession := preload("res://game/admin/session.gd")
 const DEFAULT_PATH := "user://legion_active_run.json"
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Awakening := preload("res://game/progression/awakening.gd")
@@ -156,10 +157,19 @@ func _reset_campaign() -> void:
 
 func _snapshot_research(include_new: bool) -> Dictionary:
 	if include_new:
-		return {"stage": profile.stage, "levels": {}, "core_unlocks": [], "redesign": true, "core_expansion": true,
-			"bonuses": Profile.Research.bonuses(profile.research_ledger)}
+		return {"stage": profile.stage, "levels": {}, "core_unlocks": profile.admin_core_unlocks.duplicate(), "redesign": true, "core_expansion": true,
+			"bonuses": _redesigned_bonuses()}
 	return {"stage": profile.stage, "levels": profile.levels.duplicate(),
 		"core_unlocks": profile.core_unlocks.duplicate(), "bonuses": {}}
+
+func _redesigned_bonuses() -> Dictionary:
+	var effects := Profile.Research.bonuses(profile.research_ledger)
+	var unlocked: Array = effects.get("shop_unlock", [])
+	for id: String in profile.admin_shop_unlocks:
+		if id not in unlocked:
+			unlocked.append(id)
+	effects["shop_unlock"] = unlocked
+	return effects
 
 func redesigned() -> bool:
 	return research_snapshot.get("redesign", false) == true
@@ -272,7 +282,7 @@ func _stage_gold_floor() -> int:
 
 
 func free_spin() -> bool:
-	return false
+	return AdminSession.unlocked and AdminSession.free_spins
 
 func spin_cost() -> int:
 	return 0 if free_spin() else cores.paid_cost(base_spin_cost())
@@ -414,7 +424,7 @@ func _save_core_change(before: Dictionary) -> bool:
 	return false
 
 func can_spin() -> bool:
-	return can_manage_cores() and not has_core_offer() and (free_spin() or (overflow() == 0 and gold >= spin_cost() and spins_remaining() > 0))
+	return can_manage_cores() and not has_core_offer() and overflow() == 0 and (free_spin() or (gold >= spin_cost() and spins_remaining() > 0))
 
 func army_count() -> int:
 	return army.size() - army.count({})
@@ -1748,7 +1758,7 @@ func speed_allowed(multiplier: int) -> bool:
 		2:
 			return profile.speed_two_unlocked
 		3:
-			return profile.speed_two_unlocked and profile.speed_three_unlocked
+			return profile.speed_two_unlocked and (profile.speed_three_unlocked or (AdminSession.unlocked and AdminSession.premium_preview))
 	return false
 
 func abandon_campaign() -> bool:
@@ -2042,3 +2052,109 @@ func _restore_snapshot(data: Dictionary) -> void:
 	cores.state = data.rune_cores
 	shop.state = data.relic_shop
 	cores.begin_action()
+
+func admin_set_character(kind: String, rarity: String, level: int, evolution: int, branch: int, slot := -1) -> int:
+	if not AdminSession.unlocked or not can_manage_cores():
+		return -1
+	var pool: Array = pools.get("%s:%s" % [kind, rarity], [])
+	if pool.is_empty() or level < 1 or evolution not in [0, 1, 2] or branch not in [0, 1]:
+		return -1
+	var previous := snapshot().duplicate(true)
+	var new_unit := slot == -1
+	if new_unit:
+		slot = army.find({})
+		if slot < 0:
+			slot = army.size()
+			army.append({})
+	elif unit_key(slot).is_empty() or CATALOG.heroes[army[slot].id]["class"] != kind:
+		return -1
+	var entry := new_recruit(pool[0]) if new_unit else army[slot]
+	entry.id = pool[0] if new_unit or CATALOG.heroes[entry.id].rarity != rarity else entry.id
+	entry.promotions = []
+	for tier in evolution:
+		entry.promotions.append(branch)
+		level = maxi(level, Growth.milestone(rarity, tier))
+	entry.absorb_lv = level
+	if entry.imprints.size() > Growth.unlocked_slots(rarity):
+		_restore_snapshot(previous)
+		return -1
+	if evolution < Growth.DATA.subclasses[kind].size():
+		entry.erase("awakenings")
+	elif entry.has("awakenings"):
+		while not entry.awakenings.is_empty() and level < Awakening.DATA.thresholds[entry.awakenings.size() - 1]:
+			entry.awakenings.pop_back()
+	army[slot] = entry
+	if new_unit:
+		_place_new_recruit(entry, slot)
+	return slot if admin_save_edit(previous) else -1
+
+func admin_give_imprint(slot: int, id: String, rank: int, replace: int) -> bool:
+	if not AdminSession.unlocked or not can_manage_cores() or unit_key(slot).is_empty():
+		return false
+	if not Growth.DATA.imprints.has(id) or rank < 1 or rank > Growth.MAX_SKILL_RANK:
+		return false
+	var before := snapshot().duplicate(true)
+	var entry: Dictionary = army[slot]
+	if CATALOG.heroes[entry.id].rarity != Jester.RARITY and id == native_imprint(entry) and id not in entry.imprints:
+		entry.native_rank = rank
+	else:
+		if id not in entry.imprints:
+			if entry.imprints.size() >= Growth.unlocked_slots(CATALOG.heroes[entry.id].rarity):
+				if replace < 0 or replace >= entry.imprints.size():
+					return false
+				entry.imprint_ranks.erase(entry.imprints[replace])
+				entry.imprints[replace] = id
+			else:
+				entry.imprints.append(id)
+		entry.imprint_ranks[id] = rank
+	return admin_save_edit(before)
+
+func admin_change_formation(action: String, value: int) -> bool:
+	if not AdminSession.unlocked or not can_manage_cores():
+		return false
+	var before := snapshot().duplicate(true)
+	match action:
+		"remove":
+			if unit_key(value).is_empty():
+				return false
+			army[value] = {}
+		"clear":
+			army.fill({})
+		"capacity":
+			capacity = clampi(value, 5, 12)
+			while army.size() < capacity:
+				army.append({})
+		"heal":
+			for entry: Dictionary in army:
+				if not entry.is_empty():
+					entry.hp_ratio = 1.0
+		_:
+			return false
+	_trim_empty_slots()
+	return admin_save_edit(before)
+
+func admin_jump_to(stage_number: int) -> bool:
+	if not AdminSession.unlocked or not can_manage_cores() or not chapter_id in Campaign.CHAPTERS + [Campaign.ENDLESS]:
+		return false
+	if stage_number < wave or stage_number > 100000 or (wave_limit() > 0 and stage_number > wave_limit()):
+		return false
+	var before := snapshot().duplicate(true)
+	wave = stage_number
+	highest = stage_number - 1
+	rewarded_stages = stage_number - 1 if chapter_id != Campaign.ENDLESS else 0
+	reset_reels()
+	cores.begin_wave()
+	cores.state.offer = []
+	cores.clear_decision()
+	shop.state.refresh_wave = 0
+	shop.refresh(wave, run_id)
+	_select_modifier()
+	return admin_save_edit(before)
+
+func admin_save_edit(before: Dictionary) -> bool:
+	if not AdminSession.unlocked:
+		return false
+	if _validate_run(snapshot().duplicate(true)) and save():
+		return true
+	_restore_snapshot(before)
+	return false

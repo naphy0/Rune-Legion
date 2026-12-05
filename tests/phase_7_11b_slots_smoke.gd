@@ -1,7 +1,23 @@
 extends SceneTree
 
 const Run := preload("res://game/progression/campaign_run.gd")
-const Fixtures := preload("res://game/screens/rune_core_debug.gd")
+const HEALER_LINES := ["Healer", "Assassin", "Tank", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer"]
+const OVERFLOW_FIXTURE := "Overflow · three Healer lines"
+const NUDGE_FIXTURE := "Nudge left · retained and new lines"
+const BOARDS := {
+	"No winning lines": ["Knight", "Archer", "Mage", "Assassin", "Healer", "Tank", "Tank", "Mage", "Knight"],
+	"Single horizontal": ["Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Archer", "Archer", "Mage"],
+	"Single vertical": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Healer", "Archer", "Mage"],
+	"Single diagonal": ["Healer", "Healer", "Archer", "Healer", "Healer", "Archer", "Archer", "Archer", "Healer"],
+	"Reported three Healer lines": HEALER_LINES,
+	"Five winning lines": ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer"],
+	"Eight-line jackpot": ["Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight", "Knight"],
+	OVERFLOW_FIXTURE: HEALER_LINES,
+	NUDGE_FIXTURE: ["Healer", "Healer", "Healer", "Healer", "Healer", "Healer", "Archer", "Healer", "Healer"],
+	"Near miss": ["Knight", "Knight", "Mage", "Assassin", "Healer", "Knight", "Tank", "Mage", "Archer"],
+	"Cross": ["Mage", "Knight", "Archer", "Knight", "Knight", "Knight", "Healer", "Knight", "Mage"]
+}
+
 const Screen := preload("res://game/screens/campaign_screen.tscn")
 
 var failures := 0
@@ -27,7 +43,7 @@ func _run() -> void:
 		"Five winning lines": [0, 1, 3, 4, 7], "Eight-line jackpot": [0, 1, 2, 3, 4, 5, 6, 7]}
 	for title: String in expected:
 		var run := fresh()
-		var outcome := run.spin(Fixtures.BOARDS[title])
+		var outcome := run.spin(BOARDS[title])
 		var indices: Array = outcome.lines.map(func(line): return Run.LINES.find(line))
 		var essence := 4 if indices.size() == 8 else (2 if indices.size() >= 5 else 0)
 		check(indices == expected[title] and outcome.recruited == indices.size(), title + " payout")
@@ -40,7 +56,7 @@ func _run() -> void:
 	var saved_path := "user://slots-smoke-%d.json" % Time.get_ticks_usec()
 	var saved_run := Run.new(Run.Profile.new(""), saved_path, false)
 	check(saved_run.start_campaign("whispering_forest", "Easy"), "Start checkpoint fixture")
-	saved_run.spin(Fixtures.BOARDS["Eight-line jackpot"])
+	saved_run.spin(BOARDS["Eight-line jackpot"])
 	var resumed := Run.new(saved_run.profile, saved_path, false)
 	check(resumed.resumed_checkpoint and resumed.shop.state.essence == 4 and resumed.army_count() == 8,
 		"Checkpoint restores the jackpot and Essence together")
@@ -52,7 +68,7 @@ func _run() -> void:
 	for seed_value in 30:
 		var run := fresh()
 		run.rng.seed = seed_value
-		var outcome := run.spin(Fixtures.HEALER_LINES)
+		var outcome := run.spin(HEALER_LINES)
 		var rarity: String = outcome.summons.front().rarity
 		if outcome.summons.any(func(unit): return unit.rarity != rarity):
 			independent_rarities = true
@@ -63,11 +79,11 @@ func _run() -> void:
 	protection.rng.seed = 41
 	protection.losing_streak = 6
 	var corrected := protection.spin(["Healer", "Assassin", "Tank", "Knight", "Mage", "Assassin", "Healer", "Archer", "Healer"])
-	check(protection.grid == Fixtures.HEALER_LINES and corrected.recruited == 3, "Exact reproduction of the reported protection board pays all three")
+	check(protection.grid == HEALER_LINES and corrected.recruited == 3, "Exact reproduction of the reported protection board pays all three")
 
 	var run := fresh()
 	run.cores.equip(0, "cycle_rune")
-	var initial := run.spin(Fixtures.BOARDS[Fixtures.NUDGE_FIXTURE])
+	var initial := run.spin(BOARDS[NUDGE_FIXTURE])
 	check(initial.recruited == 5, "Nudge fixture starts with five wins")
 	var nudged := run.nudge(0)
 	check(nudged.lines == [Run.LINES[1], Run.LINES[2], Run.LINES[7]] and nudged.recruited == 3, "One retained and two new lines pay, unaffected columns do not")
@@ -85,12 +101,12 @@ func _run() -> void:
 	screen.profile = run.profile
 	screen.run = run
 	root.add_child(screen)
-	await screen.spin_reels(Fixtures.HEALER_LINES)
+	await screen.spin_reels(HEALER_LINES)
 	check(screen.grid.wins.size() == 3 and screen.summon_rows.get_child_count() == 3, "All three paylines and three rarity rows appear on screen")
 	run.reset_reels()
 	run.army.fill({})
 	run.cores.equip(0, "cycle_rune")
-	await screen.spin_reels(Fixtures.BOARDS[Fixtures.NUDGE_FIXTURE])
+	await screen.spin_reels(BOARDS[NUDGE_FIXTURE])
 	screen._nudge(0)
 	check(screen.grid.wins == [Run.LINES[1], Run.LINES[2], Run.LINES[7]] and screen.summon_rows.get_child_count() == 3,
 		"Nudge highlights and lists only paid lines")
