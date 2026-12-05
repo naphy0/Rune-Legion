@@ -7,6 +7,26 @@ const PURPLE := Color("#baa6f5")
 const LINE := Color("#716088")
 const SERIF := preload("res://assets/fonts/LiberationSerif-Regular.ttf")
 
+static var button_hover: StyleBoxFlat
+
+static func enable_button_hover(node: Node) -> void:
+	if not node is BaseButton:
+		return
+	var highlight := _draw_button_hover.bind(node)
+	if node.draw.is_connected(highlight):
+		return
+	node.draw.connect(highlight)
+	node.mouse_entered.connect(node.queue_redraw)
+	node.mouse_exited.connect(node.queue_redraw)
+
+static func _draw_button_hover(item: BaseButton) -> void:
+	if item.disabled or not item.is_hovered():
+		return
+	if button_hover == null:
+		button_hover = surface(Color("#ffd48a21"), Color("#ffd48ad9"), 8)
+		button_hover.set_border_width_all(2)
+	item.draw_style_box(button_hover, Rect2(Vector2.ZERO, item.size))
+
 static func surface(fill: Color, stroke: Color, radius: int = 14) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill

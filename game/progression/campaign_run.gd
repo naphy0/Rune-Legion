@@ -1065,8 +1065,11 @@ const FIXED_STRUCTURES := {
 	"wooden_watchtower": Vector2(145, 86),
 	"healing_fountain": Vector2(380, 360),
 	"command_banner": Vector2(555, 125),
-	"reinforced_barricade": Vector2(758, 535),
-	"decoy_dummy": Vector2(962, 410),
+	# The Dummy's widest hit frame extends 54 px left and 50 px right
+	# of its projected ground anchor. Leave room between the Totem's
+	# right edge (608) and the Barricade's canvas left edge (741).
+	"reinforced_barricade": Vector2(850, 535),
+	"decoy_dummy": Vector2(675, 385),
 	"arcane_circle": Vector2(390, 543),
 	"guardian_totem": Vector2(562, 541),
 	"guardian_golem": Vector2(905, 205),

@@ -167,7 +167,12 @@ var campaign_path := Run.DEFAULT_PATH
 func _reset_marker() -> String:
 	return profile_path + ".reset_pending"
 
+func _enable_button_hover(node: Node) -> void:
+	if node is BaseButton and is_ancestor_of(node):
+		UI.enable_button_hover(node)
+
 func _ready() -> void:
+	get_tree().node_added.connect(_enable_button_hover)
 	var launch := run == null
 	if launch:
 		Visuals.restore()

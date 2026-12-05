@@ -29,8 +29,17 @@ static func aim(unit: Dictionary, toward: Vector2) -> void:
 	elif not toward.is_zero_approx():
 		unit.visual_direction = Vector2(direction(unit).x, toward.y)
 
+static func has_hit_reaction(unit: Dictionary) -> bool:
+	return unit.friendly or unit.get("art_id", "") != "judgment"
+
+static func hit_reaction_time(unit: Dictionary) -> float:
+	return unit.get("visual_hit_at", -INF) if has_hit_reaction(unit) else -INF
+
+static func damage_display_time(unit: Dictionary) -> float:
+	return unit.get("visual_damage_at", unit.get("visual_hit_at", -INF))
+
 static func visible_health(unit: Dictionary, time: float) -> float:
-	if time < unit.get("visual_hit_at", -INF):
+	if time < damage_display_time(unit):
 		return unit.get("visual_hp_before", unit.hp)
 	return unit.hp
 
@@ -42,7 +51,7 @@ static func state(unit: Dictionary, time: float) -> String:
 		return "death"
 	if time - unit.get("visual_revive_at", -INF) < REVIVAL_TIME:
 		return "revive"
-	var hit_at: float = -INF if unit.get("art_id", "") == "judgment" and not unit.friendly else unit.get("visual_hit_at", -INF)
+	var hit_at := hit_reaction_time(unit)
 	var action_at: float = unit.get("visual_action_at", -INF)
 	var cast_at: float = unit.get("visual_cast_at", -INF)
 	var special_at := special_start(unit, time)

@@ -910,7 +910,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 				var channel := 0.5 + 0.5 * sin(phase * 14.0)
 				pivot.y -= channel * 6.0
 				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
-			var hit_age: float = phase - unit.get("visual_hit_at", -INF)
+			var hit_age := phase - Motion.hit_reaction_time(unit)
 			var reaction := clampf(1.0 - hit_age / Motion.HIT_TIME, 0.0, 1.0) if hit_age >= 0.0 else 0.0
 			if reaction > 0.0:
 				flash = flash.lerp(Color("#ffacae"), reaction)
