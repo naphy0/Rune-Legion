@@ -60,7 +60,8 @@
           -107.426,
           -149.154
         ]
-      ]
+      ],
+      "faces_left": true
     },
     "walk": {
       "loop": true,
@@ -117,7 +118,8 @@
           -108.006,
           -143.728
         ]
-      ]
+      ],
+      "faces_left": true
     },
     "normal_attack": {
       "loop": false,
@@ -174,7 +176,8 @@
           -115.589,
           -142.725
         ]
-      ]
+      ],
+      "faces_left": true
     },
     "special_attack": {
       "loop": false,
@@ -231,7 +234,8 @@
           -99.676,
           -138.301
         ]
-      ]
+      ],
+      "faces_left": true
     },
     "hit": {
       "loop": false,
@@ -288,7 +292,8 @@
           -109.81,
           -144.297
         ]
-      ]
+      ],
+      "faces_left": true
     }
   }
 }

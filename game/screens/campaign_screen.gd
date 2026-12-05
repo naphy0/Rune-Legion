@@ -712,6 +712,8 @@ func _open_pending_growth(slot: int) -> void:
 		_show_awakening()
 
 func _refresh_boss_panel() -> void:
+	# Keep the optional detail pane beside the upper-rear tower.
+	character_stats.position.x = 288 if run.shop.slot_of("wooden_watchtower") >= 0 else 12
 	var chapter: Dictionary = Campaign.DATA.chapters.get(run.chapter_id, {})
 	var id: String = chapter.get("boss", "")
 	if not battlefield_enabled or not run.active or id.is_empty() or run.wave_kind() not in ["Boss", "Final Boss"]:

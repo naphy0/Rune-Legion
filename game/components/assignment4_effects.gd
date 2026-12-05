@@ -33,6 +33,12 @@ const LIMIT := 40
 
 var events: Array[Dictionary] = []
 
+static func presentation_duration(id: String) -> float:
+	var seconds := float(Art.COMBAT[id].ms) / 1000.0
+	if id.ends_with("_impact") or id.begins_with("jester_"):
+		return maxf(seconds, 0.65)
+	return maxf(seconds, 0.52)
+
 static func hostile(unit: Dictionary, cue: Cue, phase: int) -> String:
 	var id: String = unit.get("art_id", "")
 	if id == "abyssal_emperor" and phase > 0:
@@ -69,7 +75,7 @@ func add(id: String, start: float, point: Vector2, actor := {}, origin := Vector
 	if id.is_empty():
 		return
 	if duration <= 0.0:
-		duration = float(Art.COMBAT[id].ms) / 1000.0
+		duration = presentation_duration(id)
 	if not state.is_empty():
 		for index in range(events.size() - 1, -1, -1):
 			var event: Dictionary = events[index]
