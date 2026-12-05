@@ -2,17 +2,40 @@
 
 The panel works in the normal Windows and Android build. It edits your current local Rune Legion save. Open it only when you intend to use testing tools on that save.
 
-## Set up your private access code
+## Set the code before exporting
 
-1. Extract the source ZIP and open the folder named **docs**, then **phase-8-6b**. Double-click **create-access-file.html**. It opens locally in your browser and works offline. You can also save the [setup page](create-access-file.html) and open the downloaded file.
-2. Enter your own unique phrase of at least 12 characters twice, then select **Create and download access file**. Keep the downloaded **rune-legion-admin.json** private. It contains the salt and password verifier. The actual code stays in the browser form during setup.
-3. Open Rune Legion **Settings**. Click or tap the **S** in the heading ten times in a row. The access dialog opens on the tenth tap.
-4. Choose **Import access file** once, confirm the file selection, and then enter your code and choose **Unlock**. If a device's file picker cannot open Downloads, copy the access file to a local folder the picker can open. The import button is shown on devices without a valid access file.
-5. Use **Minimize** to leave a floating Admin button. Drag it along the screen edges to move it. Tap it to reopen the panel. **Minimize and Return to Game** returns you to the active run. Use **Settings → Lock Admin Panel** when you finish. Restarting also locks access and disables temporary cheats.
+1. On Windows, open **PowerShell** and paste the full block below. At the prompt, enter a unique secret phrase of at least 12 characters. The input is masked. PowerShell copies a salted verifier to the clipboard.
+2. In your local source folder, open [game/admin/session.gd](../../game/admin/session.gd). Find **CODE_VERIFIER** near the top and paste the clipboard value **between its quotation marks**. Keep the original secret phrase private. The empty value in the public source gives nobody access.
+3. Run the game in Godot to try the code. Export your Windows and Android builds from this configured source. If you change the verifier later, export the builds again.
 
-Each friend can use the **same game build**. Privately send the access file to each trusted friend, then share the code separately. They import the file on their device and unlock it with the same code. Each person's actions apply to their own save. To change the code, generate a new file in step 2 and replace the old access file in the game's local user-data folder before restarting. On Windows the default folder is **%APPDATA%\Godot\app_userdata\RUNE LEGION**. On Android, access to the folder depends on the device’s file manager.
+```powershell
+$secret = Read-Host "New Rune Legion code" -AsSecureString
+$code = [System.Net.NetworkCredential]::new("", $secret).Password
+if ($code.Length -lt 12 -or [Text.Encoding]::UTF8.GetByteCount($code) -gt 256) {
+    throw "Use at least 12 characters and no more than 256 UTF-8 bytes."
+}
+$salt = New-Object byte[] 16
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($salt)
+$derive = [Security.Cryptography.Rfc2898DeriveBytes]::new($code, $salt, 210000, [Security.Cryptography.HashAlgorithmName]::SHA256)
+try {
+    $saltHex = [BitConverter]::ToString($salt).Replace("-", "").ToLowerInvariant()
+    $hashHex = [BitConverter]::ToString($derive.GetBytes(32)).Replace("-", "").ToLowerInvariant()
+    Set-Clipboard -Value "${saltHex}:${hashHex}"
+    Write-Host "Verifier copied. Paste it into CODE_VERIFIER."
+} finally {
+    $derive.Dispose()
+    $rng.Dispose()
+    $secret.Dispose()
+    Remove-Variable code
+}
+```
 
-Access is intentionally local. The file uses PBKDF2-HMAC-SHA256 with 210,000 iterations and a random salt. The app checks the password offline, masks entry, and pauses attempts for 15 seconds after three failures. Anyone able to modify their own game files or provision an unconfigured installation controls that installation. Sharing the access file and code grants the recipient full panel access on their device.
+## Open and share the panel
+
+Open **Settings**, tap or click the **S** ten times in a row, enter your code and select **Unlock**. Share the configured game build and the phrase privately with trusted friends. Everyone running that build can unlock offline using the same code. Changes affect the current local save on each person's device.
+
+Use **Minimize** to leave a movable Admin button. Tap it to reopen. **Minimize and Return to Game** returns to the active run. Select **Settings → Lock Admin Panel** when finished. Restarting also locks access and disables temporary cheats. Three incorrect attempts trigger a 15-second cooldown.
 
 ## Live save and test controls
 
@@ -36,4 +59,4 @@ The old F12 entry, visible Developer button, F8 fixture menu, separate testing s
 
 ## Rendered verification
 
-[Screenshots and walkthrough](evidence/) were captured in the running Godot app on Linux. The walkthrough uses a disposable test profile, a masked fixture code and a ring to show pointer input. Mouse and synthesized touchscreen events were tested. Native Windows and Android device checks remain to be run, including the Android system file picker.
+[Screenshots and walkthrough](evidence/) were captured in the running Godot app on Linux. The walkthrough uses a disposable test profile, a masked fixture code and a ring to show pointer input. Mouse and synthesized touchscreen events were tested. Native Windows and Android device checks remain to be run.

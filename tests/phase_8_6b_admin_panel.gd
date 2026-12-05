@@ -87,8 +87,8 @@ func _run() -> void:
 		layer.add_child(pointer_dot)
 		pointer_dot.hide()
 	var scratch := OS.get_environment("RL_ADMIN_TEST_CODE")
-	if scratch.is_empty() or Session.verifier().is_empty():
-		push_error("Provide a disposable verifier and test code in an isolated user directory.")
+	if scratch.is_empty() or Session.CODE_VERIFIER.is_empty():
+		push_error("Use a build with a disposable embedded verifier and supply its test code through RL_ADMIN_TEST_CODE.")
 		quit(1)
 		return
 	var profile := Run.Profile.new("user://admin-test-profile.json")
@@ -126,8 +126,12 @@ func _run() -> void:
 	if not is_instance_valid(panel.auth_card):
 		quit(1)
 		return
+	check(panel.password.secret and panel.auth_card.find_children("*", "FileDialog", true, false).is_empty()
+		and panel.auth_card.find_children("*", "Button", true, false).size() == 2, "Authentication only offers direct masked entry")
 	if capture_directory.is_empty():
-		for _i in 3:
+		await _attempt(panel, scratch + " wrong")
+		check(not Session.unlocked and panel.auth_status.text == "Incorrect access code.", "Wrong code is rejected")
+		for _i in 2:
 			await _attempt(panel, scratch + " wrong")
 		check(not Session.unlocked and Session.retry_at > Time.get_ticks_msec(), "Three failed attempts trigger a cooldown")
 		panel.password.text = scratch

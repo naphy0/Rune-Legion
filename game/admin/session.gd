@@ -1,6 +1,7 @@
 extends RefCounted
 
-const VERIFIER_PATH := "user://rune-legion-admin.json"
+# Release configuration. See docs/phase-8-6b/README.md.
+const CODE_VERIFIER := ""
 const ITERATIONS := 210000
 const COOLDOWN_MS := 15000
 
@@ -20,29 +21,19 @@ static func lock() -> void:
 	unlocked = false
 	disable_cheats()
 
-static func verifier(path := VERIFIER_PATH) -> Dictionary:
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() > 2048:
-		return {}
-	var data: Variant = JSON.parse_string(file.get_as_text())
-	if not data is Dictionary or data.get("version") != 1 or data.get("iterations") != ITERATIONS:
-		return {}
-	var salt: String = str(data.get("salt", ""))
-	var digest: String = str(data.get("digest", ""))
-	if salt.length() != 32 or digest.length() != 64 or salt.hex_decode().size() != 16 or digest.hex_decode().size() != 32:
-		return {}
-	return {"version": 1, "iterations": ITERATIONS, "salt": salt, "digest": digest}
-
-static func verify(code: String, data: Dictionary) -> bool:
-	if code.is_empty() or code.to_utf8_buffer().size() > 256 or data.is_empty():
+static func verify(code: String) -> bool:
+	var key := code.to_utf8_buffer()
+	if key.is_empty() or key.size() > 256 or CODE_VERIFIER.length() != 97 or CODE_VERIFIER.substr(32, 1) != ":":
+		return false
+	var salt := CODE_VERIFIER.left(32).hex_decode()
+	var expected := CODE_VERIFIER.right(64).hex_decode()
+	if salt.size() != 16 or expected.size() != 32:
 		return false
 	var crypto := Crypto.new()
-	var key := code.to_utf8_buffer()
-	var salt: PackedByteArray = data.salt.hex_decode()
 	var block := crypto.hmac_digest(HashingContext.HASH_SHA256, key, salt + PackedByteArray([0, 0, 0, 1]))
 	var digest := block.duplicate()
 	for iteration in range(1, ITERATIONS):
 		block = crypto.hmac_digest(HashingContext.HASH_SHA256, key, block)
 		for offset in 32:
 			digest[offset] ^= block[offset]
-	return crypto.constant_time_compare(digest, String(data.digest).hex_decode())
+	return crypto.constant_time_compare(digest, expected)

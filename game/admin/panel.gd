@@ -29,7 +29,6 @@ var auth_card: Panel
 var auth_status: Label
 var password: LineEdit
 var unlock_button: Button
-var import_button: Button
 var wrong_code := false
 
 func _init(owner_screen: Control) -> void:
@@ -165,7 +164,7 @@ func _show_auth() -> void:
 		return
 	wrong_code = false
 	var cover := _shade()
-	auth_card = screen.premium_panel(cover, Rect2(580, 337, 760, 406), "panel_background", Vector2(24, 19))
+	auth_card = screen.premium_panel(cover, Rect2(580, 373, 760, 334), "panel_background", Vector2(24, 19))
 	_capture_focus(cover)
 	cover.tree_exiting.connect(func():
 		if auth_job == null:
@@ -181,44 +180,17 @@ func _show_auth() -> void:
 	screen.place(auth_card, auth_status, 38, 175, 680, 60)
 	unlock_button = screen._menu_button(auth_card, "Unlock", _try_unlock, Rect2(38, 242, 188, 60), true)
 	screen._menu_button(auth_card, "Cancel", cover.queue_free, Rect2(244, 242, 188, 60))
-	if Session.verifier().is_empty():
-		import_button = screen._menu_button(auth_card, "Import access file", _import_verifier, Rect2(38, 320, 306, 58))
 	password.text_submitted.connect(func(_text: String): _try_unlock())
 	password.grab_focus()
 	set_process(true)
 
-func _import_verifier() -> void:
-	if not Session.verifier().is_empty():
-		return
-	var picker := FileDialog.new()
-	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	picker.access = FileDialog.ACCESS_FILESYSTEM
-	picker.use_native_dialog = true
-	picker.add_filter("*.json", "Admin access file")
-	picker.file_selected.connect(func(path: String):
-		var data := Session.verifier(path)
-		if is_instance_valid(auth_status):
-			if data.is_empty() or not Session.verifier().is_empty() or not Run.Profile.Store.write(Session.VERIFIER_PATH, data):
-				auth_status.text = "That access file could not be imported."
-			else:
-				auth_status.text = "Access file installed. Enter the access code."
-				import_button.hide()
-		picker.queue_free())
-	picker.canceled.connect(picker.queue_free)
-	auth_card.add_child(picker)
-	picker.popup_centered_ratio(0.7)
-
 func _try_unlock() -> void:
 	if auth_job != null or Time.get_ticks_msec() < Session.retry_at or password.text.is_empty():
-		return
-	var data := Session.verifier()
-	if data.is_empty():
-		auth_status.text = "Import your access file first."
 		return
 	var code := password.text
 	password.clear()
 	auth_job = Thread.new()
-	if auth_job.start(Session.verify.bind(code, data)) != OK:
+	if auth_job.start(Session.verify.bind(code)) != OK:
 		auth_job = null
 		auth_status.text = "Could not start the access check."
 	else:
