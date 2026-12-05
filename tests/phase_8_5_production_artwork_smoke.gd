@@ -102,6 +102,9 @@ func _verify_enemies(run: Run) -> bool:
 			var actor := Motion.actor_for(enemy)
 			assert(actor == Motion.PRODUCTION + "enemies/" + id)
 			assert(_verify_frames(actor))
+			assert(_verify_facing(battle, enemy, ally))
+			battle.elapsed = 1.0
+			enemy.position = ally.position + Vector2(45, 0)
 			battle._act(enemy, 1.0 / 60.0)
 			enemy.cooldown = 0.0
 			battle._act(enemy, 1.0 / 60.0)
@@ -144,6 +147,23 @@ func _verify_enemies(run: Run) -> bool:
 			assert(Motion.frame_for(actor, enemy, "revive", battle.elapsed).texture ==
 				Motion.sample(actor, "idle", 0.0).texture, id)
 
+	return true
+
+func _verify_facing(battle: Battle, enemy: Dictionary, ally: Dictionary) -> bool:
+	for side: float in [-1.0, 1.0]:
+		enemy.position = Vector2(600, 350)
+		ally.position = enemy.position + Vector2(350 * side, 0)
+		var origin: Vector2 = enemy.position
+		battle._act(enemy, 1.0 / 60.0)
+		assert(signf(enemy.position.x - origin.x) == side, enemy.art_id)
+		assert(signf(Motion.pose_direction(enemy, "walk").x) == side, enemy.art_id)
+		ally.position = enemy.position + Vector2(40 * side, 0)
+		enemy.cooldown = 0.0
+		battle._act(enemy, 1.0 / 60.0)
+		# A later target tracking update must not flip the active swing or release.
+		Motion.aim(enemy, Vector2(-side, 0))
+		assert(signf(Motion.pose_direction(enemy, enemy.visual_action).x) == side, enemy.art_id)
+	ally.position = Vector2(350, 350)
 	return true
 
 func _verify_frames(actor: String) -> bool:

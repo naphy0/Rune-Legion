@@ -12,8 +12,19 @@ const BOW_RELEASE := 0.5 # Release begins at frame four of the six-frame Archer 
 static func direction(unit: Dictionary) -> Vector2:
 	return unit.get("visual_direction", Vector2.RIGHT if unit.friendly else Vector2.LEFT)
 
+static func pose_direction(unit: Dictionary, pose: String) -> Vector2:
+	if not unit.friendly:
+		match pose:
+			"walk":
+				return unit.get("visual_walk_direction", direction(unit))
+			"special":
+				return unit.get("visual_cast_direction", direction(unit))
+			"melee", "ranged", "cast", "heal":
+				return unit.get("visual_attack_direction", direction(unit))
+	return direction(unit)
+
 static func aim(unit: Dictionary, toward: Vector2) -> void:
-	if absf(toward.x) > 0.06:
+	if absf(toward.x) > (0.06 if unit.friendly else 0.001):
 		unit.visual_direction = toward
 	elif not toward.is_zero_approx():
 		unit.visual_direction = Vector2(direction(unit).x, toward.y)

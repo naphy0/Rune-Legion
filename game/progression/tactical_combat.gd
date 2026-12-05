@@ -43,11 +43,9 @@ func _init(run: Run, heroes: Array[Dictionary]) -> void:
 			continue
 		var id: String = item.id
 		levels[id] = int(item.level)
-		if structure(id) != null or (not Run.FIXED_STRUCTURES.has(id) and not item.has("position")):
+		if structure(id) != null or not Run.FIXED_STRUCTURES.has(id):
 			continue
-		var position: Vector2 = Run.FIXED_STRUCTURES.get(id, Vector2.ZERO)
-		if not Run.FIXED_STRUCTURES.has(id):
-			position = Run.DEPLOYMENT.position + Vector2(item.position[0], item.position[1]) * Run.DEPLOYMENT.size
+		var position: Vector2 = Run.FIXED_STRUCTURES[id]
 		var hp := value(id) + reinforcement if id in ["decoy_dummy", "reinforced_barricade"] else 380.0
 		if id in NEW_STRUCTURES:
 			hp = float(Run.Shop.DATA.relics[id].structure_hp[int(item.level) - 1])

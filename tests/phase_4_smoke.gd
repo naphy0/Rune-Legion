@@ -107,7 +107,11 @@ func _run() -> void:
 	run.wave = 10
 	screen.refresh()
 	await fight()
-	check(run.result == "Defeat" and profile.crystals == balance, "Boss defeat ends run and retains crystals")
+	check(run.active and run.wave == 10 and run.lives == 3 and profile.crystals == balance,
+		"Boss defeat consumes one life and allows a rematch")
+	run.lives = 1
+	await fight()
+	check(run.result == "Defeat" and profile.crystals == balance, "Exhausting lives ends the run and retains crystals")
 	await capture("06-defeat.png")
 	screen._research()
 	screen.permanent_research._select("starting_gold_1")

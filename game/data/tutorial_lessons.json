@@ -23,6 +23,6 @@
   {"id":"reinforce","reference":true,"priority":52,"trigger":"reinforce","target":"spin","title":"Recruit reinforcements","text":"Spin again to add allies before the next battle. A match recruits a hero from that class.","after":["battle"],"action":"reinforce"},
   {"id":"absorb_mode","obsolete":true,"priority":55,"trigger":"absorb","target":"absorb","title":"Enter absorption mode","text":"Tap the purple absorption icon above the battlefield. Tap it again to return to deployment.","after":["battle"],"action":"absorb_mode"},
   {"id":"buy_relic","priority":72,"trigger":"essence","target":"shop","title":"Equip a combat relic","text":"Buy an affordable item in the Skill Shop. Its icon appears in a socket below the battlefield.","after":["battle"],"action":"buy_relic"},
-  {"id":"judgment","reference":true,"priority":83,"trigger":"judgment","target":"wave","title":"Judgment and boss waves","text":"Prepare for stronger enemies and special attacks. Check your positions, relics and remaining lives before fighting."},
+  {"id":"judgment","reference":true,"priority":83,"trigger":"judgment","target":"wave","title":"Judgment and boss waves","text":"Prepare for stronger enemies and special attacks. A loss costs one life. You can retry any stage, including Judgment and boss stages, while you have lives left."},
   {"id":"continue","reference":true,"priority":92,"trigger":"resume","target":"hud","title":"Continue a campaign","text":"Main Menu → Continue restores the checkpoint, including deployment positions. An interrupted battle resumes from its saved start."}
 ]

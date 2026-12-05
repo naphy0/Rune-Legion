@@ -1052,11 +1052,15 @@ func finish_absorption_session() -> Array[Dictionary]:
 
 const DEPLOYMENT := Rect2(60, 105, 400, 491)
 const FIXED_STRUCTURES := {
-	"wooden_watchtower": Vector2(452, 135),
-	"healing_fountain": Vector2(363, 500),
-	"command_banner": Vector2(145, 560),
-	"reinforced_barricade": Vector2(595, 491),
-	"decoy_dummy": Vector2(790, 365),
+	"wooden_watchtower": Vector2(145, 601),
+	"healing_fountain": Vector2(380, 360),
+	"command_banner": Vector2(555, 125),
+	"reinforced_barricade": Vector2(758, 535),
+	"decoy_dummy": Vector2(962, 410),
+	"arcane_circle": Vector2(390, 543),
+	"guardian_totem": Vector2(562, 541),
+	"guardian_golem": Vector2(905, 205),
+	"astral_rift": Vector2(1014, 140),
 }
 
 func watchtower_slot() -> int:
@@ -1556,19 +1560,6 @@ func recycle_tactical_skill(slot: int) -> bool:
 		army[old_occupant].watchtower = true
 	return false
 
-func place_tactical_structure(id: String, point: Vector2) -> bool:
-	if FIXED_STRUCTURES.has(id):
-		return false
-	var slot := shop.slot_of(id)
-	if not can_manage_cores() or has_core_offer() or slot < 0 or not shop.definition(id).get("structure", false) or not point.is_finite():
-		return false
-	if not Rect2(DEPLOYMENT.position, DEPLOYMENT.size).grow(0.01).has_point(point):
-		return false
-	var normalized := (point.clamp(DEPLOYMENT.position, DEPLOYMENT.end) - DEPLOYMENT.position) / DEPLOYMENT.size
-	var before := shop.state.duplicate(true)
-	shop.state.slots[slot].position = [normalized.x, normalized.y]
-	return _save_shop_change(before)
-
 func _save_shop_change(before: Dictionary) -> bool:
 	if save():
 		return true
@@ -1616,7 +1607,7 @@ func settle_pending() -> bool:
 	var kills: int = int(pending.kills)
 	var kind := wave_kind()
 	var chapter_campaign := chapter_id in Campaign.CHAPTERS
-	var terminal := lives <= 1 or (kind in ["Judgment", "Boss", "Final Boss"] and chapter_id != Campaign.ENDLESS)
+	var terminal := lives <= 1
 	if victory:
 		var last := wave == wave_limit()
 		var unlock := mini(stage + 1, CONFIG.stages.size()) if last else stage

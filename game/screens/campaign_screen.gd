@@ -236,7 +236,7 @@ func _ready() -> void:
 		var counter := UI.label("", 20, UI.IVORY)
 		counter.name = id
 		counter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		counter.custom_minimum_size.x = 98 if id == "gold" else 129
+		counter.custom_minimum_size.x = 155 if id == "gold" else 104
 		group.add_child(counter)
 		currencies.add_child(group)
 	place(header, currencies, 42, 4, 515, 56)
@@ -377,7 +377,6 @@ func _ready() -> void:
 	field.picked.connect(_pick_battlefield)
 	field.deployed.connect(_deploy_hero)
 	field.watchtower_dropped.connect(_mount_watchtower)
-	field.structure_placed.connect(_place_structure)
 	field.absorption_dropped.connect(_drop_absorption)
 	field.absorption_hover.connect(_hover_absorption)
 	place(stage_panel, field, battlefield.position.x, battlefield.position.y, 1269, 666)
@@ -601,11 +600,17 @@ func refresh() -> void:
 	var pending_growth := growth_slot >= 0
 	var wave_text := str(run.wave) if run.wave_limit() == 0 else "%d/%d" % [run.wave, run.wave_limit()]
 	hud.text = "Army slots  %d / %d" % [run.occupied_slots(), run.capacity]
-	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 else "♥  0"
+	var life_font := lives_label.get_theme_font("font")
+	var life_size := lives_label.get_theme_font_size("font_size")
+	var heart_width := life_font.get_string_size("♥ ", HORIZONTAL_ALIGNMENT_LEFT, -1, life_size).x
+	lives_label.text = "♥ ".repeat(run.lives).strip_edges() if run.lives > 0 and run.lives * heart_width <= lives_label.size.x else "♥  %d" % run.lives
 	lives_label.tooltip_text = "%d lives remaining" % run.lives
 	for entry in [["gold", "Gold", run.gold], ["essence", "Essence", int(run.shop.state.essence)], ["crystals", "Crystals", profile.crystals]]:
 		var counter: Label = currencies.find_child(entry[0], true, false)
 		counter.text = "%s %d" % [entry[1], entry[2]]
+		var font := counter.get_theme_font("font")
+		var width := font.get_string_size(counter.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		counter.add_theme_font_size_override("font_size", mini(20, floori(20.0 * counter.custom_minimum_size.x / maxf(width + 3.0, 1.0))))
 		counter.tooltip_text = counter.text
 		counter.mouse_filter = Control.MOUSE_FILTER_PASS
 	var nudges := run.nudges_remaining()
@@ -680,8 +685,6 @@ func refresh() -> void:
 	field.selected = growth_slot if selected < 0 else selected
 	field.absorption_source_slot = run.slot_for(source_key)
 	field.absorbing = absorption_mode
-	if not preparing or reviewing:
-		field.structure_to_place = ""
 	if absorb_target.is_empty():
 		field.absorption_drop_slot = -1
 	field.interactive = preparing and not growth_dialog and absorb_target.is_empty()
@@ -764,9 +767,6 @@ func _update_tutorial() -> void:
 		guide.show_lesson({}, null)
 		return
 	if is_instance_valid(overlay) or not absorb_target.is_empty():
-		return
-	if not field.structure_to_place.is_empty():
-		guide.show_lesson({}, null)
 		return
 	var preparation := run.active and battlefield_enabled
 	var clear := run.can_manage_cores() and not run.has_core_offer()
@@ -1289,21 +1289,6 @@ func _stop_absorption() -> void:
 	if not absorb_button.disabled:
 		absorb_button.grab_focus()
 
-func begin_structure_placement(id: String) -> void:
-	_close()
-	field.structure_to_place = id
-	field.cancel_pointer()
-	status("Place %s on friendly ground. Shop or Escape cancels." % run.shop.definition(id).name)
-	_update_tutorial()
-
-func _place_structure(id: String, point: Vector2) -> void:
-	if run.place_tactical_structure(id, point):
-		field.structure_to_place = ""
-		status("%s deployed." % run.shop.definition(id).name)
-		refresh()
-	else:
-		status("Choose a position on friendly ground." if not run.save_failed else "Placement could not be saved.")
-
 func _unhandled_input(event: InputEvent) -> void:
 	if progress_reset_pending or loading_transition:
 		return
@@ -1331,12 +1316,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif absorption_mode:
 			_stop_absorption()
-			get_viewport().set_input_as_handled()
-		elif not field.structure_to_place.is_empty():
-			field.structure_to_place = ""
-			field.cancel_pointer()
-			status("Structure placement cancelled.")
-			_update_tutorial()
 			get_viewport().set_input_as_handled()
 		elif field.pointer != -2:
 			field.cancel_pointer()
@@ -2032,7 +2011,7 @@ func _finish_battle() -> void:
 	run.preparation_locked = false
 	field.battle = null
 	field.release_combat_art()
-	status("Wave cleared. Rewards saved." if won else ("Your run ended." if not run.active else "Wave lost. Your formation regrouped for a rematch."))
+	status("Wave cleared. Rewards saved." if won else ("No lives remaining." if not run.active else "Stage lost. One life spent. Your formation is ready to retry."))
 	refresh()
 	cascade_label.text = ""
 	_clear_wave_announcement()
@@ -2059,7 +2038,6 @@ func _show_wave_rewards(gold: int, essence: int, crystals: int) -> void:
 
 func _open_skill_shop() -> void:
 	if not shop_button.disabled and not is_instance_valid(overlay):
-		field.structure_to_place = ""
 		relic_shop_panel.mark_stock_seen()
 		if not run.acknowledge_shop_stock():
 			status("New stock could not be marked as seen.")
@@ -2610,7 +2588,7 @@ func _results() -> void:
 	place(card, title, 30, 24, 750, 68)
 	var campaign_detail := "%s  ·  %s" % [run.chapter_name(), run.difficulty]
 	if not won:
-		campaign_detail += "  ·  " + ("No lives remaining" if run.lives == 0 else "%s defeat ends the run" % run.wave_kind())
+		campaign_detail += "  ·  No lives remaining"
 	var campaign := UI.label(campaign_detail, 23, UI.IVORY)
 	campaign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(card, campaign, 30, 92, 750, 36)

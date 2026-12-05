@@ -157,16 +157,17 @@ func show_shop() -> void:
 	screen.place(card, InterfaceLoop.new("cat"), 84, 225, 188, 78)
 	screen.button(card, "Back", screen._close, 998, 12, 117).name = "ShopBack"
 
-	detail_title = _label(card, "", Rect2(605, 123, 375, 36), 23, UI.GOLD)
-	detail_body = _label(card, "", Rect2(605, 163, 375, 90), 18)
+	detail_title = _label(card, "", Rect2(605, 119, 375, 45), 23, UI.GOLD)
+	detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	detail_body = _label(card, "", Rect2(605, 166, 375, 105), 18)
 	detail_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_actions = Control.new()
 	detail_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	screen.place(card, detail_actions, 601, 222, 385, 54)
+	screen.place(card, detail_actions, 601, 233, 385, 46)
 	var allowed: Array[Control] = []
 	var lesson := "buy_relic" if not screen.tutorial.is_done("buy_relic") and screen._has_tutorial_offer(false) else "upgrade"
 	for index in shop.state.stock.size():
-		var buy := _offer(card, index, Vector2(86 + index * 210, 330))
+		var buy := _offer(card, index, Vector2(76 + index * 220, 317))
 		if not buy.disabled and (shop.level(shop.state.stock[index].id) > 0) == (lesson == "upgrade"):
 			allowed.append(buy)
 	var recycle := _art_button(card, "recycle", "Recycle", Vector2(760, 352), _begin_recycling)
@@ -214,31 +215,43 @@ func _offer(card: Panel, index: int, at: Vector2) -> Button:
 	var level := shop.level(offer.id)
 	var capped := level >= shop.max_rank(offer.id)
 	var tint: Color = COLORS[skill.rarity]
-	var tile: Panel = screen.panel(card, at.x, at.y, 192, 149)
-	var surface := UI.surface(Color("#1f1328ec"), tint, 9)
+	var tile: Panel = screen.panel(card, at.x, at.y, 202, 196)
+	var affordable := shop.can_buy(index)
+	var surface := UI.surface(Color("#241831f5") if affordable else Color("#171320f5"), tint if affordable else tint.darkened(0.28), 9)
 	surface.set_border_width_all(2)
 	tile.add_theme_stylebox_override("panel", surface)
-	var preview: Button = screen.button(tile, "", _select_offer.bind(index), 3, 1, 186)
+	var preview: Button = screen.button(tile, "", _select_offer.bind(index), 5, 5, 192)
 	preview.name = "RelicPreview%d" % index
-	preview.size.y = 101
+	preview.size.y = 150
 	for state in ["normal", "disabled"]:
 		preview.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	var icon := Art.image(TacticalArt.shop_icon(offer.id, shop.icon_id(offer.id)))
-	screen.place(preview, icon, 41, -6, 104, 104)
+	screen.place(preview, icon, 40, 15, 112, 91)
+	var rarity := _label(preview, skill.rarity, Rect2(0, 0, 192, 22), 16, tint)
+	rarity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	preview.mouse_entered.connect(func():
 		if not recycling:
 			_select_offer(index))
-	var name_label := _label(tile, skill.name, Rect2(5, 93, 182, 23), 15, tint)
+	var name_label := _label(tile, skill.name, Rect2(6, 110, 190, 48), 19, UI.IVORY)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var caption := "Purchased" if offer.sold else "Max Rank" if capped else "%s · %d Essence" % [
 		"Upgrade" if level > 0 else "Buy", shop.purchase_price(offer.id)]
-	var buy: Button = screen.button(tile, caption, _buy.bind(index), 7, 114, 178, "gold")
+	if not (offer.sold or capped or affordable):
+		var shortfall := shop.purchase_price(offer.id) - int(shop.state.essence)
+		if shortfall > 0:
+			caption = "Need %d more Essence" % shortfall
+		elif level == 0 and shop.empty_slot() < 0:
+			caption = "No free skill slot"
+		else:
+			caption = "Unavailable"
+	var buy: Button = screen.button(tile, caption, _buy.bind(index), 9, 160, 184, "gold")
 	buy.custom_minimum_size.y = 29
 	buy.size.y = 29
 	buy.add_theme_font_size_override("font_size", 15)
 	buy.name = "RelicOffer%d" % index
-	buy.disabled = not shop.can_buy(index)
+	buy.disabled = not affordable
 	buy.mouse_entered.connect(_select_offer.bind(index))
 	return buy
 
@@ -306,10 +319,6 @@ func _select_owned(slot: int) -> void:
 		return
 	var definition := shop.definition(item.id)
 	_set_details(definition.name, "%s · Rank %d\n%s" % [definition.rarity, item.level, shop.describe(item.id, int(item.level))])
-	if item.id not in Run.FIXED_STRUCTURES and definition.get("structure", false):
-		var placement: Button = screen.button(detail_actions, "Move on battlefield" if item.has("position") else "Place on battlefield",
-			_place.bind(item.id), 0, 0, 245, "gold")
-		placement.name = "TacticalPlace"
 
 func _describe_recycling() -> void:
 	if not recycling:
@@ -369,9 +378,6 @@ func _recycle() -> void:
 		show_shop()
 	else:
 		feedback.text = "Recycle unavailable. No Essence was added."
-
-func _place(id: String) -> void:
-	screen.begin_structure_placement(id)
 
 func _dialog() -> Panel:
 	screen._close()

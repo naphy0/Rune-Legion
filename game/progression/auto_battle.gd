@@ -246,6 +246,7 @@ func _enemy_ability(unit: Dictionary) -> void:
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
 	CombatAnimation.aim(unit, Vector2(unit.position).direction_to(target.position))
+	unit.visual_cast_direction = CombatAnimation.direction(unit)
 	ability_events.append(notice)
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
@@ -400,6 +401,9 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		unit.position = (origin + movement.limit_length() * float(unit.motion) * dt).clamp(
 			Vector2(70, 92), FIELD - Vector2(70, 74))
 		if unit.position != origin:
+			if not unit.friendly:
+				var displacement := origin.direction_to(unit.position)
+				unit.visual_walk_direction = displacement if absf(displacement.x) > 0.001 else CombatAnimation.direction(unit)
 			if elapsed - unit.get("visual_move_at", -INF) > CombatAnimation.MOVE_GRACE:
 				unit.visual_walk_started = elapsed
 			unit.visual_move_at = elapsed
@@ -428,6 +432,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	var ranged: bool = unit.range > 100
 	unit.visual_action = "heal" if healing else ("cast" if unit.kind in ["Mage", "Healer"] else ("ranged" if ranged else "melee"))
 	unit.visual_action_at = elapsed
+	if not unit.friendly:
+		unit.visual_attack_direction = CombatAnimation.direction(unit)
 	unit.erase("visual_special_at")
 	if unit.get("visual_bow_special", false):
 		unit.visual_special_at = elapsed

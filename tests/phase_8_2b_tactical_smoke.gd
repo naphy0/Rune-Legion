@@ -154,12 +154,12 @@ func _structures() -> void:
 	var before_shot: float = enemy.hp
 	battle._act(hero, 0.0)
 	check(enemy.hp < before_shot, "Tower preserves Archer range bonus")
-	enemy.position = Vector2(940, 565)
+	enemy.position = Vector2(1080, Run.FIXED_STRUCTURES.decoy_dummy.y)
 	check(battle._target(enemy, false) == battle.units[1], "Tower occupant is deprioritized against a living ground ally")
 	check(tactical.enemy_target(enemy, battle.units[1]).id == "decoy_dummy", "Decoy attracts enemies ahead of the army")
 	tactical.structure("decoy_dummy").hp = 0.0
-	enemy.position = Vector2(830, 491)
-	battle.units[1].position = Vector2(350, 491)
+	enemy.position = Run.FIXED_STRUCTURES.reinforced_barricade + Vector2(150, 0)
+	battle.units[1].position = Run.FIXED_STRUCTURES.reinforced_barricade - Vector2(400, 0)
 	check(tactical.enemy_target(enemy, battle.units[1]).id == "reinforced_barricade", "Barricade intercepts the enemy's approach")
 	enemy.position.y -= 55.0
 	battle.units[1].position.y -= 55.0
@@ -167,8 +167,8 @@ func _structures() -> void:
 	enemy.position.y += 130.0
 	battle.units[1].position.y += 130.0
 	check(tactical.enemy_target(enemy, battle.units[1]) == battle.units[1], "Enemies can pass beyond the end of the barricade")
-	enemy.position.y = 491.0
-	battle.units[1].position.y = 491.0
+	enemy.position.y = Run.FIXED_STRUCTURES.reinforced_barricade.y
+	battle.units[1].position.y = Run.FIXED_STRUCTURES.reinforced_barricade.y
 	var barricade: Dictionary = tactical.structure("reinforced_barricade")
 	battle._damage(barricade, barricade.hp + 1.0)
 	check(tactical.structure("reinforced_barricade") == null, "A lethal hit removes the barricade")
@@ -227,8 +227,10 @@ func _shop() -> void:
 	check(run.shop.state.stock.size() == 3 and run.shop.next_refresh() == 3, "Existing offer count and refresh period")
 	equip(run, {"longbow_string": 3, "reinforced_barricade": 2, "phoenix_egg": 1})
 	run.shop.state.slots[run.shop.slot_of("reinforced_barricade")].position = [0.1, 0.1]
-	check(run.save() and not run.place_tactical_structure("reinforced_barricade", Run.default_deployment(0)), "Legacy save loads, fixed barricade cannot be moved")
+	check(run.save(), "Save legacy barricade position")
 	var legacy := Run.new(run.profile, path, false)
+	check(Battle.new(legacy).tactical.structure("reinforced_barricade").position == Run.FIXED_STRUCTURES.reinforced_barricade,
+		"Legacy coordinates do not move the automatic barricade")
 	check(legacy.resumed_checkpoint and legacy.shop.level("longbow_string") == 3
 		and legacy.shop.level("phoenix_egg") == 1 and legacy.shop.level("reinforced_barricade") == 2,
 		"Restore original-item checkpoint ranks")
