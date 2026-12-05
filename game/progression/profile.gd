@@ -119,7 +119,7 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 	if receipt.get("terminal", false) or int(receipt.get("wave", 0)) >= wave:
 		return receipt if int(receipt.wave) == wave and not receipt.get("defeat", false) else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
-	if wave >= 5 and chapter in Campaign.CHAPTERS:
+	if wave >= 5 and chapter == Campaign.CHAPTERS[0]:
 		speed_two_unlocked = true
 	var bonus := 0
 	if not chapter.is_empty():
@@ -265,7 +265,7 @@ func reset() -> bool:
 	if campaign_active:
 		return false
 	var previous := _snapshot()
-	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": []})
+	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": [], "speed_three_unlocked": speed_three_unlocked})
 	return _commit(previous, true)
 
 func apply_verified_speed_purchase(result: Dictionary) -> bool:
@@ -282,11 +282,11 @@ func _save_speed_unlocks(two: bool, three: bool) -> bool:
 	return _commit(previous)
 
 func _has_qualifying_campaign_record() -> bool:
-	for chapter: String in Campaign.CHAPTERS:
-		for mode: String in Campaign.MODES:
-			var record: Dictionary = campaign_records.get(Campaign.key(chapter, mode), {})
-			if int(record.get("highest", 0)) > 5 or (int(record.get("clears", 0)) > 0 and Campaign.stage_limit(chapter, mode) >= 5):
-				return true
+	var chapter: String = Campaign.CHAPTERS[0]
+	for mode: String in Campaign.MODES:
+		var record: Dictionary = campaign_records.get(Campaign.key(chapter, mode), {})
+		if int(record.get("highest", 0)) > 5 or (int(record.get("clears", 0)) > 0 and Campaign.stage_limit(chapter, mode) >= 5):
+			return true
 	return false
 
 func _snapshot() -> Dictionary:

@@ -74,7 +74,7 @@ func _attempt(panel: Control, value: String) -> void:
 		await create_timer(0.05).timeout
 
 func _run() -> void:
-	root.size = Vector2i(1440, 810)
+	root.size = Vector2i(1920, 1080)
 	if not capture_directory.is_empty():
 		var layer := CanvasLayer.new()
 		layer.layer = 200
@@ -143,6 +143,41 @@ func _run() -> void:
 	await _attempt(panel, scratch)
 	await _frame("", 12)
 	check(Session.unlocked and panel.blocks_combat() and screen.run == run, "Unlock uses the original game")
+	check(_button(panel, "Minimize") != null and _button(panel, "Minimize and Return to Game") == null, "A single minimize action")
+	check(not screen._set_speed(2) and not screen._set_speed(3), "Authenticated Admin on fresh account is limited to ×1")
+	for method in ["unlock_map", "grant_research"]:
+		check(not panel.actions.has_method(method), "Removed Admin method: " + method)
+	check(not run.has_method("admin_jump_to"), "Removed stage teleportation")
+	panel.tabs.current_tab = 4
+	for fixture in [["Tactical Skills", "shop", 63], ["Rune Cores", "cores", 48]]:
+		var section: Control = panel.tabs.find_child(fixture[0], true, false)
+		var picker: OptionButton = section.find_child("ItemPicker", true, false)
+		var preview: TextureRect = section.find_child("SelectedArtwork", true, false)
+		var art := preload("res://game/components/visual_assets.gd")
+		check(picker.item_count == fixture[2], "All entries are present")
+		for index in picker.item_count:
+			var id: String = picker.get_item_metadata(index)
+			var source: Dictionary = Run.Shop.DATA.relics if fixture[1] == "shop" else Run.Cores.DATA.cores
+			var icon: Texture2D = picker.get_item_icon(index)
+			check(icon != null and icon == art.approved_icon(fixture[1], id)
+				and picker.get_item_text(index) == source[id].name
+				and picker.get_popup().get_item_icon_max_width(index) == 44, "Menu entry matches source art and name")
+		await process_frame
+		await process_frame
+		picker.show_popup()
+		await _frame("v2-" + String(fixture[1]) + "-dropdown", 0)
+		picker.get_popup().hide()
+		await process_frame
+		picker.select(1)
+		picker.item_selected.emit(1)
+		check(preview.texture == art.approved_icon(fixture[1], picker.get_selected_metadata()), "Selection updates preview")
+		var search: LineEdit = section.find_children("*", "LineEdit", true, false).filter(func(item): return item.placeholder_text == "Search by name")[0]
+		var query := picker.get_item_text(1)
+		search.text = query
+		search.text_changed.emit(query)
+		check(picker.item_count >= 1 and picker.item_count < fixture[2] and picker.get_item_text(0).containsn(query), "Filtering preserves matching icon entries")
+		search.clear()
+		search.text_changed.emit("")
 	if pointer_dot != null:
 		pointer_dot.hide()
 	for index in 6:
@@ -158,10 +193,6 @@ func _run() -> void:
 	check(panel.actions.resource("Gold", 400, true) and run.gold == 1100, "Run resources save")
 	check(panel.actions.resource("Essence", 100, true) and run.shop.state.essence == 100, "Essence saves")
 	check(not panel.actions.resource("Lives", -1, false), "Invalid amount is rejected")
-	check(panel.actions.unlock_map("frozen_citadel", "Nightmare"), "Unlock selected difficulty")
-	check(Run.Campaign.available(profile.campaign_records, "frozen_citadel", "Nightmare")
-		and not Run.Campaign.cleared(profile.campaign_records, "frozen_citadel", "Nightmare"), "Map access does not create a clear")
-	check(panel.actions.grant_research(["awakening"]), "Grant existing research")
 	check(panel.actions.unlock_asset("Tactical Skill", "wooden_watchtower"), "Unlock implemented skill")
 	check(panel.actions.grant_asset("Tactical Skill", "aegis_charm", 2), "Grant ranked skill")
 	check(panel.actions.grant_asset("Rune Core", "twin", 1), "Grant Core in an open socket")
@@ -176,7 +207,23 @@ func _run() -> void:
 	Session.free_spins = true
 	Session.invincible = true
 	Session.premium_preview = true
-	check(run.free_spin() and screen._set_speed(3), "Temporary cheats and unrestricted speed")
+	check(run.free_spin() and not screen._set_speed(2) and not screen._set_speed(3), "Premium preview cannot bypass Stage 5")
+	var marker: String = screen._reset_marker()
+	var reset_profile := Run.Profile.new("user://admin-reset-test.json")
+	check(reset_profile.apply_verified_speed_purchase({"status": "verified", "product": "rune_legion_speed_x3"}), "Verified purchase fixture")
+	screen.profile_path = reset_profile.path
+	screen.campaign_path = "user://admin-reset-test-run.json"
+	check(Run.Store.write(screen._reset_marker(), {"confirmed": true, "premium_owned": true}), "Write reset marker")
+	check(screen._erase_progress() == OK, "Run account reset transaction")
+	var reset_again := Run.Profile.new(reset_profile.path)
+	check(reset_again.speed_three_unlocked and not reset_again.speed_two_unlocked and not Session.premium_preview, "Reset preserves real Premium and clears speed progress and preview")
+	screen.profile_path = marker.trim_suffix(".reset_pending")
+	screen.campaign_path = run.save_path
+	Session.premium_preview = true
+	Session.free_spins = true
+	Session.invincible = true
+	panel.tabs.current_tab = 0
+	await _frame("v2-quick-actions", 0)
 	panel.minimize()
 	await _frame("", 12)
 	check(panel.floating.visible and not panel.blocks_combat(), "Minimize to floating button")
@@ -205,17 +252,37 @@ func _run() -> void:
 		screen._process(0.05)
 		check(screen.battle.elapsed == current_time, "Expanded panel pauses combat")
 		panel.tabs.current_tab = 3
-		if _button(panel, "Spawn Enemy or Boss") != null:
-			var count: int = screen.battle.units.size()
-			_button(panel, "Spawn Enemy or Boss").pressed.emit()
-			check(screen.battle.units.size() == count + 1, "Spawn enemy into regular battle")
+		check(_button(panel, "Spawn Enemy or Boss") == null and _button(panel, "Open Stage") == null, "No spawning or teleport controls")
+		screen.paused = true
+		var same_battle: Variant = screen.battle
+		panel.minimize()
+		check(screen.paused and screen.battle == same_battle, "Minimize preserves pause and battle state")
+		panel.open_panel()
 		_button(panel, "Force Victory").pressed.emit()
 		check(run.wave == 2, "Victory passes through normal settlement")
+	panel.minimize()
+	screen._finish_battle()
+	screen.refresh()
+	screen.speed_button.pressed.emit()
+	check(screen.speed == 1 and is_instance_valid(screen.overlay), "Gameplay speed control shows Stage 5 lock")
+	await _frame("v2-fresh-speed", 0)
+	screen._close()
+	check(not profile.credit_wave("other-map", 5, 0, 1, "", 0, "fallen_kingdom", "Easy").is_empty()
+		and not profile.speed_two_unlocked, "Another map does not satisfy the introductory gate")
+	check(not profile.credit_wave("intro-clear", 5, 0, 1, "", 0, "whispering_forest", "Easy").is_empty()
+		and profile.speed_two_unlocked, "Intro Stage 5 unlocks ×2")
+	check(screen._set_speed(3), "Stage 5 and preview together allow ×3")
+	panel.open_panel()
 	panel.tabs.current_tab = 5
+	await _frame("v2-settings", 0)
+	var premium_toggle := _button(panel.sheet, "ON")
+	premium_toggle.set_pressed_no_signal(false)
+	premium_toggle.toggled.emit(false)
+	check(screen.speed == 2 and not Session.premium_preview and not screen._set_speed(3), "Turning preview off falls back to ×2")
 	_button(panel, "Lock Admin Panel").pressed.emit()
 	await _frame("", 16)
 	check(not panel.floating.visible and not Session.unlocked and not Session.invincible and not Session.premium_preview and not run.free_spin(), "Lock removes access and temporary switches")
-	check(screen.speed == 1 and not profile.speed_three_unlocked, "Normal speed permissions restored")
+	check(screen.speed == 2 and not profile.speed_three_unlocked, "Normal speed permissions restored")
 	screen.queue_free()
 	root.get_node("GameAudio").stop_all()
 	await process_frame

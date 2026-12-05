@@ -2133,24 +2133,6 @@ func admin_change_formation(action: String, value: int) -> bool:
 	_trim_empty_slots()
 	return admin_save_edit(before)
 
-func admin_jump_to(stage_number: int) -> bool:
-	if not AdminSession.unlocked or not can_manage_cores() or not chapter_id in Campaign.CHAPTERS + [Campaign.ENDLESS]:
-		return false
-	if stage_number < wave or stage_number > 100000 or (wave_limit() > 0 and stage_number > wave_limit()):
-		return false
-	var before := snapshot().duplicate(true)
-	wave = stage_number
-	highest = stage_number - 1
-	rewarded_stages = stage_number - 1 if chapter_id != Campaign.ENDLESS else 0
-	reset_reels()
-	cores.begin_wave()
-	cores.state.offer = []
-	cores.clear_decision()
-	shop.state.refresh_wave = 0
-	shop.refresh(wave, run_id)
-	_select_modifier()
-	return admin_save_edit(before)
-
 func admin_save_edit(before: Dictionary) -> bool:
 	if not AdminSession.unlocked:
 		return false

@@ -1785,12 +1785,12 @@ func _refresh_battle_controls() -> void:
 	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
 	if not _speed_allowed(speed):
-		speed = 1
+		speed = 2 if _speed_allowed(2) else 1
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to change"
 
 func _speed_allowed(multiplier: int) -> bool:
-	return multiplier in [1, 2, 3] if AdminSession.unlocked else run.speed_allowed(multiplier)
+	return run.speed_allowed(multiplier)
 
 func _speed() -> void:
 	if speed_button.disabled or is_instance_valid(overlay):
@@ -1811,12 +1811,12 @@ func _set_speed(multiplier: int) -> bool:
 	if not _speed_allowed(multiplier):
 		return false
 	speed = multiplier
-	if not AdminSession.unlocked:
+	if multiplier != 3 or profile.speed_three_unlocked:
 		Visuals.battle_speed = speed
 		if Visuals.save() != OK:
 			status("Battle speed preference could not be saved.")
 	_refresh_battle_controls()
-	if speed == 2 and not AdminSession.unlocked:
+	if speed == 2:
 		_tutorial_event(Tutorial.SPEED_LESSON)
 	return true
 
@@ -2280,7 +2280,7 @@ func _reset_progress_prompt() -> void:
 		if rolling or battle != null:
 			feedback.text = "Finish the current action before resetting."
 			return
-		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true}):
+		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true, "premium_owned": profile.speed_three_unlocked}):
 			feedback.text = "The reset could not start. Your saves are still available."
 			return
 		progress_reset_pending = true
@@ -2296,7 +2296,20 @@ func _reset_progress_prompt() -> void:
 	phrase.grab_focus()
 
 func _erase_progress() -> Error:
-	return Run.Store.finish_progress_reset(_reset_marker(), PackedStringArray([profile_path, campaign_path]))
+	AdminSession.disable_cheats()
+	var marker := _reset_marker()
+	var record := Run.Store.read(marker)
+	# Older reset markers did not record entitlement. Recover it before deleting the profile.
+	if not record.has("premium_owned"):
+		record.premium_owned = Profile.new(profile_path).speed_three_unlocked
+		if not Run.Store.write(marker, record):
+			return ERR_CANT_CREATE
+	var retained := {}
+	if record.premium_owned == true:
+		var fresh := Profile.new("")
+		fresh.speed_three_unlocked = true
+		retained[profile_path] = fresh._snapshot()
+	return Run.Store.finish_progress_reset(marker, PackedStringArray([profile_path, campaign_path]), retained)
 
 func _show_reset_retry() -> void:
 	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
@@ -2330,6 +2343,7 @@ func _finish_progress_reset() -> void:
 	core_panel.banner.hide()
 	cascade_label.text = ""
 	progress_reset_pending = false
+	speed = 1
 	_show_machine()
 	status("")
 	_main_menu("All local progression has been reset.")

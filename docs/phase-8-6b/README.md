@@ -39,14 +39,14 @@ Use **Minimize** to leave a movable Admin button. Tap it to reopen. **Minimize a
 
 ## Live save and test controls
 
-- **Quick Actions** grants resources, restores lives and HP, settles a victory, enables free spins, and selects combat speed.
+- **Quick Actions** grants resources, restores lives and HP, settles a victory, and enables free spins during preparation.
 - **Characters** filters all seven classes and 28 evolutions by name and class, displays the selected portrait, and supports summoning, rarity and Absorb LV edits, removing allies, forcing existing evolutions, and ranked imprints. Jester still uses two slots. Extra recruits go into normal overflow.
 - **Resources** shows current amounts, with presets and custom Add or Set. Gold, Essence and Lives require preparation. Crystals are permanent profile currency. Set actions require confirmation.
-- **Battle** shows preparation and live-battle actions separately. Use unlocked maps or unlock a selection on **Progression** first. Stage jumps within a run can only move forward. Spawn existing enemies and bosses during battle, defeat selected targets, or force a normal victory settlement. Test flags apply only while unlocked.
-- **Progression** unlocks map access without recording a clear, grants existing research, unlocks or grants Tactical Skills and Rune Cores, and previews Premium locally. Research benefits are frozen at the start of each run. Granted Tactical ranks do not create recyclable Essence. Crystal and battle settlements still use the existing save model.
-- **Settings** provides manual backup, backup restoration, cheat cleanup and locking. The game keeps a separate snapshot before the first Admin-assisted progression change. Restoring asks first and keeps a copy of the preceding save. This is a rollback of local progression. Genuine Premium entitlement stays with the current profile.
+- **Battle** starts the current fight, heals allies, defeats active enemies, settles victory, and controls ally invincibility. Campaign selection and advancement use the normal game.
+- **Items** has separate searchable Tactical Skill and Rune Core lists with approved art for every entry. Unlocks apply to future runs. Grants require preparation and available equipment capacity. Granted Tactical ranks do not create recyclable Essence. Use Rune Crystal grants to test research through the normal purchase interface.
+- **Settings** provides manual backup, backup restoration, the temporary Premium Entitlement Override, cheat cleanup and locking. The game keeps a separate snapshot before the first Admin-assisted progression change. Restoring asks first and keeps a copy of the preceding save. This is a rollback of local progression. Genuine Premium entitlement stays with the current profile.
 
-The old F12 entry, visible Developer button, F8 fixture menu, separate testing screen, sandbox run/profile/battle models, developer build flag path and Admin animation/audio preview tools have been removed. Slot fixtures used by regression tests now live in the test code. Old developer save files are left on disk. Normal Stage 5 ×2 and permanent Premium ×3 requirements still apply outside the unlocked session.
+The old F12 entry, visible Developer button, F8 fixture menu, separate testing screen, sandbox run/profile/battle models, developer build flag path and Admin animation/audio preview tools have been removed. Slot fixtures used by regression tests now live in the test code. Old developer save files are left on disk. Use the normal gameplay speed button. Speed ×2 requires clearing introductory Stage 5, even with Admin unlocked. Speed ×3 also requires genuine Premium or the temporary override. Removing the override drops an unauthorized ×3 to ×2, and resetting the account clears the Stage 5 unlock while retaining genuine Premium.
 
 ## Manual verification
 
@@ -54,9 +54,11 @@ The old F12 entry, visible Developer button, F8 fixture menu, separate testing s
 - Try three incorrect codes, check the cooldown, then unlock using the correct code. On a touch device, check that one tap counts once.
 - Open all six tabs. Summon an evolution and a Jester, test overflow, edit an ally and check their saved portrait, rarity and level.
 - Back up, change Gold and Crystals, unlock one map, then restore. Verify the backed-up values return and legitimate Premium access remains.
-- Open during a battle and watch it pause. Spawn an enemy, minimize and drag the button. Tap the button to reopen. Verify a manually paused battle stays paused after minimizing.
+- Open during a battle and watch it pause. Defeat a selected enemy, minimize and drag the button. Tap the button to reopen. Verify a manually paused battle stays paused after minimizing.
 - Turn on a temporary cheat, lock, and check that it is off. Restart and verify there is no floating button and the code is required again.
 
 ## Rendered verification
 
-[Screenshots and walkthrough](evidence/) were captured in the running Godot app on Linux. The walkthrough uses a disposable test profile, a masked fixture code and a ring to show pointer input. Mouse and synthesized touchscreen events were tested. Native Windows and Android device checks remain to be run.
+[Earlier Phase 8.6B screenshots and walkthrough](evidence/) were captured in the running Godot app on Linux. The walkthrough uses a disposable test profile, a masked fixture code and a ring to show pointer input. Mouse and synthesized touchscreen events were tested. Native Windows and Android device checks remain to be run.
+
+[Phase 8.6B.2 desktop captures](phase-8-6b-2/) show both expanded icon menus, the compact controls, and the fresh-account speed gate at 1920×1080.

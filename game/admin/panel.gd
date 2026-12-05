@@ -7,8 +7,7 @@ const Battle := preload("res://game/progression/auto_battle.gd")
 const Audio := preload("res://game/audio/game_audio.gd")
 const Sprite := preload("res://game/components/unit_sprite.gd")
 const Art := preload("res://game/components/visual_assets.gd")
-const Campaign := Run.Campaign
-const TABS := ["Quick Actions", "Characters", "Resources", "Battle", "Progression", "Settings"]
+const TABS := ["Quick Actions", "Characters", "Resources", "Battle", "Items", "Settings"]
 const BOUNDS := Rect2(172, 112, 1576, 856)
 
 var screen: Control
@@ -244,8 +243,7 @@ func open_panel() -> void:
 		Audio.instance.pause_combat(true)
 	var card: Control = screen.premium_panel(sheet, BOUNDS, "panel_background", Vector2(24, 19))
 	screen.place(card, screen.UI.label("Admin Panel", 44, screen.UI.GOLD, true), 32, 15, 520, 62)
-	screen._menu_button(card, "Minimize", minimize, Rect2(1058, 22, 180, 56))
-	screen._menu_button(card, "Minimize and Return to Game", _return_to_game, Rect2(1250, 22, 290, 56)).add_theme_font_size_override("font_size", 20)
+	screen._menu_button(card, "Minimize", minimize, Rect2(1355, 22, 185, 56))
 	tabs = TabContainer.new()
 	tabs.add_theme_font_size_override("font_size", 27)
 	screen.place(card, tabs, 32, 99, 1512, 660)
@@ -270,14 +268,6 @@ func minimize() -> void:
 	if is_instance_valid(Audio.instance):
 		Audio.instance.pause_combat(screen.paused)
 
-func _return_to_game() -> void:
-	minimize()
-	if screen.run.active:
-		if screen.battle == null:
-			screen._resume_campaign()
-		else:
-			screen._close()
-
 func _show_tab(index: int) -> void:
 	active_tab = index
 	for tab: ScrollContainer in tabs.get_children():
@@ -293,7 +283,7 @@ func _show_tab(index: int) -> void:
 		1: _characters(body)
 		2: _resources(body)
 		3: _battle(body)
-		4: _progression(body)
+		4: _items(body)
 		5: _settings(body)
 
 func _text(parent: Control, caption: String) -> Label:
@@ -336,7 +326,11 @@ func _picker(parent: Control, options: Array, width := 315) -> OptionButton:
 func _fill(picker: OptionButton, options: Array) -> void:
 	picker.clear()
 	for option in options:
-		picker.add_item(option[0])
+		if option.size() == 3:
+			picker.add_icon_item(option[2], option[0])
+			picker.get_popup().set_item_icon_max_width(picker.item_count - 1, 44)
+		else:
+			picker.add_item(option[0])
 		picker.set_item_metadata(picker.item_count - 1, option[1])
 
 func _choice(picker: OptionButton) -> Variant:
@@ -357,8 +351,7 @@ func _search(parent: Control, picker: OptionButton, options: Array) -> void:
 	parent.add_child(search)
 	search.text_changed.connect(func(query: String):
 		_fill(picker, options.filter(func(entry): return query.strip_edges().to_lower() in String(entry[0]).to_lower()))
-		if picker.item_count > 0:
-			picker.item_selected.emit(picker.selected))
+		picker.item_selected.emit(picker.selected))
 
 func _number(parent: Control, maximum: int, initial: int, minimum := 0) -> SpinBox:
 	var number := SpinBox.new()
@@ -392,26 +385,29 @@ func _confirm(title: String, message: String, action: Callable) -> void:
 	sheet.add_child(dialog)
 	dialog.popup_centered()
 
-func _cheat(parent: Control, title: String, enabled: bool, change: Callable) -> void:
-	var toggle := CheckButton.new()
-	toggle.text = title + (" · On" if enabled else " · Off")
+func _cheat(parent: Control, title: String, enabled: bool, change: Callable, can_enable := true) -> void:
+	var row := _row(parent)
+	var label := _text(row, title)
+	var toggle := _button(row, "ON" if enabled else "OFF", func(): pass)
+	toggle.toggle_mode = true
 	toggle.button_pressed = enabled
-	toggle.custom_minimum_size.y = 56
-	toggle.add_theme_font_size_override("font_size", 25)
-	parent.add_child(toggle)
+	toggle.custom_minimum_size = Vector2(128, 62)
+	toggle.disabled = not enabled and not can_enable
+	toggle.tooltip_text = label.text
+	toggle.add_theme_stylebox_override("normal", screen.UI.surface(Color("#372641"), Color("#c5a864"), 12))
+	toggle.add_theme_stylebox_override("hover", screen.UI.surface(Color("#4c365e"), Color("#ffe29a"), 12))
+	toggle.add_theme_stylebox_override("pressed", screen.UI.surface(Color("#20513e"), Color("#e5bd6f"), 12))
+	toggle.add_theme_stylebox_override("hover_pressed", screen.UI.surface(Color("#29624c"), Color("#ffe29a"), 12))
 	toggle.toggled.connect(func(checked: bool):
-		if checked and not actions.protect():
+		if checked and (not can_enable or not actions.protect()):
 			toggle.set_pressed_no_signal(false)
 			_report(false, "")
 			return
 		change.call(checked)
-		toggle.text = title + (" · On" if checked else " · Off")
-		_report(true, toggle.text))
-
-func _speeds(parent: Control) -> void:
-	for speed_option in [1, 2, 3]:
-		_button(parent, "Speed ×%d" % speed_option,
-			func(): _report(screen._set_speed(speed_option), "Speed ×%d selected for this session." % speed_option))
+		toggle.text = "ON" if checked else "OFF"
+		toggle.disabled = not checked and not can_enable
+		feedback.text = ""
+		screen.refresh())
 
 func _quick(body: Control) -> void:
 	_text(body, "Preparation actions require an active run. Enemy actions require an active battle.")
@@ -423,8 +419,7 @@ func _quick(body: Control) -> void:
 	_button(row, "Heal All Allies", _heal_all, actions.preparing() or actions.fighting())
 	_button(row, "Defeat All Enemies", _finish_battle, actions.fighting())
 	_button(row, "Restore Lives", func(): _report(actions.resource("Lives", maxi(screen.run.lives, screen.run.economy_value("starting_lives")), false), "Lives restored."), actions.preparing())
-	_cheat(body, "Unlimited free spins", Session.free_spins, func(value): Session.free_spins = value)
-	_speeds(_row(body))
+	_cheat(body, "Unlimited Free Spins", Session.free_spins, func(value): Session.free_spins = value, actions.preparing())
 
 func _resources(body: Control) -> void:
 	_text(body, "Gold, Essence and Lives can be changed during preparation. Crystals belong to your profile.")
@@ -608,56 +603,10 @@ func _finish_battle() -> void:
 	screen._settle()
 	_report(battle.settlement_committed, "Victory settled. Minimize to continue.")
 
-func _map_picker(row: Control) -> Array:
-	var choices := []
-	for chapter: String in Campaign.CHAPTERS:
-		choices.append([Campaign.DATA.chapters[chapter].name, chapter])
-	choices.append(["Endless", Campaign.ENDLESS])
-	var maps := _picker(row, choices, 330)
-	var modes := _picker(row, Campaign.MODES.map(func(mode): return [mode, mode]), 225)
-	maps.item_selected.connect(func(_index: int):
-		modes.disabled = _choice(maps) == Campaign.ENDLESS
-		if modes.disabled:
-			modes.select(0))
-	return [maps, modes]
-
 func _battle(body: Control) -> void:
 	var run: Run = screen.run
-	_text(body, "Preparation · Choose an unlocked map, difficulty or a later stage. Starting another map replaces the active run.")
+	_text(body, "Start a fight from the current preparation screen.")
 	var row := _row(body)
-	var selection := _map_picker(row)
-	var maps: OptionButton = selection[0]
-	var modes: OptionButton = selection[1]
-	var stage := _number(row, 100000, maxi(1, run.wave), 1)
-	var change_bounds := func(_index: int):
-		var limit := Campaign.stage_limit(_choice(maps), _choice(modes))
-		stage.max_value = limit if limit > 0 else 100000
-	maps.item_selected.connect(change_bounds)
-	modes.item_selected.connect(change_bounds)
-	change_bounds.call(0)
-	_button(row, "Open Stage", func():
-		var chapter: String = _choice(maps)
-		var mode: String = _choice(modes)
-		var destination := _amount(stage)
-		if destination < 1 or not Campaign.available(screen.profile.campaign_records, chapter, mode):
-			_report(false, "", "Unlock this map and difficulty on the Progression tab first.")
-			return
-		var replace := not run.active or run.chapter_id != chapter or run.difficulty != mode
-		if not replace and destination < run.wave:
-			_report(false, "", "Choose the current stage or a later stage. Earlier stages would repeat rewards.")
-			return
-		_confirm("Open selected stage?", "Starting a different map or difficulty replaces active preparation and the current army.", func():
-			if not actions.ready_to_edit() or screen.battle != null or not actions.protect():
-				_report(false, "")
-				return
-			if replace and not run.start_campaign(chapter, mode):
-				_report(false, "", "Could not start the selected campaign.")
-				return
-			var ok := destination == run.wave or run.admin_jump_to(destination)
-			if ok:
-				screen.manual_absorption = false
-				screen._resume_campaign()
-			_report(ok, "Stage opened.")), actions.ready_to_edit() and screen.battle == null and run.battle_id.is_empty())
 	_button(row, "Start Battle", func():
 		if actions.preparing():
 			screen._start_battle()
@@ -667,40 +616,7 @@ func _battle(body: Control) -> void:
 			_report(screen.battle != null, "Battle started. Minimize to let it play."),
 		actions.preparing() and run.overflow() == 0)
 	var fighting := actions.fighting()
-	_text(body, "Active combat · Spawn an enemy, heal your army, or end the current fight.")
-	row = _row(body)
-	var enemy_items := _named(Campaign.DATA.archetypes) + _named(Campaign.DATA.bosses)
-	var enemy := _picker(row, enemy_items, 350)
-	var enemy_portrait := _portrait(row)
-	var show_enemy := func(_index: int):
-		var id: Variant = _choice(enemy)
-		if id == null:
-			enemy_portrait.texture = null
-			return
-		var def: Dictionary = Campaign.DATA.bosses.get(id, Campaign.DATA.archetypes.get(id, {}))
-		var actor_art: Texture2D = Battle.CombatAnimation.sample(Battle.CombatAnimation.enemy_actor(id), "idle", 0.0).get("texture")
-		enemy_portrait.texture = actor_art if actor_art != null else Sprite.portrait(def.kind)
-	enemy.item_selected.connect(show_enemy)
-	show_enemy.call(0)
-	_button(row, "Spawn Enemy or Boss", func():
-		if not actions.fighting() or not actions.protect():
-			_report(false, "")
-			return
-		var battle: Battle = screen.battle
-		if battle.units.size() >= 64:
-			_report(false, "", "This fight already has the maximum number of test units.")
-			return
-		var id: String = _choice(enemy)
-		var leader: bool = Campaign.DATA.bosses.has(id)
-		var def: Dictionary = Campaign.DATA.bosses[id] if leader else Campaign.DATA.archetypes[id]
-		var slot := battle.units.size() + battle.reinforcements.size()
-		var unit := battle._enemy(def, slot, Vector2(1030 + 65 * (slot % 2), 164 + 76 * (slot % 6)),
-			Campaign.DATA.enemy_health * (4.0 if leader else 1.0), Campaign.DATA.enemy_damage * (1.7 if leader else 1.0), 17.0, 0, leader, false, id)
-		unit.ability_due = battle.elapsed + 4.0
-		battle.units.append(unit)
-		screen.field.queue_redraw()
-		_show_tab(active_tab)
-		_report(true, "%s spawned." % def.name), fighting)
+	_text(body, "Active combat · Heal allies or defeat active enemies.")
 	row = _row(body)
 	var targets := []
 	if fighting:
@@ -717,53 +633,71 @@ func _battle(body: Control) -> void:
 			_report(true, "Enemy defeated."), fighting and not targets.is_empty())
 	_button(row, "Heal All Allies", _heal_all, actions.preparing() or fighting)
 	_button(row, "Force Victory", _finish_battle, fighting)
-	_cheat(body, "Unlimited free spins", Session.free_spins, func(value): Session.free_spins = value)
-	_cheat(body, "Army invincibility", Session.invincible, func(value): Session.invincible = value)
-	_speeds(_row(body))
+	_cheat(body, "Invincible Allies", Session.invincible, func(value): Session.invincible = value, actions.preparing() or fighting)
 
-func _progression(body: Control) -> void:
-	_text(body, "Map access does not mark a map cleared. Permanent research benefits apply to your next run.")
-	var row := _row(body)
-	var maps := _map_picker(row)
-	_button(row, "Unlock Map and Difficulty", func():
-		_report(actions.unlock_map(_choice(maps[0]), _choice(maps[1])), "Map and difficulty unlocked."), actions.ready_to_edit())
-	row = _row(body)
-	var research_options := _named(Run.Profile.Research.DATA.nodes)
-	var research := _picker(row, research_options)
-	_search(row, research, research_options)
-	_button(row, "Unlock Research Node", func():
-		_report(_choice(research) != null and actions.grant_research([_choice(research)]), "Research node unlocked."),
-		actions.ready_to_edit())
-	_button(row, "Complete Research", func():
-		_confirm("Complete permanent research?", "Grant every existing node to this save?", func():
-			_report(actions.grant_research(Run.Profile.Research.DATA.nodes.keys()), "Constellation completed.")),
-		actions.ready_to_edit())
-	for group in [["Tactical Skill", Run.Shop.DATA.relics, "shop"], ["Rune Core", Run.Cores.DATA.cores, "cores"]]:
-		var kind: String = group[0]
-		_text(body, kind + " · Unlock for future runs or grant into an available slot during preparation.")
-		row = _row(body)
-		var image := _portrait(row)
-		var options := _named(group[1])
-		var picker := _picker(row, options)
-		var icon_group: String = group[2]
-		var show_icon := func(_index: int):
-			var id: Variant = _choice(picker)
-			image.texture = Art.approved_icon(icon_group, id) if id != null else null
-		picker.item_selected.connect(show_icon)
-		show_icon.call(0)
-		_search(row, picker, options)
-		_button(row, "Unlock", func():
-			_report(_choice(picker) != null and actions.unlock_asset(kind, _choice(picker)), kind + " unlocked."),
-			actions.ready_to_edit())
-		var rank: SpinBox = _number(row, 3, 1, 1) if kind == "Tactical Skill" else null
-		_button(row, "Grant", func():
-			_report(_choice(picker) != null and actions.grant_asset(kind, _choice(picker), _amount(rank) if rank != null else 1),
-				kind + " granted.", "Check for an empty slot and any required Core."),
-			actions.preparing())
-	_cheat(body, "Preview Premium access", Session.premium_preview, func(value): Session.premium_preview = value)
+func _items(body: Control) -> void:
+	_item_section(body, "Tactical Skills", "Tactical Skill", Run.Shop.DATA.relics, "shop")
+	_item_section(body, "Rune Cores", "Rune Core", Run.Cores.DATA.cores, "cores")
+
+func _item_section(body: Control, title: String, kind: String, entries: Dictionary, icon_group: String) -> void:
+	var frame := PanelContainer.new()
+	frame.name = title
+	var border: StyleBoxFlat = screen.UI.surface(Color("#281831"), Color("#ba8f54"), 12)
+	border.content_margin_left = 22
+	border.content_margin_right = 22
+	border.content_margin_top = 12
+	border.content_margin_bottom = 12
+	frame.add_theme_stylebox_override("panel", border)
+	body.add_child(frame)
+	var section := VBoxContainer.new()
+	section.add_theme_constant_override("separation", 7)
+	frame.add_child(section)
+	section.add_child(screen.UI.label(title, 31, screen.UI.GOLD, true))
+	_text(section, "Unlock for future runs or grant a chosen rank during preparation." if kind == "Tactical Skill"
+		else "Unlock for future runs or grant to an open socket during preparation.")
+	var row := _row(section)
+	var preview := _portrait(row)
+	preview.name = "SelectedArtwork"
+	var options := _named(entries)
+	for option in options:
+		option.append(Art.approved_icon(icon_group, option[1]))
+	var picker := _picker(row, options, 475)
+	picker.name = "ItemPicker"
+	picker.add_theme_constant_override("icon_max_width", 44)
+	var menu := picker.get_popup()
+	menu.add_theme_constant_override("v_separation", 14)
+	menu.shrink_height = 600
+	menu.min_size = Vector2i(475, 0)
+	_search(row, picker, options)
+	var rank: SpinBox
+	if kind == "Tactical Skill":
+		_text(row, "Rank")
+		rank = _number(row, 3, 1, 1)
+		rank.name = "ItemRank"
+	var unlock := _button(row, "Unlock", func():
+		var id: Variant = _choice(picker)
+		_report(id != null and actions.unlock_asset(kind, id), kind + " unlocked."))
+	var grant := _button(row, "Grant", func():
+		var id: Variant = _choice(picker)
+		_report(id != null and actions.grant_asset(kind, id, _amount(rank) if rank != null else 1),
+			kind + " granted.", "Check for an available slot and any required Core."))
+	var show_selection := func(_index: int):
+		var id: Variant = _choice(picker)
+		preview.texture = Art.approved_icon(icon_group, id) if id != null else null
+		unlock.disabled = id == null or not actions.ready_to_edit()
+		grant.disabled = id == null or not actions.preparing()
+		if rank != null:
+			rank.editable = id != null
+			if id != null:
+				rank.max_value = screen.run.shop.max_rank(id)
+				rank.value = mini(int(rank.value), int(rank.max_value))
+	picker.item_selected.connect(show_selection)
+	show_selection.call(picker.selected)
 
 func _settings(body: Control) -> void:
 	_text(body, "Save controls affect your current profile. A separate recovery copy is saved before the first Admin edit.")
+	_cheat(body, "Premium Entitlement Override", Session.premium_preview, func(value):
+		Session.premium_preview = value, actions.ready_to_edit())
 	var row := _row(body)
 	_button(row, "Backup Save", func():
 		var ok := actions.backup()
@@ -784,6 +718,7 @@ func _settings(body: Control) -> void:
 	row = _row(body)
 	_button(row, "Disable All Temporary Cheats", func():
 		_disable_cheats()
+		_show_tab(active_tab)
 		_report(true, "Temporary cheats disabled."))
 	_button(row, "Lock Admin Panel", func():
 		_disable_cheats()
@@ -792,6 +727,4 @@ func _settings(body: Control) -> void:
 
 func _disable_cheats() -> void:
 	Session.disable_cheats()
-	var preferred: int = screen.Visuals.battle_speed
-	screen.speed = preferred if screen.run.speed_allowed(preferred) else 1
 	screen._refresh_battle_controls()

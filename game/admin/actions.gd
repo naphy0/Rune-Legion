@@ -114,28 +114,6 @@ func resource(resource_name: String, amount: int, add: bool) -> bool:
 			return false
 	return run.admin_save_edit(before)
 
-func unlock_map(chapter: String, mode: String) -> bool:
-	if not protect():
-		return false
-	var profile: Profile = screen.profile
-	var before := profile._snapshot()
-	var key := Run.Campaign.key(chapter, mode)
-	var record: Dictionary = profile.campaign_records.get(key, {"highest": 0, "clears": 0, "paid_wave": 0})
-	record.discovered = true
-	profile.campaign_records[key] = record
-	return profile._commit(before)
-
-func grant_research(ids: Array) -> bool:
-	if not protect():
-		return false
-	var profile: Profile = screen.profile
-	var before := profile._snapshot()
-	for id: String in ids:
-		if Profile.Research.DATA.nodes.has(id) and profile.research_level(id) == 0:
-			profile.research_ledger[id] = [Profile.Research.cost(id)]
-	profile.crystals = mini(profile.crystals, LIMIT - profile.research_refund())
-	return profile._commit(before)
-
 func unlock_asset(kind: String, id: String) -> bool:
 	if not protect():
 		return false

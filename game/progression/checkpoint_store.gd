@@ -69,7 +69,7 @@ static func commit(path: String, data: Dictionary, previous: Dictionary, reset :
 	return next
 
 # A durable marker prevents an interrupted wipe from reopening the surviving backup.
-static func finish_progress_reset(marker: String, paths: PackedStringArray) -> Error:
+static func finish_progress_reset(marker: String, paths: PackedStringArray, retained := {}) -> Error:
 	for path in paths:
 		if path.is_empty():
 			continue
@@ -85,4 +85,7 @@ static func finish_progress_reset(marker: String, paths: PackedStringArray) -> E
 		var result := DirAccess.remove_absolute(marker + ".tmp")
 		if result != OK:
 			return result
+	for path: String in retained:
+		if commit(path, retained[path], {}, true).is_empty():
+			return ERR_CANT_CREATE
 	return DirAccess.remove_absolute(marker)
