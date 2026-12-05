@@ -19,8 +19,10 @@ func _run() -> void:
 	for id: String in Art.VFX:
 		var clip: Dictionary = Art.VFX[id]
 		check(clip.frame_paths.size() == 6, id + " has six authored frames")
+		var frames := {}
 		for index in 6:
 			var texture := Art.frame(id, (index + 0.5) * float(clip.frame_ms) / 1000.0)
+			frames[texture] = true
 			var image := texture.get_image()
 			check(image.detect_alpha() != Image.ALPHA_NONE, id + " has alpha")
 			if id == "protective_shield":
@@ -29,6 +31,7 @@ func _run() -> void:
 				for x in range(12, 55):
 					rim_alpha = maxf(rim_alpha, image.get_pixel(x, 218).a)
 				check(rim_alpha > 0.7, "Shield keeps a visible rim on every frame")
+		check(frames.size() == 6, id + " advances through six textures")
 		check((Art.frame(id, Art.duration(id) + 0.01) == Art.frame(id, 0.0)) if clip.loop else
 			Art.frame(id, Art.duration(id)) == null, id + " honors loop or end")
 	var frame_count := 0
@@ -80,6 +83,15 @@ func _run() -> void:
 		screen.tutorial.resolve(id, true)
 	screen._resume_campaign()
 	var field = screen.field
+	for id in ["decoy_dummy", "reinforced_barricade", "healing_fountain"]:
+		var duration: float = float(Art.STRUCTURES[id].duration_ms[0]) / 1000.0
+		check(field._structure_artwork(id, 0.0, 0.0).texture !=
+			field._structure_artwork(id, duration + 0.001, 0.0).texture,
+			id + " advances through the battlefield renderer")
+	for id in field.AddedArt.STRUCTURES:
+		var dedicated: Dictionary = field._structure_artwork(id, 1.0, -INF)
+		check(dedicated.has("dedicated_bounds") and dedicated.texture.resource_path.ends_with("/static.webp"),
+			id + " retains dedicated artwork and bounds")
 	var shots := OS.get_environment("RUNE_VFX_SCREENSHOTS")
 	if not shots.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
@@ -174,6 +186,17 @@ func _battle(battle: Battle, screen: Control) -> void:
 	battle.elapsed = 1.45
 	archer.imprint_shield = 5.0
 	screen.field.queue_redraw()
+	for kind: String in Battle.AdvancedEffects.TACTICAL:
+		var effect_kind := "slow" if kind == "chill" else kind
+		var effect_id: String = Battle.AdvancedEffects.TACTICAL[kind]
+		battle.relics.emit(battle, effect_kind, Vector2.ZERO, enemy.position, kind, 0.0, 0.0, 0, true, enemy)
+		var event: Dictionary = battle.advanced_fx.events.back()
+		check(event.id == effect_id and event.at == battle.elapsed, kind + " dispatches its Assignment 4 clip")
+		var art = screen.field.AddedArt
+		var clip: Dictionary = art.COMBAT[effect_id]
+		var first: Array = art.frame(clip, 0.0)
+		var next: Array = art.frame(clip, float(first[1]) + 0.01)
+		check(first[0] != next[0] and event.until > event.at, kind + " advances through its authored clip")
 	var output := OS.get_environment("RUNE_VFX_SCREENSHOTS")
 	if not output.is_empty() and DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw

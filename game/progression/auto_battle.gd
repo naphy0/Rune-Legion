@@ -712,12 +712,9 @@ func _damage(target: Dictionary, amount: float, impact_delay := 0.0, impact_cue 
 		if cue.is_empty():
 			cue = "boss_impact" if target.boss else ("armor_hit" if target.kind in ["Tank", "Knight"] else "body_hit")
 		_audio(cue, impact_delay)
-		if elapsed >= CombatAnimation.damage_display_time(target):
+		if elapsed >= target.get("visual_hit_at", -INF):
 			target.visual_hp_before = target.hp
-		if CombatAnimation.has_hit_reaction(target):
-			target.visual_hit_at = elapsed + impact_delay
-		else:
-			target.visual_damage_at = elapsed + impact_delay
+		target.visual_hit_at = elapsed + impact_delay
 	var previous_hp: float = target.hp
 	target.hp -= actual
 	if target.hp > 0.0 and not tactical.levels.is_empty():

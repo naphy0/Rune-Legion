@@ -122,14 +122,14 @@ func _run() -> void:
 	run.army[0] = run.new_recruit(run.pools["Archer:N"][0])
 	_fixture_clear(run, 50)
 	_check(run.decide_milestone(true, true) and run.saved_milestone().wave == 51, "Explicitly replace higher checkpoint")
-	var sent := {"art_id": "judgment", "friendly": false, "kind": "Tank", "hp": 100, "visual_hit_at": 2.0, "visual_move_at": 2.0}
-	_check(Battle.CombatAnimation.state(sent, 2.0) == "walk", "Judgment ignores hit pose and preserves walking")
-	sent.erase("visual_move_at")
-	sent.visual_action_at = 1.9
-	sent.visual_action = "melee"
-	_check(Battle.CombatAnimation.state(sent, 2.0) == "melee", "Judgment retains attack when struck")
-	sent.art_id = "guardian"
-	_check(Battle.CombatAnimation.state(sent, 2.0) == "hit", "Other actors retain hit pose")
+	var motion := Battle.CombatAnimation
+	var sent := {"art_id": "judgment", "friendly": false, "kind": "Tank", "hp": 100, "slot": 0,
+		"visual_hit_at": 2.0, "visual_action_at": 1.65, "visual_action": "melee"}
+	_check(motion.state(sent, 2.0) == "hit", "Judgment's authored hit reaction is restored")
+	var actor: String = motion.enemy_actor("judgment")
+	for clip: String in ["idle", "walk", "normal_attack", "special_attack", "hit"]:
+		_check(motion.sample(actor, clip, 0.0).get("faces_left", false),
+			"Judgment uses the same source orientation for " + clip)
 	var campaign := Run.new(Profile.new(""), "", false)
 	campaign.profile.research_ledger = combined
 	_check(campaign.start_campaign("whispering_forest", "Easy") and campaign.gold == 1400 and campaign.capacity == 11 and campaign.lives == 7, "Combined Campaign economy")

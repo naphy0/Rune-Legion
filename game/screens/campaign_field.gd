@@ -707,6 +707,23 @@ func _draw_tower_foreground() -> void:
 	draw_texture_rect(TacticalArt.tower_foreground(),
 		_structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower), false)
 
+func _structure_artwork(id: String, time: float, hit_at: float) -> Dictionary:
+	# Authored clips take the animation path. Dedicated static art is the
+	# fallback for structures with no compatible clip.
+	var clip: Dictionary = TacticalArt.STRUCTURES.get(id, {})
+	if not clip.is_empty() and not clip.frames.is_empty():
+		return TacticalArt.structure_frame(id, time, hit_at)
+	if AddedArt.STRUCTURES.has(id):
+		var spec: Dictionary = AddedArt.STRUCTURES[id]
+		var sprite := structure_art.texture("structures/" + id + "/static.webp")
+		if sprite != null:
+			var extent := Vector2(spec.size[0], spec.size[1])
+			var ratio := extent / Vector2(spec.dimensions[0], spec.dimensions[1])
+			var anchor := Vector2(spec.pivot[0], spec.pivot[1]) * ratio
+			return {"texture": sprite, "dedicated_bounds": Rect2(-anchor, extent)}
+	return TacticalArt.structure_frame(id, time, hit_at)
+
+
 func _draw_structures(display: Battle) -> void:
 	for item: Dictionary in display.tactical.structures:
 		if item.hp <= 0.0:
@@ -720,19 +737,7 @@ func _draw_structures(display: Battle) -> void:
 			draw_set_transform(Vector2.ZERO)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
 		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
-		if AddedArt.STRUCTURES.has(item.id):
-			var dedicated: Dictionary = AddedArt.STRUCTURES[item.id]
-			var extent := Vector2(dedicated.size[0], dedicated.size[1])
-			var ratio := extent / Vector2(dedicated.dimensions[0], dedicated.dimensions[1])
-			var anchor := Vector2(dedicated.pivot[0], dedicated.pivot[1]) * ratio
-			var sprite := structure_art.texture("structures/" + item.id + "/static.webp")
-			if sprite != null:
-				draw_texture_rect(sprite, Rect2(point - anchor, extent), false)
-				if battle != null and item.hp < item.max_hp:
-					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42, 4)), Color("#241534"))
-					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
-				continue
-		var artwork := TacticalArt.structure_frame(item.id, time, item.get("visual_hit_at", -INF))
+		var artwork := _structure_artwork(item.id, time, item.get("visual_hit_at", -INF))
 		var texture := TacticalArt.shop_icon(item.id, spec.icon) if artwork.is_empty() else null
 		if artwork.is_empty():
 			draw_set_transform(point, 0.0, Vector2(1.0, 0.37))
@@ -742,7 +747,10 @@ func _draw_structures(display: Battle) -> void:
 		var bar_offset := -51.0
 		if not artwork.is_empty():
 			var bounds: Rect2
-			if item.id in ["wooden_watchtower", "reinforced_barricade"]:
+			if artwork.has("dedicated_bounds"):
+				bounds = artwork.dedicated_bounds
+				bounds.position += point
+			elif item.id in ["wooden_watchtower", "reinforced_barricade"]:
 				bounds = _structure_bounds(item.id, item.position)
 			else:
 				var scale_px: float = float(STRUCTURE_HEIGHT.get(item.id, 104.0)) / float(TacticalArt.STRUCTURES[item.id].static.rect[3])
@@ -910,7 +918,7 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 				var channel := 0.5 + 0.5 * sin(phase * 14.0)
 				pivot.y -= channel * 6.0
 				flash = flash.lerp(Color("#dfb6ff"), channel * 0.5)
-			var hit_age := phase - Motion.hit_reaction_time(unit)
+			var hit_age: float = phase - unit.get("visual_hit_at", -INF)
 			var reaction := clampf(1.0 - hit_age / Motion.HIT_TIME, 0.0, 1.0) if hit_age >= 0.0 else 0.0
 			if reaction > 0.0:
 				flash = flash.lerp(Color("#ffacae"), reaction)
