@@ -42,7 +42,7 @@ static func state(unit: Dictionary, time: float) -> String:
 		return "death"
 	if time - unit.get("visual_revive_at", -INF) < REVIVAL_TIME:
 		return "revive"
-	var hit_at: float = unit.get("visual_hit_at", -INF)
+	var hit_at: float = -INF if unit.get("art_id", "") == "judgment" and not unit.friendly else unit.get("visual_hit_at", -INF)
 	var action_at: float = unit.get("visual_action_at", -INF)
 	var cast_at: float = unit.get("visual_cast_at", -INF)
 	var special_at := special_start(unit, time)

@@ -1,0 +1,15 @@
+ID,Old amount,New amount,Description
+army_heart_of_the_legion_i,0.03,0.2,+20% army HP.
+army_heart_of_the_legion_ii,0.07,0.3,+30% army HP.
+army_tempered_weapons_i,0.03,0.2,+20% army Attack.
+army_tempered_weapons_ii,0.07,0.3,+30% army Attack.
+army_armored_cohort_i,0.03,0.2,+20% army Defense.
+army_armored_cohort_ii,0.07,0.3,+30% army Defense.
+army_battle_rhythm,0.04,0.2,+20% army attack speed and +10% movement speed.
+army_restorative_arts,0.05,0.25,+25% healing power.
+army_legion_mastery,0.05,0.25,+25% boss damage. Two different classes in one faction grant those allies +5% HP and Attack.
+economy_campaign_purse_i,50,100,+100 starting Gold.
+economy_campaign_purse_ii,50,100,+100 starting Gold.
+economy_campaign_purse_iii,75,150,+150 starting Gold.
+slots_efficient_foundry_i,0.05,0.07,−7% paid spin cost.
+slots_efficient_foundry_ii,0.05,0.08,−8% paid spin cost.

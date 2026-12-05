@@ -88,7 +88,7 @@ func _init(run: Run, preview := false) -> void:
 			"attack": float(hero.attack), "defense": float(hero.defense),
 			"range": float(role.range) + modifiers.get("attack_range", 0.0),
 			"healing_range": float(role.range) + modifiers.get("healing_range", 0.0), "period": attack_period(hero),
-			"motion": float(role.motion) + modifiers.get("motion", 0.0), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
+			"motion": (float(role.motion) + modifiers.get("motion", 0.0)) * (1.0 + run.bonus("army_movement")), "kind": hero["class"], "role": hero.role, "critical": hero.critical,
 			"cooldown": 0.25, "boss": false, "modifiers": modifiers, "unit_skills": hero.unit_skills,
 			"attack_count": 0, "imprint_shield": hero.hp * (modifiers.get("barrier", 0.0) + starting_barrier)
 		})

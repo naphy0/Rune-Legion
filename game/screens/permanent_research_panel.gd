@@ -11,7 +11,9 @@ const UI := preload("res://game/components/ui_kit.gd")
 
 var screen: Control
 var map: Map
+var return_to_defeat := false
 var selected := ""
+var catalog: Dictionary = Research.DATA
 var active_branch := ""
 var tabs := {}
 var title: Label
@@ -42,17 +44,20 @@ func open(confirm_reset := false) -> void:
 				feedback.text = "Research could not be reset."
 		, 241, 205, 330, "gold")
 		return
-	var card: Panel = screen._modal("Research Constellation", "Spend Rune Crystals between campaigns. Research bonuses are locked in when you start a run.", true, screen._close if screen.battlefield_enabled else screen._main_menu)
+	var card: Panel = screen._modal(tr("Permanent Upgrades"), tr("Both constellations strengthen Campaign and Endless."), true, _back)
+	for option in [[tr("Normal Research"), Research.DATA], [tr("Endless Research"), Research.ENDLESS]]:
+		var selector: Button = screen.button(card, option[0], _switch.bind(option[1]), 1050 if option[1] == Research.DATA else 1400, 103, 330)
+		selector.modulate = UI.GOLD if catalog == option[1] else Color.WHITE
 	balance = UI.label("", 22, UI.GOLD)
 	screen.place(card, Art.image(Art.premium_reward_icon("research")), 35, 125, 32, 32)
 	screen.place(card, balance, 75, 124, 1360, 36)
 	tabs.clear()
 	var filters := [""]
-	filters.append_array(Research.DATA.branches.keys())
+	filters.append_array(catalog.branches.keys())
 	var filter_row := UI.stack(false, 8)
 	screen.place(card, filter_row, 35, 169, 1758, 61)
 	for branch: String in filters:
-		var caption: String = "All branches" if branch.is_empty() else Research.DATA.branches[branch].name
+		var caption: String = "All branches" if branch.is_empty() else catalog.branches[branch].name
 		var item := UI.button("")
 		item.custom_minimum_size.x = 0
 		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -78,6 +83,7 @@ func open(confirm_reset := false) -> void:
 		content.add_child(label)
 	map = Map.new()
 	map.profile = profile
+	map.catalog = catalog
 	map.picked.connect(_select)
 	screen.place(card, map, 35, 254, 1184, 562)
 	var details: Panel = screen.panel(card, 1244, 254, 549, 612)
@@ -98,12 +104,31 @@ func open(confirm_reset := false) -> void:
 	screen.place(card, UI.label("Drag to pan · Scroll to zoom · + Available · ✓ Purchased", 18, UI.MUTED), 35, 964, 630, 27)
 	reset = screen.button(card, "Reset research", open.bind(true), 1244, 902, 549)
 	if selected.is_empty():
-		selected = Research.ROOT
+		selected = _first_node()
 	_filter(active_branch)
-	if Research.DATA.nodes.keys().any(func(id): return profile.research_blocker(id).is_empty()):
+	if catalog == Research.DATA and catalog.nodes.keys().any(func(id): return profile.research_blocker(id).is_empty()):
 		var allowed: Array[Control] = [map, buy, filter_row, zoom_out, zoom_in, center, card.get_node("ModalBack")]
 		var readable: Array[Control] = [details, balance]
 		screen._guide_action("research_tree", _tutorial_anchor(), allowed, readable)
+
+func _back() -> void:
+	if return_to_defeat and screen.run.result == "Defeat":
+		screen._results()
+	elif screen.battlefield_enabled:
+		screen._close()
+	else:
+		screen._main_menu()
+
+func _switch(next: Dictionary) -> void:
+	if catalog == next:
+		return
+	catalog = next
+	selected = ""
+	active_branch = ""
+	open()
+
+func _first_node() -> String:
+	return Research.ROOT if catalog == Research.DATA else catalog.nodes.keys()[0]
 
 func _filter(branch: String) -> void:
 	active_branch = branch
@@ -112,7 +137,7 @@ func _filter(branch: String) -> void:
 		tabs[id].modulate = UI.GOLD if id == branch else Color.WHITE
 	map.filter_branch(branch)
 	if not map.positions.has(selected):
-		selected = Research.ROOT
+		selected = _first_node()
 	_select(selected)
 
 func _select(id: String) -> void:
@@ -123,12 +148,12 @@ func _select(id: String) -> void:
 func _refresh() -> void:
 	var profile = screen.profile
 	balance.text = "◆ %d Rune Crystals    ·    %d/%d nodes purchased" % [
-		profile.crystals, profile.research_ledger.size(), Research.DATA.nodes.size()]
-	var node: Dictionary = Research.DATA.nodes[selected]
+		profile.crystals, catalog.nodes.keys().filter(func(id): return profile.research_level(id) > 0).size(), catalog.nodes.size()]
+	var node: Dictionary = catalog.nodes[selected]
 	var owned: bool = profile.research_level(selected) > 0
 	title.text = node.name
-	node_reward_icon.texture = Art.approved_icon("research", selected)
-	var branch_name: String = "Constellation center" if node.branch.is_empty() else Research.DATA.branches[node.branch].name
+	node_reward_icon.texture = Art.approved_icon("research", node.get("icon", selected))
+	var branch_name: String = "Constellation center" if node.branch.is_empty() else catalog.branches[node.branch].name
 	description.text = "%s · Tier %d\n%s\n\n%s" % [branch_name, int(node.tier), map.node_state(selected), node.benefit]
 	var names := PackedStringArray()
 	match node.effect.type:
@@ -145,6 +170,16 @@ func _refresh() -> void:
 		description.text += "\n\nUnlocks: " + ", ".join(names)
 	if node.effect.type == "conversion_levels_rate":
 		description.text += "\n\nFractions carry over between conversions."
+	if node.has("endless_wave"):
+		if node.endless_wave > 0:
+			description.text += tr("\nRequires Endless Wave %d cleared.") % node.endless_wave
+		var parents: Array = node.requires
+		if not parents.is_empty():
+			description.text += tr("\nRequires %s.") % Research.node(parents[0]).name
+	if node.effect.type in ["army_hp", "army_attack", "army_defense", "army_speed", "army_movement", "army_healing", "army_boss_damage", "spin_discount", "capacity", "starting_lives", "starting_gold", "spins", "nudges", "absorb_levels"]:
+		var current := float(Research.bonuses(profile.research_ledger).get(node.effect.type, 0))
+		var percentage := float(node.effect.amount) < 1.0
+		description.text += tr("\nCurrent permanent bonus %s") % ("%s%%" % str(snappedf(current * 100.0, 0.01)) if percentage else str(int(current)))
 	var reason: String = profile.research_blocker(selected)
 	buy.disabled = not reason.is_empty()
 	buy.text = "Purchased" if owned else "Purchase · %d ◆" % Research.cost(selected)

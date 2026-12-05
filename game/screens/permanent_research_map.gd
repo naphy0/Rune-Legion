@@ -8,6 +8,7 @@ const NODE_RADIUS := 28.0
 signal picked(id: String)
 
 var profile
+var catalog: Dictionary = Research.DATA
 var branch := ""
 var selected := ""
 var zoom := 1.0
@@ -33,11 +34,11 @@ func filter_branch(value: String) -> void:
 func update_positions() -> void:
 	positions.clear()
 	var bounds := Rect2()
-	for id: String in Research.DATA.nodes:
-		var node: Dictionary = Research.DATA.nodes[id]
+	for id: String in catalog.nodes:
+		var node: Dictionary = catalog.nodes[id]
 		if id != Research.ROOT and not branch.is_empty() and branch != node.branch:
 			continue
-		if profile == null or not profile.research_discovered(id):
+		if profile == null or (catalog == Research.DATA and not profile.research_discovered(id)):
 			continue
 		var local := Vector2(float(node.position[0]), float(node.position[1]))
 		positions[id] = local
@@ -124,14 +125,14 @@ func _select_at(point: Vector2) -> void:
 func node_state(id: String) -> String:
 	if profile.research_level(id) > 0:
 		return "Purchased"
-	if Research.DATA.nodes[id].effect.type == "jackpot_gold_rate":
+	if catalog.nodes[id].effect.type == "jackpot_gold_rate":
 		return "Unavailable"
-	if not profile.research_requirements(id).is_empty():
+	if not profile.research_discovered(id) or not profile.research_requirements(id).is_empty():
 		return "Locked"
 	return "Available" if profile.crystals >= Research.cost(id) else "Unaffordable"
 
 func _node_color(node: Dictionary) -> Color:
-	return UI.GOLD if node.branch.is_empty() else Color(Research.DATA.branches[node.branch].color)
+	return UI.GOLD if node.branch.is_empty() else Color(catalog.branches[node.branch].color)
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#100d20"))
@@ -142,7 +143,7 @@ func _draw() -> void:
 		draw_circle(point, 1.0 if index % 4 else 1.8, Color("#a690ce44"))
 	var visible_area := Rect2(Vector2.ZERO, size).grow(85)
 	for id: String in positions:
-		var node: Dictionary = Research.DATA.nodes[id]
+		var node: Dictionary = catalog.nodes[id]
 		var point: Vector2 = positions[id] * zoom + offset
 		var tint := _node_color(node)
 		for parent: String in node.requires:
@@ -158,7 +159,7 @@ func _draw() -> void:
 		var point: Vector2 = positions[id] * zoom + offset
 		if not visible_area.has_point(point):
 			continue
-		var node: Dictionary = Research.DATA.nodes[id]
+		var node: Dictionary = catalog.nodes[id]
 		var tint := _node_color(node)
 		var status := node_state(id)
 		var radius := maxf(8, NODE_RADIUS * zoom)
@@ -170,7 +171,7 @@ func _draw() -> void:
 		if selected == id:
 			draw_arc(point, radius + 5, 0, TAU, 24, UI.GOLD, 2, true)
 		var label: String = {"Locked": "·", "Unavailable": "×", "Unaffordable": "◆", "Available": "+", "Purchased": "✓"}[status]
-		var icon := Art.approved_icon("research", id)
+		var icon := Art.approved_icon("research", node.get("icon", id))
 		if icon == null:
 			draw_string(ThemeDB.fallback_font, point + Vector2(-radius, 6), label,
 				HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 17, UI.IVORY)
@@ -201,7 +202,7 @@ func _draw_node_names(visible_area: Rect2) -> void:
 			else:
 				visible.append(id)
 	for id: String in visible:
-		var node: Dictionary = Research.DATA.nodes[id]
+		var node: Dictionary = catalog.nodes[id]
 		var point: Vector2 = positions[id] * zoom + offset
 		var extent := font.get_string_size(node.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		for top: float in [point.y + radius + 3.0, point.y - radius - extent.y - 3.0]:

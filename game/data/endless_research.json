@@ -1,0 +1,1338 @@
+{
+  "branches": {
+    "army": {
+      "name": "Army",
+      "color": "#f36b83"
+    },
+    "evolution": {
+      "name": "Evolution and Imprints",
+      "color": "#e998df"
+    },
+    "economy": {
+      "name": "Supply",
+      "color": "#7ed8a2"
+    },
+    "slots": {
+      "name": "Slot Mastery",
+      "color": "#f4a14e"
+    }
+  },
+  "nodes": {
+    "endless_hp_01": {
+      "branch": "army",
+      "name": "Vitality I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        0,
+        -144
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_02": {
+      "branch": "army",
+      "name": "Vitality II",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "endless_hp_01"
+      ],
+      "endless_wave": 0,
+      "position": [
+        0,
+        -235
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_03": {
+      "branch": "army",
+      "name": "Vitality III",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_hp_02"
+      ],
+      "endless_wave": 10,
+      "position": [
+        0,
+        -326
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_04": {
+      "branch": "army",
+      "name": "Vitality IV",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_hp_03"
+      ],
+      "endless_wave": 10,
+      "position": [
+        0,
+        -417
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_05": {
+      "branch": "army",
+      "name": "Vitality V",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_hp_04"
+      ],
+      "endless_wave": 25,
+      "position": [
+        0,
+        -508
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_06": {
+      "branch": "army",
+      "name": "Vitality VI",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_hp_05"
+      ],
+      "endless_wave": 50,
+      "position": [
+        0,
+        -599
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_07": {
+      "branch": "army",
+      "name": "Vitality VII",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_hp_06"
+      ],
+      "endless_wave": 100,
+      "position": [
+        0,
+        -690
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_08": {
+      "branch": "army",
+      "name": "Vitality VIII",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_hp_07"
+      ],
+      "endless_wave": 150,
+      "position": [
+        0,
+        -781
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_09": {
+      "branch": "army",
+      "name": "Vitality IX",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_hp_08"
+      ],
+      "endless_wave": 200,
+      "position": [
+        0,
+        -872
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_hp_10": {
+      "branch": "army",
+      "name": "Vitality X",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_hp_09"
+      ],
+      "endless_wave": 200,
+      "position": [
+        0,
+        -963
+      ],
+      "benefit": "+5% army HP.",
+      "icon": "army_heart_of_the_legion_i",
+      "effect": {
+        "type": "army_hp",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_01": {
+      "branch": "army",
+      "name": "Power I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        62,
+        -130
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_02": {
+      "branch": "army",
+      "name": "Power II",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [
+        "endless_attack_01"
+      ],
+      "endless_wave": 0,
+      "position": [
+        102,
+        -212
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_03": {
+      "branch": "army",
+      "name": "Power III",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_attack_02"
+      ],
+      "endless_wave": 10,
+      "position": [
+        141,
+        -294
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_04": {
+      "branch": "army",
+      "name": "Power IV",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_attack_03"
+      ],
+      "endless_wave": 10,
+      "position": [
+        181,
+        -376
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_05": {
+      "branch": "army",
+      "name": "Power V",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_attack_04"
+      ],
+      "endless_wave": 25,
+      "position": [
+        220,
+        -458
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_06": {
+      "branch": "army",
+      "name": "Power VI",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_attack_05"
+      ],
+      "endless_wave": 50,
+      "position": [
+        260,
+        -540
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_07": {
+      "branch": "army",
+      "name": "Power VII",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_attack_06"
+      ],
+      "endless_wave": 100,
+      "position": [
+        299,
+        -622
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_08": {
+      "branch": "army",
+      "name": "Power VIII",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_attack_07"
+      ],
+      "endless_wave": 150,
+      "position": [
+        339,
+        -704
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_09": {
+      "branch": "army",
+      "name": "Power IX",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_attack_08"
+      ],
+      "endless_wave": 200,
+      "position": [
+        378,
+        -786
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_attack_10": {
+      "branch": "army",
+      "name": "Power X",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_attack_09"
+      ],
+      "endless_wave": 200,
+      "position": [
+        418,
+        -868
+      ],
+      "benefit": "+5% army Attack.",
+      "icon": "army_tempered_weapons_i",
+      "effect": {
+        "type": "army_attack",
+        "amount": 0.05
+      }
+    },
+    "endless_defense_01": {
+      "branch": "army",
+      "name": "Armor I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        113,
+        -90
+      ],
+      "benefit": "+10% army Defense.",
+      "icon": "army_armored_cohort_i",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.1
+      }
+    },
+    "endless_defense_02": {
+      "branch": "army",
+      "name": "Armor II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_defense_01"
+      ],
+      "endless_wave": 10,
+      "position": [
+        184,
+        -147
+      ],
+      "benefit": "+10% army Defense.",
+      "icon": "army_armored_cohort_i",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.1
+      }
+    },
+    "endless_defense_03": {
+      "branch": "army",
+      "name": "Armor III",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_defense_02"
+      ],
+      "endless_wave": 25,
+      "position": [
+        255,
+        -203
+      ],
+      "benefit": "+10% army Defense.",
+      "icon": "army_armored_cohort_i",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.1
+      }
+    },
+    "endless_defense_04": {
+      "branch": "army",
+      "name": "Armor IV",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_defense_03"
+      ],
+      "endless_wave": 100,
+      "position": [
+        326,
+        -260
+      ],
+      "benefit": "+10% army Defense.",
+      "icon": "army_armored_cohort_i",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.1
+      }
+    },
+    "endless_defense_05": {
+      "branch": "army",
+      "name": "Armor V",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_defense_04"
+      ],
+      "endless_wave": 200,
+      "position": [
+        397,
+        -317
+      ],
+      "benefit": "+10% army Defense.",
+      "icon": "army_armored_cohort_i",
+      "effect": {
+        "type": "army_defense",
+        "amount": 0.1
+      }
+    },
+    "endless_speed_01": {
+      "branch": "army",
+      "name": "Battle Rhythm I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        140,
+        -32
+      ],
+      "benefit": "+4% attack speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "endless_speed_02": {
+      "branch": "army",
+      "name": "Battle Rhythm II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_speed_01"
+      ],
+      "endless_wave": 10,
+      "position": [
+        229,
+        -52
+      ],
+      "benefit": "+4% attack speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "endless_speed_03": {
+      "branch": "army",
+      "name": "Battle Rhythm III",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_speed_02"
+      ],
+      "endless_wave": 50,
+      "position": [
+        318,
+        -73
+      ],
+      "benefit": "+4% attack speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "endless_speed_04": {
+      "branch": "army",
+      "name": "Battle Rhythm IV",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_speed_03"
+      ],
+      "endless_wave": 100,
+      "position": [
+        407,
+        -93
+      ],
+      "benefit": "+4% attack speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "endless_speed_05": {
+      "branch": "army",
+      "name": "Battle Rhythm V",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_speed_04"
+      ],
+      "endless_wave": 200,
+      "position": [
+        495,
+        -113
+      ],
+      "benefit": "+4% attack speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_speed",
+        "amount": 0.04
+      }
+    },
+    "endless_healing_01": {
+      "branch": "army",
+      "name": "Restoration I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        140,
+        32
+      ],
+      "benefit": "+5% healing power.",
+      "icon": "army_restorative_arts",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "endless_healing_02": {
+      "branch": "army",
+      "name": "Restoration II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_healing_01"
+      ],
+      "endless_wave": 10,
+      "position": [
+        229,
+        52
+      ],
+      "benefit": "+5% healing power.",
+      "icon": "army_restorative_arts",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "endless_healing_03": {
+      "branch": "army",
+      "name": "Restoration III",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_healing_02"
+      ],
+      "endless_wave": 25,
+      "position": [
+        318,
+        73
+      ],
+      "benefit": "+5% healing power.",
+      "icon": "army_restorative_arts",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "endless_healing_04": {
+      "branch": "army",
+      "name": "Restoration IV",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_healing_03"
+      ],
+      "endless_wave": 100,
+      "position": [
+        407,
+        93
+      ],
+      "benefit": "+5% healing power.",
+      "icon": "army_restorative_arts",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "endless_healing_05": {
+      "branch": "army",
+      "name": "Restoration V",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_healing_04"
+      ],
+      "endless_wave": 200,
+      "position": [
+        495,
+        113
+      ],
+      "benefit": "+5% healing power.",
+      "icon": "army_restorative_arts",
+      "effect": {
+        "type": "army_healing",
+        "amount": 0.05
+      }
+    },
+    "endless_capacity_01": {
+      "branch": "army",
+      "name": "Formation I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [],
+      "endless_wave": 25,
+      "position": [
+        113,
+        90
+      ],
+      "benefit": "+1 army slot.",
+      "icon": "army_army_expansion_i",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      }
+    },
+    "endless_capacity_02": {
+      "branch": "army",
+      "name": "Formation II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_capacity_01"
+      ],
+      "endless_wave": 100,
+      "position": [
+        184,
+        147
+      ],
+      "benefit": "+1 army slot.",
+      "icon": "army_army_expansion_i",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      }
+    },
+    "endless_capacity_03": {
+      "branch": "army",
+      "name": "Formation III",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_capacity_02"
+      ],
+      "endless_wave": 200,
+      "position": [
+        255,
+        203
+      ],
+      "benefit": "+1 army slot.",
+      "icon": "army_army_expansion_i",
+      "effect": {
+        "type": "capacity",
+        "amount": 1
+      }
+    },
+    "endless_lives_01": {
+      "branch": "economy",
+      "name": "Resolve I",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [],
+      "endless_wave": 50,
+      "position": [
+        62,
+        130
+      ],
+      "benefit": "+1 starting life.",
+      "icon": "economy_second_wind",
+      "effect": {
+        "type": "starting_lives",
+        "amount": 1
+      }
+    },
+    "endless_lives_02": {
+      "branch": "economy",
+      "name": "Resolve II",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_lives_01"
+      ],
+      "endless_wave": 150,
+      "position": [
+        102,
+        212
+      ],
+      "benefit": "+1 starting life.",
+      "icon": "economy_second_wind",
+      "effect": {
+        "type": "starting_lives",
+        "amount": 1
+      }
+    },
+    "endless_absorb_01": {
+      "branch": "evolution",
+      "name": "Absorption I",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [],
+      "endless_wave": 10,
+      "position": [
+        0,
+        144
+      ],
+      "benefit": "+1 Absorb LV per absorption.",
+      "icon": "awakening",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      }
+    },
+    "endless_absorb_02": {
+      "branch": "evolution",
+      "name": "Absorption II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_absorb_01"
+      ],
+      "endless_wave": 50,
+      "position": [
+        0,
+        235
+      ],
+      "benefit": "+1 Absorb LV per absorption.",
+      "icon": "awakening",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      }
+    },
+    "endless_absorb_03": {
+      "branch": "evolution",
+      "name": "Absorption III",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_absorb_02"
+      ],
+      "endless_wave": 150,
+      "position": [
+        0,
+        326
+      ],
+      "benefit": "+1 Absorb LV per absorption.",
+      "icon": "awakening",
+      "effect": {
+        "type": "absorb_levels",
+        "amount": 1
+      }
+    },
+    "endless_movement_01": {
+      "branch": "army",
+      "name": "March I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        -62,
+        130
+      ],
+      "benefit": "+3% movement speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_movement",
+        "amount": 0.03
+      }
+    },
+    "endless_movement_02": {
+      "branch": "army",
+      "name": "March II",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_movement_01"
+      ],
+      "endless_wave": 25,
+      "position": [
+        -102,
+        212
+      ],
+      "benefit": "+3% movement speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_movement",
+        "amount": 0.03
+      }
+    },
+    "endless_movement_03": {
+      "branch": "army",
+      "name": "March III",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_movement_02"
+      ],
+      "endless_wave": 100,
+      "position": [
+        -141,
+        294
+      ],
+      "benefit": "+4% movement speed.",
+      "icon": "army_battle_rhythm",
+      "effect": {
+        "type": "army_movement",
+        "amount": 0.04
+      }
+    },
+    "endless_gold_01": {
+      "branch": "economy",
+      "name": "Purse I",
+      "tier": 1,
+      "levels": 1,
+      "cost": 5,
+      "requires": [],
+      "endless_wave": 0,
+      "position": [
+        -113,
+        90
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_02": {
+      "branch": "economy",
+      "name": "Purse II",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [
+        "endless_gold_01"
+      ],
+      "endless_wave": 10,
+      "position": [
+        -184,
+        147
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_03": {
+      "branch": "economy",
+      "name": "Purse III",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [
+        "endless_gold_02"
+      ],
+      "endless_wave": 25,
+      "position": [
+        -255,
+        203
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_04": {
+      "branch": "economy",
+      "name": "Purse IV",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_gold_03"
+      ],
+      "endless_wave": 50,
+      "position": [
+        -326,
+        260
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_05": {
+      "branch": "economy",
+      "name": "Purse V",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_gold_04"
+      ],
+      "endless_wave": 100,
+      "position": [
+        -397,
+        317
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_06": {
+      "branch": "economy",
+      "name": "Purse VI",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_gold_05"
+      ],
+      "endless_wave": 150,
+      "position": [
+        -468,
+        373
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_gold_07": {
+      "branch": "economy",
+      "name": "Purse VII",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_gold_06"
+      ],
+      "endless_wave": 200,
+      "position": [
+        -539,
+        430
+      ],
+      "benefit": "+50 starting Gold.",
+      "icon": "economy_campaign_purse_i",
+      "effect": {
+        "type": "starting_gold",
+        "amount": 50
+      }
+    },
+    "endless_boss_01": {
+      "branch": "army",
+      "name": "Boss Breaker I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [],
+      "endless_wave": 25,
+      "position": [
+        -140,
+        32
+      ],
+      "benefit": "+5% boss damage.",
+      "icon": "army_legion_mastery",
+      "effect": {
+        "type": "army_boss_damage",
+        "amount": 0.05
+      }
+    },
+    "endless_boss_02": {
+      "branch": "army",
+      "name": "Boss Breaker II",
+      "tier": 5,
+      "levels": 1,
+      "cost": 50,
+      "requires": [
+        "endless_boss_01"
+      ],
+      "endless_wave": 100,
+      "position": [
+        -229,
+        52
+      ],
+      "benefit": "+10% boss damage.",
+      "icon": "army_legion_mastery",
+      "effect": {
+        "type": "army_boss_damage",
+        "amount": 0.1
+      }
+    },
+    "endless_boss_03": {
+      "branch": "army",
+      "name": "Boss Breaker III",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_boss_02"
+      ],
+      "endless_wave": 200,
+      "position": [
+        -318,
+        73
+      ],
+      "benefit": "+10% boss damage.",
+      "icon": "army_legion_mastery",
+      "effect": {
+        "type": "army_boss_damage",
+        "amount": 0.1
+      }
+    },
+    "endless_spins_01": {
+      "branch": "slots",
+      "name": "Spin Reserve I",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [],
+      "endless_wave": 50,
+      "position": [
+        -140,
+        -32
+      ],
+      "benefit": "+1 paid spin.",
+      "icon": "slots_deep_pockets_i",
+      "effect": {
+        "type": "spins",
+        "amount": 1
+      }
+    },
+    "endless_spins_02": {
+      "branch": "slots",
+      "name": "Spin Reserve II",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_spins_01"
+      ],
+      "endless_wave": 150,
+      "position": [
+        -229,
+        -52
+      ],
+      "benefit": "+1 paid spin.",
+      "icon": "slots_deep_pockets_i",
+      "effect": {
+        "type": "spins",
+        "amount": 1
+      }
+    },
+    "endless_nudges_01": {
+      "branch": "slots",
+      "name": "Precision I",
+      "tier": 3,
+      "levels": 1,
+      "cost": 20,
+      "requires": [],
+      "endless_wave": 25,
+      "position": [
+        -113,
+        -90
+      ],
+      "benefit": "+1 free nudge.",
+      "icon": "slots_precision_reels_i",
+      "effect": {
+        "type": "nudges",
+        "amount": 1
+      }
+    },
+    "endless_nudges_02": {
+      "branch": "slots",
+      "name": "Precision II",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_nudges_01"
+      ],
+      "endless_wave": 150,
+      "position": [
+        -184,
+        -147
+      ],
+      "benefit": "+1 free nudge.",
+      "icon": "slots_precision_reels_i",
+      "effect": {
+        "type": "nudges",
+        "amount": 1
+      }
+    },
+    "endless_discount_01": {
+      "branch": "slots",
+      "name": "Foundry I",
+      "tier": 2,
+      "levels": 1,
+      "cost": 10,
+      "requires": [],
+      "endless_wave": 10,
+      "position": [
+        -62,
+        -130
+      ],
+      "benefit": "+3% spin discount.",
+      "icon": "slots_efficient_foundry_i",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.03
+      }
+    },
+    "endless_discount_02": {
+      "branch": "slots",
+      "name": "Foundry II",
+      "tier": 4,
+      "levels": 1,
+      "cost": 35,
+      "requires": [
+        "endless_discount_01"
+      ],
+      "endless_wave": 50,
+      "position": [
+        -102,
+        -212
+      ],
+      "benefit": "+4% spin discount.",
+      "icon": "slots_efficient_foundry_i",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.04
+      }
+    },
+    "endless_discount_03": {
+      "branch": "slots",
+      "name": "Foundry III",
+      "tier": 6,
+      "levels": 1,
+      "cost": 75,
+      "requires": [
+        "endless_discount_02"
+      ],
+      "endless_wave": 150,
+      "position": [
+        -141,
+        -294
+      ],
+      "benefit": "+4% spin discount.",
+      "icon": "slots_efficient_foundry_i",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.04
+      }
+    },
+    "endless_discount_04": {
+      "branch": "slots",
+      "name": "Foundry IV",
+      "tier": 7,
+      "levels": 1,
+      "cost": 100,
+      "requires": [
+        "endless_discount_03"
+      ],
+      "endless_wave": 200,
+      "position": [
+        -181,
+        -376
+      ],
+      "benefit": "+4% spin discount.",
+      "icon": "slots_efficient_foundry_i",
+      "effect": {
+        "type": "spin_discount",
+        "amount": 0.04
+      }
+    }
+  }
+}

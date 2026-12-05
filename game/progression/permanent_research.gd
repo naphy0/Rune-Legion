@@ -2,17 +2,22 @@ extends RefCounted
 
 const DATA := preload("res://game/data/permanent_research.json").data
 
+const ENDLESS := preload("res://game/data/endless_research.json").data
+
 const PREVIOUS := preload("res://game/data/phase_8_2_research.json").data
 const LEGACY_EFFECTS := preload("res://game/data/legacy_research_effects.json").data
 const ROOT := "awakening"
 
+static func node(id: String) -> Dictionary:
+	return DATA.nodes.get(id, ENDLESS.nodes.get(id, {}))
+
 static func cost(id: String, _level := 0) -> int:
-	return int(DATA.nodes[id].cost)
+	return int(node(id).cost)
 
 static func discovered(id: String, ledger: Dictionary) -> bool:
-	if id == ROOT or ledger.has(id) or DATA.nodes[id].requires.any(func(parent): return ledger.has(parent)):
+	if id == ROOT or ledger.has(id) or (ENDLESS.nodes.has(id) and node(id).requires.is_empty()) or node(id).get("requires", []).any(func(parent): return ledger.has(parent)):
 		return true
-	return ledger.keys().any(func(child): return id in DATA.nodes.get(child, {}).get("requires", []))
+	return ledger.keys().any(func(child): return id in node(child).get("requires", []))
 
 static func branch_count(branch: String, ledger: Dictionary) -> int:
 	var count := 0
@@ -65,9 +70,13 @@ static func migrate(legacy_ledger: Dictionary) -> Dictionary:
 static func bonuses(ledger: Dictionary) -> Dictionary:
 	var result := {}
 	for id: String in ledger:
-		if not DATA.nodes.has(id) or ledger[id].is_empty():
+		var entry := node(id)
+		if entry.is_empty() or ledger[id].is_empty():
 			continue
-		var effect: Dictionary = DATA.nodes[id].effect
+		if entry.has("extra_effect"):
+			var extra: Dictionary = entry.extra_effect
+			result[extra.type] = float(result.get(extra.type, 0.0)) + float(extra.amount) * ledger[id].size()
+		var effect: Dictionary = entry.effect
 		var kind: String = effect.type
 		var amount: float = float(effect.amount) * ledger[id].size()
 		match kind:

@@ -133,6 +133,8 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 		if not cleared and chapter in Campaign.CHAPTERS:
 			reached = mini(wave + 1, int(Campaign.DATA.chapters[chapter].waves))
 		record.highest = maxi(reached, int(record.highest))
+		if chapter == Campaign.ENDLESS:
+			record.highest_cleared = maxi(wave, endless_highest_clear())
 		if cleared:
 			if int(record.clears) == 0:
 				bonus = clear_bonus
@@ -160,6 +162,8 @@ func record_attempt(chapter: String, difficulty: String, wave: int) -> bool:
 	if wave <= int(record.highest):
 		return true
 	var previous := _snapshot()
+	if chapter == Campaign.ENDLESS:
+		record.highest_cleared = endless_highest_clear()
 	record.highest = wave
 	campaign_records[key] = record
 	return _commit(previous)
@@ -175,6 +179,8 @@ func credit_defeat(run_id: String, chapter: String, difficulty: String, wave: in
 	if not milestone.is_empty() and not milestones.has(milestone):
 		milestones.append(milestone)
 		bonus = reach_bonus
+	if chapter == Campaign.ENDLESS:
+		record.highest_cleared = endless_highest_clear()
 	record.highest = maxi(wave, int(record.highest))
 	campaign_records[key] = record
 	crystals += progress + bonus
@@ -191,19 +197,27 @@ func unlock_core(id: String) -> bool:
 	core_unlocks.append(id)
 	return _commit(previous)
 
+func endless_highest_clear() -> int:
+	var record: Dictionary = campaign_records.get(Campaign.key(Campaign.ENDLESS, "Easy"), {})
+	# Old records give greatest wave reached, including defeats.
+	return int(record.get("highest_cleared", maxi(0, int(record.get("highest", 0)) - 1)))
+
 func research_level(id: String) -> int:
 	return research_ledger.get(id, []).size()
 
 func research_requirements(id: String) -> PackedStringArray:
 	var missing := PackedStringArray()
-	var node: Dictionary = Research.DATA.nodes[id]
+	var node := Research.node(id)
 	for parent: String in node.requires:
 		if research_level(parent) == 0 and Research.discovered(parent, research_ledger):
-			missing.append("Purchase %s." % Research.DATA.nodes[parent].name)
+			missing.append("Purchase %s." % Research.node(parent).name)
 	var undiscovered: Array = node.requires.filter(func(parent): return not Research.discovered(parent, research_ledger))
 	if not undiscovered.is_empty():
 		missing.append("Discover and purchase %d connected prerequisite%s." % [
 			undiscovered.size(), "" if undiscovered.size() == 1 else "s"])
+	var wave := int(node.get("endless_wave", 0))
+	if wave > 0 and endless_highest_clear() < wave:
+		missing.append(tr("Clear Endless Wave %d.") % wave)
 	if node.has("clear") and not Campaign.cleared(campaign_records, node.clear.chapter, node.clear.difficulty):
 		missing.append("Clear %s on %s." % [Campaign.DATA.chapters[node.clear.chapter].name, node.clear.difficulty])
 	if node.has("branch_requirement"):
@@ -217,7 +231,7 @@ func research_discovered(id: String) -> bool:
 	return Research.discovered(id, research_ledger)
 
 func research_blocker(id: String) -> String:
-	if not Research.DATA.nodes.has(id) or not research_discovered(id):
+	if Research.node(id).is_empty() or (Research.DATA.nodes.has(id) and not research_discovered(id)):
 		return "Undiscovered research."
 	if research_level(id) > 0:
 		return "Already purchased."
@@ -345,6 +359,9 @@ func _validate(data: Dictionary) -> Dictionary:
 			if not _integer(value) or value < 0:
 				return {}
 		if chapter == Campaign.ENDLESS:
+			var highest_clear: Variant = record.get("highest_cleared", 0)
+			if not _integer(highest_clear) or highest_clear < 0 or highest_clear > record.highest:
+				return {}
 			if parts[1] != modes[0] or record.clears != 0 or record.get("paid_wave", 0) > record.highest:
 				return {}
 		elif record.highest > Campaign.DATA.chapters[chapter].waves:
@@ -363,8 +380,8 @@ func _validate(data: Dictionary) -> Dictionary:
 		var payments: Variant = ledger[id]
 		if not payments is Array or payments.is_empty():
 			return {}
-		var catalog: Dictionary = Research.DATA.nodes if data.version == VERSION else Research.PREVIOUS.nodes
-		if data.version in [4, 6, VERSION] and (not catalog.has(id) or payments.size() != 1):
+		var known := not Research.node(id).is_empty() if data.version == VERSION else Research.PREVIOUS.nodes.has(id)
+		if data.version in [4, 6, VERSION] and (not known or payments.size() != 1):
 			return {}
 		for payment in payments:
 			if not _integer(payment) or payment <= 0:

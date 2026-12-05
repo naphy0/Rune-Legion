@@ -420,10 +420,10 @@
         118,
         -157
       ],
-      "benefit": "+3% army HP.",
+      "benefit": "+20% army HP.",
       "effect": {
         "type": "army_hp",
-        "amount": 0.03
+        "amount": 0.2
       }
     },
     "army_tempered_weapons_i": {
@@ -439,10 +439,10 @@
         179,
         -80
       ],
-      "benefit": "+3% army damage.",
+      "benefit": "+20% army Attack.",
       "effect": {
         "type": "army_attack",
-        "amount": 0.03
+        "amount": 0.2
       }
     },
     "army_armored_cohort_i": {
@@ -458,10 +458,10 @@
         195,
         -218
       ],
-      "benefit": "+3% army defense.",
+      "benefit": "+20% army Defense.",
       "effect": {
         "type": "army_defense",
-        "amount": 0.03
+        "amount": 0.2
       }
     },
     "army_army_expansion_i": {
@@ -500,11 +500,12 @@
         273,
         -280
       ],
-      "benefit": "+4% attack speed.",
+      "benefit": "+20% army attack speed and +10% movement speed.",
       "effect": {
         "type": "army_speed",
-        "amount": 0.04
-      }
+        "amount": 0.2
+      },
+      "extra_effect": {"type": "army_movement", "amount": 0.1}
     },
     "army_restorative_arts": {
       "branch": "army",
@@ -519,10 +520,10 @@
         334,
         -204
       ],
-      "benefit": "+5% healing.",
+      "benefit": "+25% healing power.",
       "effect": {
         "type": "army_healing",
-        "amount": 0.05
+        "amount": 0.25
       }
     },
     "army_heart_of_the_legion_ii": {
@@ -538,10 +539,10 @@
         350,
         -342
       ],
-      "benefit": "Additional +7% army HP.",
+      "benefit": "+30% army HP.",
       "effect": {
         "type": "army_hp",
-        "amount": 0.07
+        "amount": 0.3
       }
     },
     "army_army_expansion_ii": {
@@ -580,10 +581,10 @@
         428,
         -404
       ],
-      "benefit": "Additional +7% army damage.",
+      "benefit": "+30% army Attack.",
       "effect": {
         "type": "army_attack",
-        "amount": 0.07
+        "amount": 0.3
       }
     },
     "army_armored_cohort_ii": {
@@ -599,10 +600,10 @@
         489,
         -327
       ],
-      "benefit": "Additional +7% army defense.",
+      "benefit": "+30% army Defense.",
       "effect": {
         "type": "army_defense",
-        "amount": 0.07
+        "amount": 0.3
       }
     },
     "army_army_expansion_iii": {
@@ -642,10 +643,10 @@
         566,
         -389
       ],
-      "benefit": "+5% boss damage. Two different classes in one faction grant those allies +5% HP and Attack.",
+      "benefit": "+25% boss damage. Two different classes in one faction grant those allies +5% HP and Attack.",
       "effect": {
         "type": "legion_mastery",
-        "amount": 0.05
+        "amount": 0.25
       },
       "clear": {
         "chapter": "abyssal_realm",
@@ -2448,10 +2449,10 @@
         -174,
         90
       ],
-      "benefit": "+50 starting Gold.",
+      "benefit": "+100 starting Gold.",
       "effect": {
         "type": "starting_gold",
-        "amount": 50
+        "amount": 100
       }
     },
     "economy_war_spoils_i": {
@@ -2505,10 +2506,10 @@
         -293,
         17
       ],
-      "benefit": "Additional +50 starting Gold.",
+      "benefit": "+100 starting Gold.",
       "effect": {
         "type": "starting_gold",
-        "amount": 50
+        "amount": 100
       }
     },
     "economy_judgment_supplies": {
@@ -2612,10 +2613,10 @@
         -560,
         178
       ],
-      "benefit": "Additional +75 starting Gold.",
+      "benefit": "+150 starting Gold.",
       "effect": {
         "type": "starting_gold",
-        "amount": 75
+        "amount": 150
       },
       "clear": {
         "chapter": "crimson_desert",
@@ -2742,10 +2743,10 @@
         -257,
         -142
       ],
-      "benefit": "-5% spin Gold cost.",
+      "benefit": "−7% paid spin cost.",
       "effect": {
         "type": "spin_discount",
-        "amount": 0.05
+        "amount": 0.07
       }
     },
     "slots_precision_reels_ii": {
@@ -2826,10 +2827,10 @@
         -411,
         -265
       ],
-      "benefit": "Additional -5% spin Gold cost.",
+      "benefit": "−8% paid spin cost.",
       "effect": {
         "type": "spin_discount",
-        "amount": 0.05
+        "amount": 0.08
       },
       "clear": {
         "chapter": "crimson_desert",

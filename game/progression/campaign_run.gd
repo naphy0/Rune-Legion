@@ -32,6 +32,7 @@ var spins := 0
 var nudged := false
 var credited_lines := {}
 var highest := 0
+var milestone_decided_wave := 0
 var defeated := 0
 var bosses := 0
 var earned := 0
@@ -132,10 +133,11 @@ func _reset_campaign() -> void:
 	losing_streak = 0
 	gold = economy_value("starting_gold")
 	lives = economy_value("starting_lives")
-	capacity = mini(8 if redesigned() else 12, economy_value("capacity"))
+	capacity = mini(11 if redesigned() else 12, economy_value("capacity"))
 	army.resize(capacity)
 	army.fill({})
 	highest = 0
+	milestone_decided_wave = 0
 	defeated = 0
 	bosses = 0
 	earned = 0
@@ -291,7 +293,7 @@ func nudges_remaining() -> int:
 	return maxi(0, cores.base_nudges - int(cores.state.base_nudges_spent)) + cores.allowance("nudge")
 
 func can_manage_cores() -> bool:
-	return active and pending.is_empty() and not preparation_locked and battle_id.is_empty()
+	return active and pending.is_empty() and not preparation_locked and battle_id.is_empty() and not milestone_pending()
 
 func has_core_offer() -> bool:
 	return not cores.state.offer.is_empty()
@@ -1513,7 +1515,7 @@ func modifier(effect: String) -> float:
 	return float(definition.value) if definition.get("effect") == effect else 0.0
 
 func begin_battle() -> bool:
-	if not active or not pending.is_empty() or has_core_offer() or next_growth_choice() >= 0:
+	if not active or not pending.is_empty() or has_core_offer() or next_growth_choice() >= 0 or milestone_pending():
 		return false
 	if not battle_id.is_empty():
 		return true
@@ -1631,10 +1633,10 @@ func settle_pending() -> bool:
 		var progress := 0
 		var milestone := ""
 		var reach := 0
-		if redesigned():
-			if chapter_id == Campaign.ENDLESS:
-				progress = mini(25, floori(wave / 10.0) * 5) if wave % 10 == 0 else 0
-			elif not last:
+		if chapter_id == Campaign.ENDLESS:
+			progress = Campaign.endless_reward(wave)
+		elif redesigned():
+			if not last:
 				progress = 2 if kind == "Boss" else (1 if kind == "Judgment" else 0)
 		elif chapter_campaign:
 			progress = Campaign.progress_crystals(chapter_id, difficulty, wave) - Campaign.progress_crystals(chapter_id, difficulty, rewarded_stages)
@@ -1643,7 +1645,7 @@ func settle_pending() -> bool:
 			if not milestone.is_empty():
 				reach = Campaign.reach_bonus(chapter_id, difficulty, reached)
 		var receipt := profile.credit_wave(run_id, wave, progress, unlock, milestone, reach,
-			record_chapter, record_mode, last, repeat, first_clear, not redesigned())
+			record_chapter, record_mode, last, repeat, first_clear, not redesigned() and chapter_id != Campaign.ENDLESS)
 		if receipt.is_empty():
 			return false
 		if chapter_campaign:
@@ -1745,7 +1747,7 @@ func snapshot() -> Dictionary:
 		"version": SAVE_VERSION, "rng_state": str(rng.state), "chapter_id": chapter_id,
 		"modifier_id": modifier_id, "wave_essence": wave_essence, "battle_id": battle_id, "battle_seed": battle_seed, "research_snapshot": research_snapshot, "relic_shop": shop.state, "rune_cores": cores.state, "run_id": run_id, "army": saved_army, "grid": grid,
 		"credited_lines": credited_lines, "stage": stage, "difficulty": difficulty,
-		"wave": wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages,
+		"wave": wave, "milestone_decided_wave": milestone_decided_wave, "campaign_length": campaign_length, "rewarded_stages": rewarded_stages,
 		"stage_misses": stage_misses, "losing_streak": losing_streak, "capacity": capacity, "gold": gold, "lives": lives,
 		"spins": spins, "nudged": nudged, "highest": highest, "defeated": defeated,
 		"bosses": bosses, "earned": earned, "crystal_fraction": crystal_fraction, "conversion_carry": conversion_carry, "line_gold_carry": line_gold_carry, "bonuses": bonuses, "result": result, "pending": pending
@@ -1786,6 +1788,83 @@ func _has_abandonment_marker() -> bool:
 func _finish_abandonment() -> Error:
 	return Store.finish_progress_reset(save_path + ".abandoned", PackedStringArray([save_path]))
 
+static func milestone_path(checkpoint: String) -> String:
+	return checkpoint + ".endless_milestone" if not checkpoint.is_empty() else ""
+
+static func _milestone_boundary(data: Dictionary) -> bool:
+	var current: Variant = data.get("wave", 0)
+	return Profile._integer(current) and int(current) > 50 and int(current) % 50 == 1 \
+		and data.get("chapter_id") == Campaign.ENDLESS and data.get("highest") == current - 1 \
+		and data.get("pending") == {} and data.get("battle_id") == "" and data.get("result") == ""
+
+func milestone_pending() -> bool:
+	return active and chapter_id == Campaign.ENDLESS and wave > 50 and wave % 50 == 1 \
+		and highest == wave - 1 and milestone_decided_wave != wave and pending.is_empty() and battle_id.is_empty()
+
+func saved_milestone() -> Dictionary:
+	var path := milestone_path(save_path)
+	for candidate in Store.candidates(path):
+		var data: Dictionary = candidate.data.duplicate(true)
+		if _milestone_boundary(data):
+			var validator = get_script().new(Profile.new(""), "", false)
+			if validator._validate_run(data):
+				return data
+	return {}
+
+func decide_milestone(write_checkpoint: bool, replace_higher := false) -> bool:
+	if not milestone_pending() or preparation_locked or profile.unreadable or unreadable_checkpoint:
+		return false
+	if write_checkpoint:
+		var path := milestone_path(save_path)
+		if path.is_empty():
+			return false
+		var previous := saved_milestone()
+		if not replace_higher and int(previous.get("wave", 0)) > wave:
+			return false
+		var data := snapshot().duplicate(true)
+		data.milestone_decided_wave = wave
+		if Store.commit(path, data, previous).is_empty():
+			return false
+	var before := milestone_decided_wave
+	milestone_decided_wave = wave
+	if save():
+		return true
+	milestone_decided_wave = before
+	return false
+
+func restore_milestone() -> bool:
+	if not pending.is_empty() or not battle_id.is_empty() or profile.unreadable or unreadable_checkpoint:
+		return false
+	var data := saved_milestone()
+	if data.is_empty():
+		return false
+	var before := snapshot().duplicate(true)
+	var was_active := active
+	var previous_lives := 3 + int(data.research_snapshot.bonuses.get("starting_lives", 0))
+	var previous_discounts := Vector2(data.research_snapshot.bonuses.get("shop_discount_essence", 0), data.research_snapshot.bonuses.get("first_shop_discount", 0))
+	_restore_snapshot(data)
+	_configure_research(_snapshot_research(true))
+	# A deliberate restoration starts a new reward lineage. Autosave reloads keep that lineage.
+	run_id = _new_campaign_id()
+	milestone_decided_wave = wave
+	capacity = mini(11, economy_value("capacity"))
+	if army.size() < capacity:
+		army.resize(capacity)
+		for index in range(int(data.army.size()), capacity):
+			army[index] = {}
+	lives += maxi(0, economy_value("starting_lives") - previous_lives)
+	cores.state.unlocked = maxi(cores.state.unlocked, int(Cores.DATA.starting_sockets) + int(bonus("core_socket")))
+	shop.state.unlocked = maxi(shop.state.unlocked, mini(int(Shop.DATA.max_slots), int(Shop.DATA.starting_slots) + int(bonus("relic_slot"))))
+	if previous_discounts != Vector2(shop.price_discount, shop.first_purchase_discount):
+		shop.preserve_checkpoint_investments()
+	if _validate_run(snapshot().duplicate(true)) and save():
+		profile.campaign_active = true
+		return true
+	_restore_snapshot(before)
+	active = was_active
+	profile.campaign_active = was_active
+	return false
+
 func save() -> bool:
 	save_failed = unreadable_checkpoint or profile.unreadable
 	if not save_failed and _has_abandonment_marker():
@@ -1822,6 +1901,9 @@ func _validate_run(data: Dictionary) -> bool:
 		return false
 	if data.version < 7:
 		data.merge({"chapter_id": "", "modifier_id": "", "wave_essence": 0, "battle_id": "", "battle_seed": "", "rng_state": str(hash(data.get("run_id", "")))})
+	data.merge({"milestone_decided_wave": 0})
+	if not Profile._integer(data.milestone_decided_wave) or data.milestone_decided_wave < 0:
+		return false
 	for field in ["chapter_id", "modifier_id", "battle_id", "battle_seed", "rng_state"]:
 		if not data.get(field) is String:
 			return false

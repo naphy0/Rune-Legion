@@ -1946,7 +1946,10 @@ func _finish_battle() -> void:
 	_clear_wave_announcement()
 	if run.active:
 		sync_audio_music()
-		core_panel.notify(run.cores.notices)
+		if run.milestone_pending():
+			_endless_milestone_prompt()
+		else:
+			core_panel.notify(run.cores.notices)
 	else:
 		_results()
 
@@ -2309,7 +2312,7 @@ func _erase_progress() -> Error:
 		var fresh := Profile.new("")
 		fresh.speed_three_unlocked = true
 		retained[profile_path] = fresh._snapshot()
-	return Run.Store.finish_progress_reset(marker, PackedStringArray([profile_path, campaign_path]), retained)
+	return Run.Store.finish_progress_reset(marker, PackedStringArray([profile_path, campaign_path, Run.milestone_path(campaign_path)]), retained)
 
 func _show_reset_retry() -> void:
 	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
@@ -2362,6 +2365,9 @@ func _resume_campaign() -> void:
 		_results()
 	elif not run.battle_id.is_empty() and run.pending.is_empty():
 		_start_battle()
+	elif run.milestone_pending():
+		refresh()
+		_endless_milestone_prompt()
 	elif run.has_core_offer():
 		refresh()
 		core_panel.show_offer()
@@ -2373,18 +2379,68 @@ func _play_selection() -> void:
 	var campaign := _menu_button(card, "Campaign", _campaign, Rect2(255, 465, 600, 85), true)
 	place(card, Art.image(Art.premium_campaign_art(Campaign.CHAPTERS[0]), true), 255, 159, 600, 290)
 	place(card, UI.label("Clear each map on Normal to discover the next.", 23, UI.IVORY), 255, 565, 600, 43)
-	var unlocked := Campaign.available(profile.campaign_records, Campaign.ENDLESS, "Easy")
-	var endless := _menu_button(card, "Endless", _request_new_run.bind(Campaign.ENDLESS, "Easy", true), Rect2(972, 465, 600, 85), unlocked)
-	endless.disabled = not unlocked or profile.unreadable or run.unreadable_checkpoint
-	if unlocked:
-		place(card, Art.image(Art.premium_campaign_art(Campaign.ENDLESS), true), 972, 159, 600, 290)
-	else:
-		_map_silhouette(card, Rect2(972, 159, 600, 290))
-	var record: Dictionary = profile.campaign_records.get(Campaign.key(Campaign.ENDLESS, "Easy"), {})
-	var note := "Personal best · Wave %d" % int(record.get("highest", 0)) if unlocked else "Clear Abyssal Realm on Hard to unlock."
-	place(card, UI.label(note, 23, UI.IVORY), 972, 565, 600, 43)
+	var endless := _menu_button(card, "Endless", _endless_entry, Rect2(972, 465, 600, 85), true)
+	endless.disabled = profile.unreadable or run.unreadable_checkpoint
+	place(card, Art.image(Art.premium_campaign_art(Campaign.ENDLESS), true), 972, 159, 600, 290)
+	place(card, UI.label(tr("Personal best · Wave %d") % profile.endless_highest_clear(), 23, UI.IVORY), 972, 565, 600, 43)
 	if not run.active:
 		_guide_action("campaign_select", campaign)
+
+func _endless_entry(from_defeat := false) -> void:
+	var data := run.saved_milestone()
+	var message := tr("Start a new Endless run to earn Rune Crystals at milestone waves.")
+	if not data.is_empty():
+		message = tr("Saved milestone · Wave %d\nArmy capacity %d   ·   Lives %d   ·   Gold %d") % [
+			int(data.wave), int(data.capacity), int(data.lives), int(data.gold)]
+	var card := _confirmation(tr("Endless Mode"), message, Vector2(790, 348))
+	if not data.is_empty():
+		_menu_button(card, tr("Continue from Wave %d") % int(data.wave), _request_milestone_restore, Rect2(32, 178, 710, 58), true)
+	_menu_button(card, tr("Start Over — Wave 1"), _request_new_run.bind(Campaign.ENDLESS, "Easy", true), Rect2(32, 251, 450, 60))
+	_menu_button(card, tr("Cancel"), _results if from_defeat else _play_selection, Rect2(505, 251, 237, 60))
+
+func _request_milestone_restore() -> void:
+	if run.active:
+		var card := _confirmation(tr("Replace active run?"), tr("Restoring the Endless milestone replaces the active run. Earned crystals and account progress are kept."), Vector2(820, 290))
+		_menu_button(card, tr("Restore Milestone"), _restore_endless_milestone, Rect2(32, 195, 390, 60), true)
+		_menu_button(card, tr("Cancel"), _endless_entry, Rect2(453, 195, 270, 60))
+	else:
+		_restore_endless_milestone()
+
+func _restore_endless_milestone() -> void:
+	if not run.restore_milestone():
+		var card := _confirmation(tr("Milestone unavailable"), tr("Your active run was kept. The milestone could not be restored."), Vector2(790, 240))
+		_menu_button(card, tr("Back"), _endless_entry, Rect2(32, 151, 245, 60))
+		return
+	manual_absorption = false
+	absorption_mode = false
+	paused = false
+	selected = -1
+	absorb_target = ""
+	source_key = ""
+	_show_summons([])
+	_clear_wave_rewards()
+	_resume_campaign()
+	status(tr("Endless milestone restored with current research."))
+
+func _endless_milestone_prompt(confirm_lower := false) -> void:
+	var previous := run.saved_milestone()
+	var message := tr("Wave %d Completed\nSave now to resume from Wave %d. Saving replaces the previous Endless milestone.") % [run.wave - 1, run.wave]
+	if confirm_lower:
+		message = tr("Replace your Wave %d checkpoint with this Wave %d checkpoint?") % [int(previous.wave), run.wave]
+	var card := _confirmation(tr("Replace higher checkpoint?") if confirm_lower else tr("CHECKPOINT REACHED!"), message, Vector2(920, 330))
+	var notice := UI.label("", 22, UI.IVORY)
+	place(card, notice, 32, 171, 856, 35)
+	var choose := func(write_checkpoint: bool):
+		if write_checkpoint and not confirm_lower and int(previous.get("wave", 0)) > run.wave:
+			_endless_milestone_prompt(true)
+			return
+		if not run.decide_milestone(write_checkpoint, confirm_lower):
+			notice.text = tr("Could not save your choice. Try again.")
+			return
+		_resume_campaign()
+	_menu_button(card, tr("Replace & Continue") if confirm_lower else tr("Save Checkpoint & Continue"), choose.bind(true), Rect2(32, 222, 424, 62), true)
+	_menu_button(card, tr("Back") if confirm_lower else tr("Continue Without Saving"),
+		_endless_milestone_prompt.bind(false) if confirm_lower else choose.bind(false), Rect2(475, 222, 407, 62))
 
 func _map_silhouette(parent: Control, bounds: Rect2) -> void:
 	var backdrop := panel(parent, bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y)
@@ -2515,9 +2571,10 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	status("%s · %s campaign started." % [run.chapter_name(), difficulty])
 	_show_machine()
 
-func _research(_focus := "rare") -> void:
+func _research(_focus := "rare", from_defeat := false) -> void:
 	if run.earned + run.bonuses > 0 or profile.crystals > 0:
 		_tutorial_event("research")
+	permanent_research.return_to_defeat = from_defeat
 	permanent_research.open()
 
 func _results() -> void:
@@ -2526,9 +2583,10 @@ func _results() -> void:
 	paused = false
 	var won := run.result == "Victory"
 	Audio.instance.music("victory" if won else "defeat")
+	var campaign_defeat := not won and run.chapter_id in Campaign.CHAPTERS
 	var heading_tint := UI.GOLD if won else Color("#ff798b")
-	var card := _centered_dialog(Vector2(810, 520))
-	var title := UI.label(run.result, 54, heading_tint, true)
+	var card := _centered_dialog(Vector2(810, 665 if campaign_defeat else 520))
+	var title := UI.label(tr("YOUR LEGION WILL RISE AGAIN") if campaign_defeat else run.result, 42 if campaign_defeat else 54, heading_tint, true)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(card, title, 30, 24, 750, 68)
 	var campaign_detail := "%s  ·  %s" % [run.chapter_name(), run.difficulty]
@@ -2566,4 +2624,11 @@ func _results() -> void:
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(reward, caption, 27, 181, 229, 34)
 
-	button(card, "Okay", _main_menu, 297, 438, 216, "gold").grab_focus()
+	if campaign_defeat:
+		place(card, UI.label(tr("Every defeat is an opportunity to grow stronger."), 23, UI.IVORY), 40, 426, 730, 42)
+		_menu_button(card, tr("Play Endless"), _endless_entry.bind(true), Rect2(40, 480, 340, 62), true).tooltip_text = tr("Earn Rune Crystals and strengthen your legion.")
+		_menu_button(card, tr("Permanent Upgrades"), _research.bind("rare", true), Rect2(422, 480, 350, 62)).tooltip_text = tr("Improve your army before challenging this map again.")
+		_menu_button(card, tr("Try Again"), _request_new_run.bind(run.chapter_id, run.difficulty, true), Rect2(40, 558, 340, 62))
+		_menu_button(card, tr("Main Menu"), _main_menu, Rect2(422, 558, 350, 62))
+	else:
+		button(card, "Okay", _main_menu, 297, 438, 216, "gold").grab_focus()

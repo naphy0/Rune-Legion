@@ -1,0 +1,65 @@
+ID,Name,Tier,Required wave cleared,Rune Crystal cost,Prerequisite,Effect,Amount
+endless_hp_01,Vitality I,1,0,5,,army_hp,0.05
+endless_hp_02,Vitality II,1,0,5,endless_hp_01,army_hp,0.05
+endless_hp_03,Vitality III,2,10,10,endless_hp_02,army_hp,0.05
+endless_hp_04,Vitality IV,2,10,10,endless_hp_03,army_hp,0.05
+endless_hp_05,Vitality V,3,25,20,endless_hp_04,army_hp,0.05
+endless_hp_06,Vitality VI,4,50,35,endless_hp_05,army_hp,0.05
+endless_hp_07,Vitality VII,5,100,50,endless_hp_06,army_hp,0.05
+endless_hp_08,Vitality VIII,6,150,75,endless_hp_07,army_hp,0.05
+endless_hp_09,Vitality IX,7,200,100,endless_hp_08,army_hp,0.05
+endless_hp_10,Vitality X,7,200,100,endless_hp_09,army_hp,0.05
+endless_attack_01,Power I,1,0,5,,army_attack,0.05
+endless_attack_02,Power II,1,0,5,endless_attack_01,army_attack,0.05
+endless_attack_03,Power III,2,10,10,endless_attack_02,army_attack,0.05
+endless_attack_04,Power IV,2,10,10,endless_attack_03,army_attack,0.05
+endless_attack_05,Power V,3,25,20,endless_attack_04,army_attack,0.05
+endless_attack_06,Power VI,4,50,35,endless_attack_05,army_attack,0.05
+endless_attack_07,Power VII,5,100,50,endless_attack_06,army_attack,0.05
+endless_attack_08,Power VIII,6,150,75,endless_attack_07,army_attack,0.05
+endless_attack_09,Power IX,7,200,100,endless_attack_08,army_attack,0.05
+endless_attack_10,Power X,7,200,100,endless_attack_09,army_attack,0.05
+endless_defense_01,Armor I,1,0,5,,army_defense,0.1
+endless_defense_02,Armor II,2,10,10,endless_defense_01,army_defense,0.1
+endless_defense_03,Armor III,3,25,20,endless_defense_02,army_defense,0.1
+endless_defense_04,Armor IV,5,100,50,endless_defense_03,army_defense,0.1
+endless_defense_05,Armor V,7,200,100,endless_defense_04,army_defense,0.1
+endless_speed_01,Battle Rhythm I,1,0,5,,army_speed,0.04
+endless_speed_02,Battle Rhythm II,2,10,10,endless_speed_01,army_speed,0.04
+endless_speed_03,Battle Rhythm III,4,50,35,endless_speed_02,army_speed,0.04
+endless_speed_04,Battle Rhythm IV,5,100,50,endless_speed_03,army_speed,0.04
+endless_speed_05,Battle Rhythm V,7,200,100,endless_speed_04,army_speed,0.04
+endless_healing_01,Restoration I,1,0,5,,army_healing,0.05
+endless_healing_02,Restoration II,2,10,10,endless_healing_01,army_healing,0.05
+endless_healing_03,Restoration III,3,25,20,endless_healing_02,army_healing,0.05
+endless_healing_04,Restoration IV,5,100,50,endless_healing_03,army_healing,0.05
+endless_healing_05,Restoration V,7,200,100,endless_healing_04,army_healing,0.05
+endless_capacity_01,Formation I,3,25,20,,capacity,1
+endless_capacity_02,Formation II,5,100,50,endless_capacity_01,capacity,1
+endless_capacity_03,Formation III,7,200,100,endless_capacity_02,capacity,1
+endless_lives_01,Resolve I,4,50,35,,starting_lives,1
+endless_lives_02,Resolve II,6,150,75,endless_lives_01,starting_lives,1
+endless_absorb_01,Absorption I,2,10,10,,absorb_levels,1
+endless_absorb_02,Absorption II,4,50,35,endless_absorb_01,absorb_levels,1
+endless_absorb_03,Absorption III,6,150,75,endless_absorb_02,absorb_levels,1
+endless_movement_01,March I,1,0,5,,army_movement,0.03
+endless_movement_02,March II,3,25,20,endless_movement_01,army_movement,0.03
+endless_movement_03,March III,5,100,50,endless_movement_02,army_movement,0.04
+endless_gold_01,Purse I,1,0,5,,starting_gold,50
+endless_gold_02,Purse II,2,10,10,endless_gold_01,starting_gold,50
+endless_gold_03,Purse III,3,25,20,endless_gold_02,starting_gold,50
+endless_gold_04,Purse IV,4,50,35,endless_gold_03,starting_gold,50
+endless_gold_05,Purse V,5,100,50,endless_gold_04,starting_gold,50
+endless_gold_06,Purse VI,6,150,75,endless_gold_05,starting_gold,50
+endless_gold_07,Purse VII,7,200,100,endless_gold_06,starting_gold,50
+endless_boss_01,Boss Breaker I,3,25,20,,army_boss_damage,0.05
+endless_boss_02,Boss Breaker II,5,100,50,endless_boss_01,army_boss_damage,0.1
+endless_boss_03,Boss Breaker III,7,200,100,endless_boss_02,army_boss_damage,0.1
+endless_spins_01,Spin Reserve I,4,50,35,,spins,1
+endless_spins_02,Spin Reserve II,6,150,75,endless_spins_01,spins,1
+endless_nudges_01,Precision I,3,25,20,,nudges,1
+endless_nudges_02,Precision II,6,150,75,endless_nudges_01,nudges,1
+endless_discount_01,Foundry I,2,10,10,,spin_discount,0.03
+endless_discount_02,Foundry II,4,50,35,endless_discount_01,spin_discount,0.04
+endless_discount_03,Foundry III,6,150,75,endless_discount_02,spin_discount,0.04
+endless_discount_04,Foundry IV,7,200,100,endless_discount_03,spin_discount,0.04

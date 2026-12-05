@@ -31,7 +31,7 @@ static func discovered(records: Dictionary, chapter: String) -> bool:
 static func available(records: Dictionary, chapter: String, difficulty: String) -> bool:
 	var mode := MODES.find(difficulty)
 	if chapter == ENDLESS:
-		return mode == 0 and (cleared(records, CHAPTERS[-1], "Hard") or records.get(key(chapter, difficulty), {}).get("discovered", false))
+		return mode == 0
 	if mode < 0 or not discovered(records, chapter):
 		return false
 	var record: Dictionary = records.get(key(chapter, difficulty), {})
@@ -63,3 +63,10 @@ static func progress_crystals(chapter: String, difficulty: String, cleared_stage
 
 static func reach_bonus(chapter: String, difficulty: String, stage: int) -> int:
 	return progress_crystals(chapter, difficulty, stage) - progress_crystals(chapter, difficulty, stage - 1)
+
+static func endless_reward(wave: int) -> int:
+	if wave < 1 or wave % 5 != 0:
+		return 0
+	const EARLY := [5, 10, 5, 15, 10, 20, 10, 25, 10, 30]
+	@warning_ignore("integer_division")
+	return EARLY[wave / 5 - 1] if wave <= 50 else (30 if wave % 10 == 0 else 10)

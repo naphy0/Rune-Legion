@@ -169,6 +169,8 @@ func purchase(index: int, replacement: int) -> bool:
 		return false
 	var paid := purchase_price(offer.id)
 	var next := {"id": offer.id, "level": next_level, "invested": int(state.slots[slot].get("invested", 0)) + paid}
+	if state.slots[slot].get("checkpoint_cost", false):
+		next.checkpoint_cost = true
 	if state.slots[slot].has("admin_granted"):
 		next.admin_granted = state.slots[slot].admin_granted
 	if paid < price(offer.id) or state.slots[slot].get("discounted", false):
@@ -181,6 +183,12 @@ func purchase(index: int, replacement: int) -> bool:
 	state.essence -= paid
 	offer.sold = true
 	return true
+
+func preserve_checkpoint_investments() -> void:
+	for item: Dictionary in state.slots:
+		if not item.is_empty() and DATA.relics.has(item.id):
+			item.checkpoint_cost = true
+			item.erase("discounted")
 
 func valid(value: Variant, wave: int, active: bool) -> bool:
 	if not value is Dictionary:
@@ -232,7 +240,12 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 			var granted: Variant = item.get("admin_granted", 0)
 			if not Profile._integer(granted) or granted < 0 or granted > item.level:
 				return false
-			if item.invested != price(id) * (item.level - granted) - discount:
+			if not item.get("checkpoint_cost", false) is bool:
+				return false
+			if item.get("checkpoint_cost", false):
+				if item.invested > int(definition(id).price) * (item.level - granted):
+					return false
+			elif item.invested != price(id) * (item.level - granted) - discount:
 				return false
 		elif item.invested > int(LEGACY.prices[definition(id).rarity]) * item.level:
 			return false
