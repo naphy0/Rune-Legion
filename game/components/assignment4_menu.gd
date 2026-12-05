@@ -53,7 +53,10 @@ func _draw() -> void:
 			var point := Vector2(spec.origin[0] + row[2], spec.origin[1] + row[3])
 			var extent := image.get_size()
 			var tint := Color(1.0, 1.0, 1.0, 0.025)
-			if id in PARTICLES:
+			if spec.get("authored_motion", false):
+				# DOT's replacement tracks already include drift and pulsing light.
+				tint = Color(1.0, 1.0, 1.0, 0.10)
+			elif id in PARTICLES:
 				# Move only the transparent particle pockets, never the backdrop or body patches.
 				var shift := 1.0 if id == "high_sky_motes" else -1.0
 				point += Vector2(sin(phase) * 79.0 * shift, cos(phase) * 42.0)
