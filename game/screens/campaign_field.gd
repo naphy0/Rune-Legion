@@ -749,10 +749,8 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		var age: float = phase - unit.get("visual_death_at", -INF)
 		if not alive:
 			fade = clampf(1.0 - (age - Motion.DEATH_TIME * 0.67) / (Motion.DEATH_TIME * 0.33), 0.0, 1.0)
-			# Archer and witch have no authored death. Use a grounded fall and fade.
-			if not Motion.CLIPS[actor].has("death") and actor != "slime-boss":
-				tilt = facing * (1.0 - fade) * 0.88
-				stretch.y = lerpf(0.62, 1.0, fade)
+			tilt = facing * (1.0 - fade) * 0.88
+			stretch.y = lerpf(0.62, 1.0, fade)
 		elif animation == "revive":
 			var revived := clampf((phase - unit.visual_revive_at) / Motion.REVIVAL_TIME, 0.0, 1.0)
 			fade = lerpf(0.45, 1.0, revived)
@@ -832,11 +830,9 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_set_transform(Vector2.ZERO)
 	var asset: Texture2D = frame.get("texture")
 	if asset == null:
-		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Art.texture(
-			"enemies", unit.get("art_id", "judgment" if unit.boss else "warrior"), Sprites.fallback(unit.kind, true))
+		asset = Sprites.icon({"class": unit.kind, "subclass": unit.display_name, "visual_stage": unit.visual_stage}) if unit.friendly else Sprites.fallback(unit.kind, true)
 	if not unit.friendly:
-		if not asset is AtlasTexture:
-			# Dedicated enemy art faces left at rest.
+		if frame.get("faces_left", false):
 			facing *= -1.0
 		if not asset is AtlasTexture and not unit.boss:
 			var region: Dictionary = Run.Campaign.DATA.chapters.get(run.chapter_id, {})

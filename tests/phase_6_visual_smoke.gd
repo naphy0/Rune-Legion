@@ -37,7 +37,6 @@ func _assets() -> void:
 		check(Art.texture("symbols", key) != null, kind + " reel symbol resolves")
 	var groups := {
 		"environment": Run.Campaign.CHAPTERS + ["sanctum"],
-		"enemies": Run.Campaign.DATA.archetypes.keys() + Run.Campaign.DATA.bosses.keys(),
 		"cores": Run.Cores.DATA.cores.keys(), "relics": Run.Shop.DATA.relics.keys(),
 		"currency": ["gold", "essence", "crystals"],
 		"research": Run.Profile.Research.DATA.branches.keys(),
@@ -45,6 +44,9 @@ func _assets() -> void:
 	for category: String in groups:
 		for id: String in groups[category]:
 			check(Art.texture(category, id) != null, "%s/%s loads" % [category, id])
+	for id: String in Run.Campaign.DATA.archetypes.keys() + Run.Campaign.DATA.bosses.keys():
+		var actor := Battle.CombatAnimation.enemy_actor(id)
+		check(Battle.CombatAnimation.sample(actor, "idle", 0.0).has("texture"), id + " battlefield art loads")
 	check(Art.background("missing") == Art.SANCTUM and Sprites.icon({"class": "missing"}) is AtlasTexture,
 		"Missing scenery and sprites fall back to bundled art")
 	check(Art.texture("cores", "missing") == null, "Missing icon leaves room for the glyph fallback")

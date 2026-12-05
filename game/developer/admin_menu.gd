@@ -772,6 +772,9 @@ func _animations(parent: Control) -> void:
 		for tier in paths.size():
 			for branch: Dictionary in paths[tier]:
 				_add_appearance(kind, branch.name, tier + 1, quick if kind in ["Knight", "Archer"] else null)
+	for group: Dictionary in [Campaign.DATA.archetypes, Campaign.DATA.bosses]:
+		for id: String in group:
+			_add_choice(preview_appearance, group[id].name, {"art_id": id})
 	preview_appearance.select(0)
 	quick.select(0)
 	quick.item_selected.connect(func(index: int):
@@ -804,7 +807,7 @@ func _add_appearance(kind: String, name: String, stage: int, quick: OptionButton
 func _show_pose(next: String) -> void:
 	var look: Dictionary = _choice(preview_appearance)
 	pose = next
-	preview.show_pose(look, "ranged" if look["class"] == "Archer" and next == "melee" else next)
+	preview.show_pose(look, "ranged" if look.get("class") == "Archer" and next == "melee" else next)
 
 func _audio_preview(parent: Control) -> void:
 	_label(parent, "Preview supplied audio", 25)

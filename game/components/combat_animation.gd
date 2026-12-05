@@ -6,6 +6,7 @@ const HIT_TIME := 0.22
 const REVIVAL_TIME := 0.36
 const DEATH_TIME := 0.45
 const PROJECTILE_TIME := 0.16
+const ABILITY_WARNING_TIME := 0.9
 const BOW_RELEASE := 0.5 # Release begins at frame four of the six-frame Archer clips.
 
 static func direction(unit: Dictionary) -> Vector2:
@@ -34,6 +35,19 @@ static func state(unit: Dictionary, time: float) -> String:
 	var action_at: float = unit.get("visual_action_at", -INF)
 	var cast_at: float = unit.get("visual_cast_at", -INF)
 	var special_at := special_start(unit, time)
+	if (unit.friendly and unit.get("visual_stage", 0) > 0 and unit.kind in PRODUCTION_CLASSES) or (not unit.friendly and unit.has("art_id")):
+		if not unit.friendly:
+			if unit.has("ability_warning") or time - cast_at < action_duration(unit):
+				return "special"
+		elif special_at >= action_at and time - special_at < action_duration(unit):
+			return "special"
+		if hit_at > action_at and hit_at <= time and time - hit_at < HIT_TIME:
+			return "hit"
+		if is_equal_approx(unit.get("visual_move_at", -INF), time):
+			return "walk"
+		if time - action_at < action_duration(unit):
+			return unit.visual_action
+		return "idle"
 	if hit_at > maxf(maxf(action_at, cast_at), special_at) and hit_at <= time and time - hit_at < HIT_TIME:
 		return "hit"
 	if unit.friendly and is_equal_approx(unit.get("visual_move_at", -INF), time):
@@ -65,21 +79,22 @@ const ORIGINAL_CLIPS := {
 	"idle": "idle", "walk": "walk", "hit": "hurt",
 	"melee": "attack", "cast": "attack", "ranged": "attack", "heal": "skill", "special": "skill",
 }
-const ENEMIES := {"warrior": "goblin", "guardian": "golem", "forest_guardian": "slime-boss"}
+const PRODUCTION := "production/"
+const PRODUCTION_CLASSES := ["Mage", "Assassin", "Healer", "Tank"]
+# These authored enemies already had a battle-end death tail.
+const ENEMY_DEATH_TAIL := ["warrior", "guardian", "forest_guardian"]
 # Standing artwork height, excluding transparent padding.
 const STANDING_HEIGHT := {
 	"Knight": 400.0, "Archer": 480.0, "Mage": 491.0,
 	"Assassin": 498.0, "Healer": 509.0, "Tank": 501.0,
-	"goblin": 165.0, "golem": 221.0, "slime-boss": 196.0,
-}
-const CLIPS := {
-	"goblin": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
-	"golem": {"walk": "walk", "melee": "attack", "hit": "hurt", "death": "death"},
-	"slime-boss": {"walk": "hop", "melee": "slam", "cast": "split"},
 }
 const EVOLUTION_CLIPS := {
 	"idle": "idle", "walk": "walk", "melee": "normal_attack", "ranged": "normal_attack",
 	"cast": "special_attack", "heal": "special_attack", "special": "special_attack", "hit": "hit",
+}
+const PRODUCTION_CLIPS := {
+	"idle": "idle", "walk": "walk", "melee": "normal_attack", "ranged": "normal_attack",
+	"cast": "normal_attack", "heal": "special_attack", "special": "special_attack", "hit": "hit",
 }
 const CLIP_CACHE_LIMIT := 48
 const SHEET_CACHE_BUDGET := 32 * 1024 * 1024
@@ -91,49 +106,57 @@ static var original_manifests := {}
 static var recent_frame_id := 0
 static var recent_frame_image: Image
 
+static func evolution_actor(kind: String, subclass: String, stage: int) -> String:
+	var prefix := PRODUCTION if kind in PRODUCTION_CLASSES else "appearances/"
+	return prefix + Sprites.evolution_id(kind, subclass, stage)
+
+static func enemy_actor(id: String) -> String:
+	return PRODUCTION + "enemies/" + id if not id.is_empty() else ""
+
 static func actor_for(unit: Dictionary) -> String:
 	if unit.friendly:
+		var stage: int = unit.get("visual_stage", 0)
+		if stage > 0 and unit.kind in PRODUCTION_CLASSES:
+			return evolution_actor(unit.kind, unit.display_name, stage)
 		return "Jester" if unit.kind == "Jester" else ALLIES.get(unit.kind, "")
-	return ENEMIES.get(unit.get("art_id", ""), "")
+	return enemy_actor(unit.get("art_id", ""))
 
 static func action_duration(unit: Dictionary) -> float:
 	# Let long sheets play over the attack recovery without moving the damage event.
 	return clampf(unit.get("period", 0.6) * 0.72, ACTION_TIME, 0.8)
 
 static func frame_for(actor: String, unit: Dictionary, pose: String, time: float) -> Dictionary:
-	if actor.is_empty():
+	if actor.is_empty() or (pose == "death" and unit.friendly):
 		return {}
-	if unit.friendly:
-		if pose == "death":
-			return {}
-		return _original_frame(actor, unit, pose, time)
-	if pose == "revive" and (CLIPS[actor].has("death") or actor == "slime-boss"):
-		var age: float = time - unit.visual_revive_at
-		return sample(actor, "death", age, REVIVAL_TIME, true)
-	var clip: String = "idle"
-	var age := time
+	if actor.begins_with(PRODUCTION):
+		return _production_frame(actor, unit, pose, time)
+	return _original_frame(actor, unit, pose, time)
+
+static func _production_frame(actor: String, unit: Dictionary, pose: String, time: float) -> Dictionary:
+	var age := time + float(unit.slot) * 0.09
 	var window := 0.0
 	match pose:
 		"walk":
-			clip = CLIPS[actor].get(pose, "idle")
-			age -= unit.get("visual_walk_started", time)
-		"melee", "ranged", "cast", "heal":
-			clip = CLIPS[actor].get(pose, "idle")
-			var start: float = unit.get("visual_action_at", time)
-			if pose == "cast":
-				var warning: Dictionary = unit.get("ability_warning", {})
-				start = float(warning.due) - 0.9 if not warning.is_empty() else maxf(start, unit.get("visual_cast_at", -INF))
-			age -= start
-			window = action_duration(unit)
+			age = time - unit.get("visual_walk_started", time)
 		"hit":
-			clip = CLIPS[actor].get(pose, "idle")
-			age -= unit.visual_hit_at
+			age = time - unit.visual_hit_at
 			window = HIT_TIME
-		"death":
-			clip = CLIPS[actor].get(pose, "death" if actor == "slime-boss" else "idle")
-			age -= unit.get("visual_death_at", -INF)
-			window = DEATH_TIME
-	return sample(actor, clip, age + (float(unit.slot) * 0.09 if pose == "idle" else 0.0), window)
+		"melee", "cast", "ranged", "heal":
+			age = time - unit.visual_action_at
+			window = action_duration(unit)
+		"special":
+			window = action_duration(unit)
+			if unit.friendly:
+				age = time - special_start(unit, time)
+			else:
+				var warning: Dictionary = unit.get("ability_warning", {})
+				var due: float = warning.get("due", unit.get("visual_cast_at", time))
+				age = time - due + ABILITY_WARNING_TIME
+				window += ABILITY_WARNING_TIME
+		"death", "revive":
+			# Use a standing pose during the existing fade; there is no death clip.
+			age = 0.0
+	return sample(actor, PRODUCTION_CLIPS.get(pose, "idle"), age, window)
 
 static func special_start(unit: Dictionary, time: float) -> float:
 	var guard_at: float = unit.get("visual_guard_at", -INF)
@@ -195,19 +218,27 @@ static func sample(actor: String, clip: String, age: float, window := 0.0, rever
 		return {}
 	if not data.cache.has(index):
 		var row: Dictionary = data.frames[index]
-		var image: Image
-		if row.has("path"):
+		var baked_scale: float = data.get("baked_scale", 0.0)
+		if baked_scale > 0.0:
 			var texture: Texture2D = load(row.path)
-			image = texture.get_image()
-			if image.is_compressed():
-				image.decompress()
+			if texture == null:
+				return {}
+			var bounds := Rect2(-row.anchor / baked_scale, texture.get_size() / baked_scale)
+			data.cache[index] = {"texture": texture, "bounds": bounds, "faces_left": data.faces_left}
 		else:
-			image = _sheet_image(data.sheet_path).get_region(row.region)
-		var height: float = data.get("standing_height", STANDING_HEIGHT.get(actor, 0.0))
-		# The approved Tank attack and hurt art was rendered at a smaller scale.
-		if actor == "Tank" and clip in ["attack", "hurt"]:
-			height = 279.0
-		data.cache[index] = _cache_frame(image, row.anchor, height, ALLIES.has(actor) or actor.begins_with("appearances/") or actor.begins_with("jester/"))
+			var image: Image
+			if row.has("path"):
+				var texture: Texture2D = load(row.path)
+				image = texture.get_image()
+				if image.is_compressed():
+					image.decompress()
+			else:
+				image = _sheet_image(data.sheet_path).get_region(row.region)
+			var height: float = data.get("standing_height", STANDING_HEIGHT.get(actor, 0.0))
+			# The approved Tank attack and hurt art was rendered at a smaller scale.
+			if actor == "Tank" and clip in ["attack", "hurt"]:
+				height = 279.0
+			data.cache[index] = _cache_frame(image, row.anchor, height, ALLIES.has(actor) or actor.begins_with("appearances/") or actor.begins_with("jester/"))
 		# Release the decoded sheet as soon as all its frames are cached.
 		if data.cache.size() == data.frames.size():
 			_release_sheet(data.get("sheet_path", ""))
@@ -284,14 +315,14 @@ static func _load_original_clip(actor: String, clip: String) -> Dictionary:
 		duration += float(spec.duration_ms[index]) / 1000.0 if spec.has("duration_ms") else 1.0 / float(spec.fps)
 		edges.append(duration)
 	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {},
-		"standing_height": manifest.get("standing_height", STANDING_HEIGHT.get(actor, 0.0))}
+		"standing_height": manifest.get("standing_height", STANDING_HEIGHT.get(actor, 0.0)),
+		"baked_scale": manifest.get("baked_scale", 0.0), "faces_left": spec.get("faces_left", false)}
 
 static func _load_clip(actor: String, clip: String) -> Dictionary:
-	if ALLIES.has(actor) or actor.begins_with("jester/"):
+	if ALLIES.has(actor) or actor.begins_with("jester/") or actor.begins_with(PRODUCTION):
 		return _load_original_clip(actor, clip)
-	var filename := clip if actor.begins_with("appearances/") else actor + "-" + clip
-	var path := SHEETS.path_join(actor).path_join(filename)
-	var sheet_path := path + ".webp" if actor.begins_with("appearances/") else path + ".png"
+	var path := SHEETS.path_join(actor).path_join(clip)
+	var sheet_path := path + ".webp"
 	if not ResourceLoader.exists(path + ".json") or not ResourceLoader.exists(sheet_path):
 		return {}
 	var metadata: JSON = load(path + ".json")

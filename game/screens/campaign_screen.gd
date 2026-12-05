@@ -1747,7 +1747,13 @@ func _announce_wave() -> void:
 		style.shadow_color = Color(tint, 0.6)
 		style.shadow_size = 8
 	banner.add_theme_stylebox_override("panel", style)
-	var artwork := Art.premium_reward_icon("promotion") if elite else (Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss) if kind in ["Boss", "Final Boss"] and run.chapter_id in Campaign.CHAPTERS else Art.texture("enemies", "judgment"))
+	var artwork := Art.premium_reward_icon("promotion")
+	if not elite:
+		if kind in ["Boss", "Final Boss"] and run.chapter_id in Campaign.CHAPTERS:
+			artwork = Art.premium_boss_portrait(Campaign.DATA.chapters[run.chapter_id].boss)
+		else:
+			var motion := Battle.CombatAnimation
+			artwork = motion.sample(motion.enemy_actor("judgment"), "idle", 0.0).get("texture")
 	place(banner, Art.image(artwork), 18, 25, 55, 55)
 	var title := _notification_label("ELITE WAVE  ·  %d" % run.wave if elite else "BOSS WAVE  ·  %d" % run.wave, 32, tint)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1999,7 +2005,7 @@ func _settle() -> void:
 			relic_finish_time = maxf(relic_finish_time, unit.get("visual_revive_at", -INF) + TacticalArt.duration("phoenix_revival") - battle.elapsed)
 		var death_age: float = battle.elapsed - unit.get("visual_death_at", -INF)
 		var death_tail := 0.0 if unit.friendly else Battle.CombatAnimation.DEATH_TIME
-		if unit.hp <= 0 and death_age < death_tail and not Battle.CombatAnimation.actor_for(unit).is_empty():
+		if unit.hp <= 0 and death_age < death_tail and unit.has("definition") and unit.get("art_id", "") in Battle.CombatAnimation.ENEMY_DEATH_TAIL:
 			relic_finish_time = maxf(relic_finish_time, death_tail - death_age)
 	if not battle.skill_events.is_empty():
 		var skill_age: float = battle.elapsed - battle.skill_events.back().time

@@ -120,7 +120,8 @@ func _build_legacy_encounter(run: Run) -> void:
 			"defense": float(opening.get("defense", 19.0)) * scale, "range": 280.0 if ranged else 66.0,
 			"period": 1.22, "motion": 125.0, "kind": "Mage" if ranged else "Knight",
 			"critical": 0, "cooldown": 0.32, "boss": leader, "modifiers": {},
-			"elite": elite, "essence_reward": run.enemy_essence(leader, elite)
+			"elite": elite, "essence_reward": run.enemy_essence(leader, elite),
+			"art_id": ("forest_guardian" if boss else "judgment") if leader else ("sorcerer" if ranged else "warrior")
 		})
 
 func _build_encounter(run: Run) -> void:
@@ -240,7 +241,7 @@ func _enemy_ability(unit: Dictionary) -> void:
 	if ability in ["area", "curse", "sandstorm", "freeze"] or (ability == "phase" and phase > 0):
 		radius = 145.0 if ability == "area" else 210.0
 	var notice := {"ability": ability, "text": names[ability], "unit": unit, "phase": phase,
-		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + 0.9}
+		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + CombatAnimation.ABILITY_WARNING_TIME}
 	# The event holds the caster for rendering; the caster's warning holds only cast data.
 	unit.ability_warning = notice.duplicate()
 	unit.ability_warning.erase("unit")
@@ -499,10 +500,14 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		if actual > 0.0:
 			if buildup > 0.0:
 				_skill_feedback(unit, "buildup", impact_delay, target)
+			if unit.friendly and unit.kind == "Mage" and unit.visual_stage > 0 and unit.modifiers.get("strike", 0.0) > 0.0:
+				unit.visual_special_at = elapsed
 			_skill_feedback(unit, "strike", impact_delay, target)
 			if opening > 0.0:
 				_skill_feedback(unit, "opening_strike", impact_delay, target)
 			if pierce > 0.0 and target.defense > 0.0:
+				if unit.friendly and unit.kind == "Assassin" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "pierce", impact_delay, target)
 			var healed := minf(unit.max_hp - unit.hp, actual * (unit.modifiers.get("mending", 0.0) + unit.modifiers.get("vampirism", 0.0)) * tactical.healing_multiplier())
 			if healed > 0.0:
@@ -516,6 +521,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		var chain: float = primary_amount * unit.modifiers.get("chain", 0.0)
 		if chain + transfer > 0.0 and _chain(unit, target, end, chain + transfer):
 			if chain > 0.0:
+				if unit.friendly and unit.kind == "Mage" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "chain")
 			if transfer > 0.0:
 				_skill_feedback(unit, "transfer")
@@ -536,6 +543,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		if push > 0 and target.hp > 0:
 			target.position = (end + origin.direction_to(end) * push).clamp(Vector2(70, 92), FIELD - Vector2(70, 74))
 			if target.position != end:
+				if unit.friendly and unit.kind == "Tank" and unit.visual_stage > 0:
+					unit.visual_special_at = elapsed
 				_skill_feedback(unit, "push")
 	effects.append({"from": origin, "to": end, "amount": roundi(amount), "heal": healing,
 		"ranged": ranged, "visual_action": unit.visual_action, "impact_delay": impact_delay,

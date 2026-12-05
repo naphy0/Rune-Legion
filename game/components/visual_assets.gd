@@ -30,7 +30,6 @@ const CAMPAIGN_ENVIRONMENT_THRESHOLDS := {
 const PREMIUM_BOSS_PORTRAITS := {
 	"forest_guardian": "ancient_forest_guardian",
 	"cursed_king": "cursed_king",
-	"eternal_pharaoh": "eternal_pharaoh",
 	"frost_dragon": "frost_dragon",
 	"abyssal_emperor": "abyssal_emperor",
 }
@@ -109,6 +108,8 @@ static func premium_campaign_art(chapter: String, loading := false) -> Texture2D
 	return premium_texture("%s/%s.webp" % ["loading" if loading else "campaign", chapter])
 
 static func premium_boss_portrait(boss: String) -> Texture2D:
+	if boss == "eternal_pharaoh":
+		return texture("animation/originals/production/enemies", "eternal_pharaoh/frames/idle/00")
 	if not PREMIUM_BOSS_PORTRAITS.has(boss):
 		return null
 	return premium_texture("boss_portraits/%s.webp" % PREMIUM_BOSS_PORTRAITS[boss])

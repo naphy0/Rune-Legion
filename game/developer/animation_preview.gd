@@ -27,13 +27,20 @@ func show_pose(appearance: Dictionary, pose: String) -> void:
 	clip = pose
 	clock = 0.0
 	edges = PackedFloat32Array()
-	static_texture = Sprites.icon(hero)
-	sheet_actor = hero["class"]
+	static_texture = null
+	if hero.has("art_id"):
+		sheet_actor = Motion.enemy_actor(hero.art_id)
+	else:
+		static_texture = Sprites.icon(hero)
+		sheet_actor = hero["class"]
+		if hero.visual_stage > 0:
+			sheet_actor = Motion.evolution_actor(hero["class"], hero.subclass, hero.visual_stage)
 	sheet_clip = Motion.ORIGINAL_CLIPS.get(clip, "")
-	if hero.visual_stage > 0:
-		sheet_actor = "appearances/" + Sprites.evolution_id(hero["class"], hero.subclass, hero.visual_stage)
+	if sheet_actor.begins_with(Motion.PRODUCTION):
+		sheet_clip = Motion.PRODUCTION_CLIPS.get(clip, "")
+	elif hero.get("visual_stage", 0) > 0:
 		sheet_clip = Motion.EVOLUTION_CLIPS.get(clip, "")
-	if clip == "evolution":
+	if clip == "evolution" and not hero.has("art_id"):
 		duration = Field.CELEBRATION_TIME
 		description = "Promotion celebration"
 	else:
@@ -45,7 +52,7 @@ func show_pose(appearance: Dictionary, pose: String) -> void:
 			description = "%d authored frames" % edges.size()
 		else:
 			duration = 0.0
-			description = "Static fallback"
+			description = "Clip unavailable" if hero.has("art_id") else "Static fallback"
 	queue_redraw()
 	_update_processing()
 
