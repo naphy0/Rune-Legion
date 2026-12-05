@@ -53,7 +53,9 @@ static func draw_states(canvas: CanvasItem, battle, unit: Dictionary, point: Vec
 
 static func draw_events(canvas: CanvasItem, battle, project: Callable) -> void:
 	for index in battle.relics.events.size():
-		_draw_event(canvas, battle.relics.events[index], project)
+		var event: Dictionary = battle.relics.events[index]
+		if not Visuals.decorative() or event.get("assignment4", "").is_empty():
+			_draw_event(canvas, event, project)
 	for warning in _meteor_warnings(battle):
 		var remaining: float = warning.due - battle.elapsed
 		var fall := clampf(1.0 - remaining / (warning.lead * 0.45), 0.0, 1.0)

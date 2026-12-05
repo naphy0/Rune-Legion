@@ -245,13 +245,20 @@ func _heal(unit: Dictionary, amount: float) -> float:
 	unit.hp += restored
 	return restored
 
-func emit(battle, kind: String, origin: Vector2, target: Vector2, phase := "", amount := 0.0, radius := 0.0, hop := 0, tactical_effect := false) -> void:
+func emit(battle, kind: String, origin: Vector2, target: Vector2, phase := "", amount := 0.0, radius := 0.0, hop := 0, tactical_effect := false, visual_target := {}) -> void:
 	if not tactical_effect and equipped.has(kind):
 		activations[equipped[kind].id] = battle.elapsed
 	if events.size() >= int(DATA.visuals.event_limit):
 		events.pop_front()
+	var art := ""
+	if tactical_effect:
+		var key := phase if kind == "slow" else kind
+		art = battle.AdvancedEffects.TACTICAL.get(key, "")
+		if art == "tactical_ricochet_tracer" and origin.distance_squared_to(target) < 400.0:
+			art = ""
+		battle.advanced_fx.add(art, battle.elapsed, target, visual_target, origin if kind == "ricochet" else Vector2.INF)
 	events.append({"kind": kind, "from": origin, "to": target, "phase": phase,
-		"age": 0.0, "amount": amount, "radius": radius, "hop": hop})
+		"age": 0.0, "amount": amount, "radius": radius, "hop": hop, "assignment4": art})
 
 func active(kind: String, battle) -> bool:
 	match kind:

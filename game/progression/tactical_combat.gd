@@ -213,11 +213,11 @@ func on_primary_hit(battle, target: Dictionary, attack: float, damage: float, ra
 			target[key] = {"remaining": duration, "rate": attack * value(spec[0]) / duration,
 				"until_number": previous.get("until_number", 0.5), "number": previous.get("number", 0.0)}
 			if previous.is_empty():
-				battle.relics.emit(battle, kind, target.position, target.position, "", 0.0, 0.0, 0, true)
+				battle.relics.emit(battle, kind, target.position, target.position, "", 0.0, 0.0, 0, true, target)
 		if (levels.has("frost_trap") or levels.has("glacial_net")) and battle.elapsed >= target.get("tactical_slow_ready", 0.0):
 			target.tactical_slow_until = battle.elapsed + 2.0
 			target.tactical_slow_ready = target.tactical_slow_until + MOVEMENT_SLOW_IMMUNITY
-			battle.relics.emit(battle, "slow", target.position, target.position, "", 0.0, 0.0, 0, true)
+			battle.relics.emit(battle, "slow", target.position, target.position, "chill", 0.0, 0.0, 0, true, target)
 	if ranged and levels.has("ricochet_lens") and rng.randf() < value("ricochet_lens"):
 		battle.relics.bounce(battle, target, damage, "ricochet", 1, BOUNCE, true)
 
@@ -394,7 +394,7 @@ func on_enemy_death(battle, target: Dictionary, attacker: Variant, excess: float
 				if existing.is_empty() or rate * float(poison.remaining) > float(existing.rate) * float(existing.remaining):
 					recipient.tactical_poison = {"remaining": poison.remaining, "rate": rate,
 						"until_number": 0.5, "number": 0.0, "transferred": true}
-					battle.relics.emit(battle, "poison", target.position, recipient.position, "", 0.0, 0.0, 0, true)
+					battle.relics.emit(battle, "poison", target.position, recipient.position, "", 0.0, 0.0, 0, true, recipient)
 		target.erase("tactical_poison")
 	if attacker == null or not attacker.friendly or attacker.hp <= 0.0:
 		return

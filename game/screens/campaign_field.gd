@@ -413,17 +413,96 @@ func _draw_environment(texture: Texture2D, opacity: float) -> void:
 	var shown := display_size / maxf(display_size.x / native.x, display_size.y / native.y)
 	draw_texture_rect_region(texture, Rect2(Vector2.ZERO, size), Rect2((native - shown) * 0.5, shown), Color(1.0, 1.0, 1.0, opacity))
 
+const AddedArt := preload("res://game/components/assignment4_art.gd")
+var added_art := AddedArt.new()
+var structure_art := AddedArt.new()
+const MAX_ADDED_EFFECTS := 12
+
+func _draw_added_clip(id: String, position: Vector2, ms: float, angle := 0.0, width := 0.0) -> bool:
+	var spec: Dictionary = AddedArt.COMBAT.get(id, {})
+	if spec.is_empty():
+		return false
+	var row := AddedArt.frame(spec, ms)
+	if row.is_empty():
+		return false
+	var image := added_art.texture(row[0])
+	if image == null:
+		return false
+	var display := Vector2(spec.size[0], spec.size[1])
+	if width > 0.0:
+		display.x = width
+	var ratio := display / Vector2(spec.canvas[0], spec.canvas[1])
+	var offset := Vector2(row[2] - spec.anchor[0], row[3] - spec.anchor[1]) * ratio
+	draw_set_transform(position, angle)
+	draw_texture_rect(image, Rect2(offset, image.get_size() * ratio), false)
+	draw_set_transform(Vector2.ZERO)
+	return true
+
+func _draw_added_events(ground_layer: bool) -> void:
+	if not Settings.decorative():
+		if ground_layer:
+			added_art.clear()
+		return
+	var drawn := 0
+	var time := battle.elapsed + finish_animation_time
+	var events := battle.advanced_fx.events
+	for index in range(events.size() - 1, -1, -1):
+		var event: Dictionary = events[index]
+		var spec: Dictionary = AddedArt.COMBAT[event.id]
+		if spec.ground != ground_layer or time < event.at or time >= event.until:
+			continue
+		var actor: Dictionary = event.actor
+		if event.state == "barrier" and (actor.hp <= 0.0 or actor.get("enemy_shield", 0.0) <= 0.0):
+			continue
+		if event.state == "chill" and (actor.hp <= 0.0 or time >= actor.get("chilled_until", 0.0)):
+			continue
+		var point: Vector2 = actor.get("position", event.point)
+		var feet := ground_point(point) + Vector2(0, 27)
+		var low: bool = spec.ground or event.state == "chill" or event.id in ["tactical_burn_application", "tactical_poison_application"]
+		var center := feet if low else _body_point(point, actor, Vector2(0, -54))
+		var ms: float = (time - event.at) * 1000.0
+		var angle := 0.0
+		var width := 0.0
+		if event.origin != Vector2.INF:
+			var source := ground_point(event.origin) + Vector2(0, -29)
+			var delta := center - source
+			angle = delta.angle()
+			if event.id == "tactical_ricochet_tracer":
+				center = source.lerp(center, clampf(ms / spec.ms, 0.0, 1.0))
+			elif spec.attachment == "projectile":
+				center = source.lerp(center, 0.5)
+				width = clampf(delta.length(), 32.0, float(spec.size[0]) * 1.6)
+		if _draw_added_clip(event.id, center, ms, angle, width):
+			drawn += 1
+			if drawn >= MAX_ADDED_EFFECTS:
+				break
+
+func _draw_added_warning(warning: Dictionary) -> void:
+	if not Settings.decorative() or battle.elapsed >= warning.due or warning.unit.hp <= 0.0:
+		return
+	var mapping := Battle.AdvancedEffects
+	var id := mapping.hostile(warning.unit, mapping.Cue.WARNING, warning.phase)
+	if id.is_empty():
+		return
+	var spec: Dictionary = AddedArt.COMBAT[id]
+	var point: Vector2 = warning.point if spec.attachment == "area" else warning.unit.position
+	var age: float = battle.elapsed + Battle.CombatAnimation.ABILITY_WARNING_TIME - warning.due
+	_draw_added_clip(id, ground_point(point) + Vector2(0, 27), age * 1000.0)
+
 func release_combat_art() -> void:
 	combat_art.clear()
+	added_art.clear()
+	structure_art.clear()
 
 func _draw_premium_effects() -> void:
 	var drawn := 0
 	if not Settings.decorative():
-		if not combat_art.is_empty():
-			release_combat_art()
+		combat_art.clear()
 		return
 	for index in range(battle.relics.events.size() - 1, -1, -1):
 		var event: Dictionary = battle.relics.events[index]
+		if not event.get("assignment4", "").is_empty():
+			continue
 		var effect: String = RELIC_ART.get(event.kind, "")
 		if not effect.is_empty() and _paint_combat_effect(effect, event, 0.44):
 			drawn += 1
@@ -514,7 +593,9 @@ func _draw() -> void:
 		draw_set_transform(GROUND_ORIGIN + Vector2(0, 27), 0.0, GROUND_SCALE)
 		RelicEffects.draw_ground(self, battle)
 		draw_set_transform(Vector2.ZERO)
+		_draw_added_events(true)
 		for warning: Dictionary in battle.ability_events:
+			_draw_added_warning(warning)
 			_draw_warning(warning)
 	if display != null:
 		_draw_structures(display)
@@ -559,6 +640,7 @@ func _draw() -> void:
 		draw_string(UI.SERIF, badge.position + Vector2(0, 22), "+%d / +%d LV" % [drop_preview.gain, drop_preview.conversion_gain], HORIZONTAL_ALIGNMENT_CENTER, 112, 20, UI.GOLD)
 	if battle != null:
 		_draw_premium_effects()
+		_draw_added_events(false)
 	_draw_health_bars(health_bars)
 	if battle != null:
 		RelicEffects.draw_events(self, battle, ground_point)
@@ -601,6 +683,18 @@ func _draw_structures(display: Battle) -> void:
 			draw_set_transform(Vector2.ZERO)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
 		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
+		if AddedArt.STRUCTURES.has(item.id):
+			var dedicated: Dictionary = AddedArt.STRUCTURES[item.id]
+			var extent := Vector2(dedicated.size[0], dedicated.size[1])
+			var ratio := extent / Vector2(dedicated.dimensions[0], dedicated.dimensions[1])
+			var anchor := Vector2(dedicated.pivot[0], dedicated.pivot[1]) * ratio
+			var sprite := structure_art.texture("structures/" + item.id + "/static.webp")
+			if sprite != null:
+				draw_texture_rect(sprite, Rect2(point - anchor, extent), false)
+				if battle != null and item.hp < item.max_hp:
+					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42, 4)), Color("#241534"))
+					draw_rect(Rect2(point - Vector2(21, anchor.y + 7.0), Vector2(42.0 * item.hp / item.max_hp, 4)), UI.GOLD)
+				continue
 		var artwork := TacticalArt.structure_frame(item.id, time, item.get("visual_hit_at", -INF))
 		var texture := TacticalArt.shop_icon(item.id, spec.icon) if artwork.is_empty() else null
 		if artwork.is_empty():
@@ -842,7 +936,11 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 	if alive and battle != null:
 		var shield_tint := Color.TRANSPARENT
 		if not unit.friendly and battle.elapsed < unit.get("enemy_shield_until", 0.0) and unit.get("enemy_shield", 0.0) > 0.0:
-			shield_tint = Color("#e8ca83")
+			var mapping := Battle.AdvancedEffects
+			var barrier := mapping.hostile(unit, mapping.Cue.BARRIER, unit.get("phase", 0))
+			var has_barrier := Settings.decorative() and not barrier.is_empty() and battle.advanced_fx.has_state(unit, "barrier", phase)
+			if not has_barrier:
+				shield_tint = Color("#e8ca83")
 		if shield_tint.a > 0.0:
 			var radius := sprite_bounds.size.length() * 0.5 + 6.0
 			draw_circle(sprite_bounds.get_center(), radius, Color(shield_tint, 0.12), true, -1, true)
@@ -930,6 +1028,8 @@ static func _class_effect(event: Dictionary) -> String:
 
 func _draw_special_effects(time: float) -> void:
 	for event: Dictionary in battle.skill_events:
+		if Settings.decorative() and event.get("advanced_impact", false):
+			continue
 		var kind: String = SKILL_VFX.get(event.effect, "")
 		if kind.is_empty() or event.get("nature_arrow", false):
 			continue
@@ -937,7 +1037,7 @@ func _draw_special_effects(time: float) -> void:
 		var center := _body_point(recipient.get("position", event.position), recipient, Vector2(0, -33))
 		_draw_class_texture(kind, "special", center, time - event.time, Battle.SPECIAL_VFX_TIME, 92.0)
 	for event: Dictionary in battle.effects:
-		if Battle.special_effect_end(event) == 0.0:
+		if Battle.special_effect_end(event) == 0.0 or (Settings.decorative() and not event.get("advanced_chain", "").is_empty()):
 			continue
 		var age: float = event.age - event.get("impact_delay", 0.0)
 		if not event.heal:
@@ -1028,6 +1128,8 @@ func _draw_effect(effect: Dictionary) -> void:
 		return
 	var target := _impact_point(effect)
 	if effect.has("jester_burst"):
+		if Settings.decorative() and not effect.get("advanced_burst", "").is_empty():
+			return
 		var color: Color = effect.jester_burst
 		var progress := clampf(age / 0.54, 0.0, 1.0)
 		color.a *= 1.0 - progress
@@ -1036,6 +1138,13 @@ func _draw_effect(effect: Dictionary) -> void:
 			var offset := Vector2.from_angle(index * TAU / 6.0 + progress) * lerpf(20.0, 92.0, progress)
 			_draw_rune_card(target + offset, offset.angle(), color)
 		return
+	var arrow: String = effect.get("advanced_arrow", "")
+	if Settings.decorative() and not arrow.is_empty() and age < delay:
+		var origin := _projectile_origin(effect)
+		var progress := age / delay
+		var clip: Dictionary = AddedArt.COMBAT[arrow]
+		if _draw_added_clip(arrow, origin.lerp(target, progress), progress * float(clip.ms), (target - origin).angle()):
+			return
 	var kind := _class_effect(effect)
 	if not kind.is_empty():
 		_draw_class_effect(kind, effect, target, age, delay)

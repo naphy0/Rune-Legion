@@ -55,10 +55,7 @@ var chapter_label: Label
 var battlefield_enabled := true
 var loading_transition := false
 const InterfaceLoop := preload("res://game/components/interface_loop.gd")
-const MenuGlow := preload("res://game/components/menu_glow.gdshader")
-
-var menu_glow: ShaderMaterial
-var menu_clock := 0.0
+const MenuMotion := preload("res://game/components/assignment4_menu.gd")
 var currencies: BoxContainer
 var status_label: Label
 var briefing: Label
@@ -1900,11 +1897,6 @@ func _process(delta: float) -> void:
 		return
 	if speed == 3 and not run.speed_allowed(3):
 		_refresh_battle_controls()
-	if menu_glow != null:
-		if Visuals.decorative():
-			menu_clock = fposmod(menu_clock + delta, TAU * 100.0)
-			menu_glow.set_shader_parameter("phase", menu_clock * 1.3)
-		menu_glow.set_shader_parameter("strength", 1.0 if Visuals.decorative() else 0.0)
 	if not is_instance_valid(overlay):
 		field.animate(delta)
 	if battle == null or paused:
@@ -1995,6 +1987,7 @@ func _settle() -> void:
 	for event: Dictionary in battle.skill_events:
 		if field.SKILL_VFX.has(event.effect) and not event.get("nature_arrow", false):
 			relic_finish_time = maxf(relic_finish_time, event.time + Battle.SPECIAL_VFX_TIME - battle.elapsed)
+	relic_finish_time = maxf(relic_finish_time, battle.advanced_fx.tail(battle.elapsed))
 	if relic_finish_time > 0.0:
 		pause_button.disabled = true
 		quit_button.disabled = true
@@ -2084,7 +2077,6 @@ func _modal(title: String, subtitle: String, modal_focus := false, back := Calla
 	return card
 
 func _close() -> void:
-	menu_glow = null
 	if relic_shop_panel != null:
 		relic_shop_panel.close_shop()
 	growth_dialog = false
@@ -2147,11 +2139,9 @@ func _main_menu(message := "") -> void:
 	var menu := _menu_overlay()
 	var art := Art.premium_texture("menu/main_menu.webp")
 	var backdrop := Art.image(art if art != null else Art.SANCTUM, true)
-	if art != null:
-		menu_glow = ShaderMaterial.new()
-		menu_glow.shader = MenuGlow
-		backdrop.material = menu_glow
 	place(menu, backdrop, 0, 0, DESIGN.x, DESIGN.y)
+	if art != null:
+		place(menu, MenuMotion.new(), 0, 0, DESIGN.x, DESIGN.y)
 	var rail := premium_panel(menu, Rect2(50, 50, 510, 980), "panel_background", Vector2(27, 21), true, Color("#65546e"))
 	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
 	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
