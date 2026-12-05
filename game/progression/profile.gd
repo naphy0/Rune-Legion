@@ -1,5 +1,6 @@
 extends RefCounted
 
+const ADMIN_SKILLS := preload("res://game/data/tactical_skills.json").data.relics
 const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
@@ -11,6 +12,9 @@ const CORE_DATA := preload("res://game/data/rune_cores.json").data
 const RARITY_UNLOCKS := ["", "", "sr", "ssr", "ur"]
 const ODDS_ORDER := ["start", "rare", "sr", "sr_chance", "ssr", "ssr_chance", "ur", "ur_chance"]
 
+var admin_assisted := false
+var admin_shop_unlocks: Array = []
+var admin_core_unlocks: Array = []
 var core_unlocks: Array = []
 var tutorial := {}
 var research_ledger := {}
@@ -115,7 +119,7 @@ func credit_wave(run_id: String, wave: int, amount: int, unlocked_stage: int,
 	if receipt.get("terminal", false) or int(receipt.get("wave", 0)) >= wave:
 		return receipt if int(receipt.wave) == wave and not receipt.get("defeat", false) else {"amount": 0, "bonus": 0}
 	var previous := _snapshot()
-	if wave >= 5 and chapter in Campaign.CHAPTERS:
+	if wave >= 5 and chapter == Campaign.CHAPTERS[0]:
 		speed_two_unlocked = true
 	var bonus := 0
 	if not chapter.is_empty():
@@ -261,7 +265,7 @@ func reset() -> bool:
 	if campaign_active:
 		return false
 	var previous := _snapshot()
-	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": []})
+	_apply({"crystals": 1, "stage": 1, "levels": {}, "milestones": [], "speed_three_unlocked": speed_three_unlocked})
 	return _commit(previous, true)
 
 func apply_verified_speed_purchase(result: Dictionary) -> bool:
@@ -278,17 +282,20 @@ func _save_speed_unlocks(two: bool, three: bool) -> bool:
 	return _commit(previous)
 
 func _has_qualifying_campaign_record() -> bool:
-	for chapter: String in Campaign.CHAPTERS:
-		for mode: String in Campaign.MODES:
-			var record: Dictionary = campaign_records.get(Campaign.key(chapter, mode), {})
-			if int(record.get("highest", 0)) > 5 or (int(record.get("clears", 0)) > 0 and Campaign.stage_limit(chapter, mode) >= 5):
-				return true
+	var chapter: String = Campaign.CHAPTERS[0]
+	for mode: String in Campaign.MODES:
+		var record: Dictionary = campaign_records.get(Campaign.key(chapter, mode), {})
+		if int(record.get("highest", 0)) > 5 or (int(record.get("clears", 0)) > 0 and Campaign.stage_limit(chapter, mode) >= 5):
+			return true
 	return false
 
 func _snapshot() -> Dictionary:
-	return {"version": VERSION, "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "campaign_records": campaign_records.duplicate(true), "speed_two_unlocked": speed_two_unlocked, "speed_three_unlocked": speed_three_unlocked, "wave_receipts": wave_receipts.duplicate(true)}
+	return {"version": VERSION, "admin_assisted": admin_assisted, "admin_shop_unlocks": admin_shop_unlocks.duplicate(), "admin_core_unlocks": admin_core_unlocks.duplicate(), "core_unlocks": core_unlocks.duplicate(), "tutorial": tutorial.duplicate(true), "research_ledger": research_ledger.duplicate(true), "crystals": crystals, "stage": stage, "levels": levels.duplicate(), "milestones": milestones.duplicate(), "campaign_records": campaign_records.duplicate(true), "speed_two_unlocked": speed_two_unlocked, "speed_three_unlocked": speed_three_unlocked, "wave_receipts": wave_receipts.duplicate(true)}
 
 func _apply(data: Dictionary) -> void:
+	admin_assisted = data.get("admin_assisted", false) == true
+	admin_shop_unlocks = data.get("admin_shop_unlocks", []).duplicate()
+	admin_core_unlocks = data.get("admin_core_unlocks", []).duplicate()
 	core_unlocks = data.get("core_unlocks", []).duplicate()
 	tutorial = data.get("tutorial", {}).duplicate(true)
 	research_ledger = data.get("research_ledger", {}).duplicate(true)
@@ -309,6 +316,15 @@ func _read(file_path: String) -> Dictionary:
 
 func _validate(data: Dictionary) -> Dictionary:
 	if not _integer(data.get("version")) or int(data.version) not in [1, 2, 3, 4, 5, 6, VERSION]:
+		return {}
+	var shop_unlocks: Variant = data.get("admin_shop_unlocks", [])
+	if not data.get("admin_assisted", false) is bool or not shop_unlocks is Array:
+		return {}
+	for id in shop_unlocks:
+		if not id is String or not ADMIN_SKILLS.has(id):
+			return {}
+	var granted_cores: Variant = data.get("admin_core_unlocks", [])
+	if not granted_cores is Array or granted_cores.any(func(id): return not id is String or not CORE_DATA.cores.has(id)):
 		return {}
 	var modes := Campaign.LEGACY_MODES if data.version < 3 else Campaign.MODES
 	var records: Variant = data.get("campaign_records", {})

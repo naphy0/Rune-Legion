@@ -169,6 +169,8 @@ func purchase(index: int, replacement: int) -> bool:
 		return false
 	var paid := purchase_price(offer.id)
 	var next := {"id": offer.id, "level": next_level, "invested": int(state.slots[slot].get("invested", 0)) + paid}
+	if state.slots[slot].has("admin_granted"):
+		next.admin_granted = state.slots[slot].admin_granted
 	if paid < price(offer.id) or state.slots[slot].get("discounted", false):
 		next.discounted = true
 	if first_purchase_discount > 0:
@@ -227,7 +229,10 @@ func valid(value: Variant, wave: int, active: bool) -> bool:
 				discounted_slots += 1
 				if discount <= 0 or discounted_slots > 1 or not value.get("first_discount_used", false):
 					return false
-			if item.invested != price(id) * item.level - discount:
+			var granted: Variant = item.get("admin_granted", 0)
+			if not Profile._integer(granted) or granted < 0 or granted > item.level:
+				return false
+			if item.invested != price(id) * (item.level - granted) - discount:
 				return false
 		elif item.invested > int(LEGACY.prices[definition(id).rarity]) * item.level:
 			return false

@@ -2,7 +2,8 @@ extends Control
 
 const Audio := preload("res://game/audio/game_audio.gd")
 
-const DeveloperAccess := preload("res://game/developer/access.gd")
+const AdminSession := preload("res://game/admin/session.gd")
+const AdminPanel := preload("res://game/admin/panel.gd")
 const Display := preload("res://game/components/unit_display.gd")
 const Premium := preload("res://game/components/preparation_theme.gd")
 const ContextTooltip := preload("res://game/components/context_tooltip.gd")
@@ -159,9 +160,7 @@ var speed := 1
 var accumulator := 0.0
 var relic_finish_time := 0.0
 var progress_reset_pending := false
-var developer_core_fixture: RefCounted
-var developer_session := false
-var developer_suspended := false
+var admin_panel: Control
 var profile_path := Profile.DEFAULT_PATH
 var campaign_path := Run.DEFAULT_PATH
 
@@ -169,10 +168,6 @@ func _reset_marker() -> String:
 	return profile_path + ".reset_pending"
 
 func _ready() -> void:
-	developer_session = developer_session and DeveloperAccess.available()
-	if developer_session:
-		profile_path = DeveloperAccess.PROFILE
-		campaign_path = DeveloperAccess.CHECKPOINT
 	var launch := run == null
 	if launch:
 		Visuals.restore()
@@ -188,7 +183,7 @@ func _ready() -> void:
 			profile = run.profile
 		profile_path = profile.path
 		campaign_path = run.save_path
-	speed = 1 if developer_session or not _speed_allowed(Visuals.battle_speed) else Visuals.battle_speed
+	speed = Visuals.battle_speed if _speed_allowed(Visuals.battle_speed) else 1
 	add_child(ui)
 	ui.add_child(context_tooltip)
 	resized.connect(_fit)
@@ -496,30 +491,23 @@ func _ready() -> void:
 		_resume_campaign()
 	elif not run.result.is_empty():
 		_results()
-	if DeveloperAccess.available() and not developer_session:
-		var tools: Node = load("res://game/developer/admin_menu.gd").new(self)
-		add_child(tools)
+	admin_panel = AdminPanel.new(self)
+	place(ui, admin_panel, 0, 0, DESIGN.x, DESIGN.y)
 
 func _new_profile_model(path: String) -> Profile:
-	if developer_session and DeveloperAccess.available():
-		return load("res://game/developer/sandbox_profile.gd").new(path)
 	return Profile.new(path)
 
 func _new_campaign_model(checkpoint: String) -> Run:
-	if developer_session and DeveloperAccess.available():
-		return load("res://game/developer/sandbox_run.gd").new(profile, checkpoint, false)
 	return Run.new(profile, checkpoint, false)
 
 func _new_battle_model() -> Battle:
-	if DeveloperAccess.isolated(run):
-		return load("res://game/developer/sandbox_battle.gd").new(run)
 	return Battle.new(run)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST]:
 		if is_instance_valid(field):
 			field.cancel_pointer()
-		if not developer_suspended and not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
+		if not progress_reset_pending and run != null and run.active and not run.unreadable_checkpoint:
 			run.save()
 
 func _fit() -> void:
@@ -736,7 +724,7 @@ func _refresh_boss_panel() -> void:
 		boss_details.text = details
 
 func _tutorial_enabled() -> bool:
-	return not developer_session and tutorial != null and tutorial.profile == profile
+	return tutorial != null and tutorial.profile == profile
 
 func _sync_absorption_presentation() -> void:
 	var active := absorption_mode and battlefield_enabled and gameplay_canvas.visible and battle == null \
@@ -1286,14 +1274,7 @@ func _stop_absorption() -> void:
 		absorb_button.grab_focus()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if progress_reset_pending or loading_transition:
-		return
-	if DeveloperAccess.isolated(run) and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8:
-		if battlefield_enabled and battle == null and not rolling and not is_instance_valid(overlay) and absorb_target.is_empty():
-			if developer_core_fixture == null:
-				developer_core_fixture = load("res://game/screens/rune_core_debug.gd").new()
-			developer_core_fixture.open(self)
-			get_viewport().set_input_as_handled()
+	if progress_reset_pending or loading_transition or (is_instance_valid(admin_panel) and admin_panel.blocks_combat()):
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if growth_dialog:
@@ -1804,12 +1785,12 @@ func _refresh_battle_controls() -> void:
 	pause_button.icon = Premium.art("play" if paused else "pause")
 	pause_button.tooltip_text = "The next battle starts paused" if paused and battle == null else pause_button.text
 	if not _speed_allowed(speed):
-		speed = 1
+		speed = 2 if _speed_allowed(2) else 1
 	speed_button.text = "Speed ×%d" % speed
 	speed_button.tooltip_text = "Battle speed · tap to change"
 
 func _speed_allowed(multiplier: int) -> bool:
-	return multiplier in [1, 2, 3] if developer_session else run.speed_allowed(multiplier)
+	return run.speed_allowed(multiplier)
 
 func _speed() -> void:
 	if speed_button.disabled or is_instance_valid(overlay):
@@ -1830,7 +1811,7 @@ func _set_speed(multiplier: int) -> bool:
 	if not _speed_allowed(multiplier):
 		return false
 	speed = multiplier
-	if not developer_session:
+	if multiplier != 3 or profile.speed_three_unlocked:
 		Visuals.battle_speed = speed
 		if Visuals.save() != OK:
 			status("Battle speed preference could not be saved.")
@@ -1850,7 +1831,7 @@ func _combat_delta(delta: float) -> float:
 var combat_hud_elapsed := 0.0
 
 func _process(delta: float) -> void:
-	if progress_reset_pending or quit_dialog:
+	if progress_reset_pending or quit_dialog or (is_instance_valid(admin_panel) and admin_panel.blocks_combat()):
 		return
 	if not is_instance_valid(overlay):
 		field.animate(delta)
@@ -2001,6 +1982,8 @@ func _dialog_shade(color: Color, modal_focus: bool) -> ColorRect:
 	shade.color = color
 	overlay = shade
 	place(ui, shade, 0, 0, DESIGN.x, DESIGN.y)
+	if is_instance_valid(admin_panel):
+		ui.move_child(admin_panel, -1)
 	_update_tutorial()
 	return shade
 
@@ -2063,6 +2046,8 @@ func _menu_overlay() -> ColorRect:
 	shade.color = Color("#100d18")
 	overlay = shade
 	place(ui, shade, 0, 0, DESIGN.x, DESIGN.y)
+	if is_instance_valid(admin_panel):
+		ui.move_child(admin_panel, -1)
 	_update_tutorial()
 	return shade
 
@@ -2196,6 +2181,7 @@ func _paint(parent: Control, asset: Texture2D, bounds: Rect2, strength := 1.0) -
 
 func _settings() -> void:
 	var card := _modal("Settings", "Adjust audio and display preferences or manage local progression.", true, _main_menu, true)
+	admin_panel.bind_settings(card)
 	var display := premium_panel(card, Rect2(44, 169, 826, 365), "panel_background", Vector2(28, 22))
 	place(display, UI.label("Display", 32, UI.GOLD, true), 36, 23, 700, 50)
 	var quality := OptionButton.new()
@@ -2294,7 +2280,7 @@ func _reset_progress_prompt() -> void:
 		if rolling or battle != null:
 			feedback.text = "Finish the current action before resetting."
 			return
-		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true}):
+		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true, "premium_owned": profile.speed_three_unlocked}):
 			feedback.text = "The reset could not start. Your saves are still available."
 			return
 		progress_reset_pending = true
@@ -2310,7 +2296,20 @@ func _reset_progress_prompt() -> void:
 	phrase.grab_focus()
 
 func _erase_progress() -> Error:
-	return Run.Store.finish_progress_reset(_reset_marker(), PackedStringArray([profile_path, campaign_path]))
+	AdminSession.disable_cheats()
+	var marker := _reset_marker()
+	var record := Run.Store.read(marker)
+	# Older reset markers did not record entitlement. Recover it before deleting the profile.
+	if not record.has("premium_owned"):
+		record.premium_owned = Profile.new(profile_path).speed_three_unlocked
+		if not Run.Store.write(marker, record):
+			return ERR_CANT_CREATE
+	var retained := {}
+	if record.premium_owned == true:
+		var fresh := Profile.new("")
+		fresh.speed_three_unlocked = true
+		retained[profile_path] = fresh._snapshot()
+	return Run.Store.finish_progress_reset(marker, PackedStringArray([profile_path, campaign_path]), retained)
 
 func _show_reset_retry() -> void:
 	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
@@ -2344,6 +2343,7 @@ func _finish_progress_reset() -> void:
 	core_panel.banner.hide()
 	cascade_label.text = ""
 	progress_reset_pending = false
+	speed = 1
 	_show_machine()
 	status("")
 	_main_menu("All local progression has been reset.")

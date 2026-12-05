@@ -66,4 +66,4 @@ Independent source documentation for Crimson Desert, Abyssal Realm, Endless, and
 
 ## Testing
 
-Godot loads the bundled recordings from `res://assets/audio/` after import. F12 Admin Mode offers **Audio Preview**. Review loop seams, relative loudness, and the provisional arrow, magic, healing, and jackpot mappings by ear before release.
+Godot loads the bundled recordings from `res://assets/audio/` after import. Review loop seams, relative loudness, and the provisional arrow, magic, healing, and jackpot mappings by ear before release.
