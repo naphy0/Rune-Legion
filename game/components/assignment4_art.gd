@@ -16,7 +16,7 @@ func texture(path: String) -> Texture2D:
 		textures.erase(path)
 		textures[path] = entry
 		return entry[0]
-	var image: Texture2D = load(ROOT + path)
+	var image: Texture2D = load(path if path.begins_with("res://") else ROOT + path)
 	if image == null:
 		return null
 	var cost := image.get_width() * image.get_height() * 4

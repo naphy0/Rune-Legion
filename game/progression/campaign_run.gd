@@ -1470,11 +1470,19 @@ func chapter_name() -> String:
 		return str(CONFIG.stages[stage - 1].name)
 	return str(Campaign.DATA.chapters[chapter_id].name)
 
-func boss_definition() -> Dictionary:
-	var id := "judgment"
+const ENDLESS_BOSSES := ["judgment", "forest_guardian", "cursed_king",
+	"eternal_pharaoh", "frost_dragon", "abyssal_emperor"]
+
+func boss_id() -> String:
+	if chapter_id == Campaign.ENDLESS and wave_kind() == "Judgment":
+		return ENDLESS_BOSSES[(floori(wave / 10.0) - 1) % ENDLESS_BOSSES.size()]
 	if chapter_id in Campaign.CHAPTERS and wave_kind() in ["Boss", "Final Boss"]:
-		id = Campaign.DATA.chapters[chapter_id].boss
-	return Campaign.DATA.bosses[id]
+		return Campaign.DATA.chapters[chapter_id].boss
+	return "judgment"
+
+func boss_definition() -> Dictionary:
+	return Campaign.DATA.bosses[boss_id()]
+
 
 func wave_limit() -> int:
 	if chapter_id == Campaign.ENDLESS:

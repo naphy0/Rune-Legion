@@ -67,6 +67,22 @@ func _run() -> void:
 	_check(Run.Campaign.available({}, "endless", "Easy") and not Run.Campaign.available({}, "abyssal_realm", "Easy"), "Fresh Endless and existing Campaign gate")
 	_check(run.start_campaign("endless", "Easy"), "Start Endless with fresh profile")
 	run.army[0] = run.new_recruit(run.pools["Archer:N"][0])
+	for index in 7:
+		run.wave = (index + 1) * 10
+		var expected: String = ["judgment", "forest_guardian", "cursed_king", "eternal_pharaoh",
+			"frost_dragon", "abyssal_emperor", "judgment"][index]
+		var encounter := Battle.new(run)
+		var boss: Dictionary = encounter.units.back()
+		_check(run.wave_kind() == "Judgment" and boss.boss and boss.art_id == expected and
+			boss.definition == Run.Campaign.DATA.bosses[expected], "Endless Wave %d rotates boss and ability" % run.wave)
+		if index == 4:
+			_check(run.save(), "Save wave 50 before a Frost Dragon fight")
+			var resumed := Run.new(p, run.save_path, false)
+			_check(resumed.resumed_checkpoint and Battle.new(resumed).units.back().art_id == expected,
+				"Checkpoint restores the same boss")
+	run.wave = 5
+	_check(run.wave_kind() == "Elite" and not Battle.new(run).units.back().boss, "Endless five-wave elites unchanged")
+	run.wave = 1
 	_check(run.save(), "Persist fixture army")
 	for milestone in range(5, 51, 5):
 		_fixture_clear(run, milestone)
@@ -134,6 +150,11 @@ func _run() -> void:
 	campaign.profile.research_ledger = combined
 	_check(campaign.start_campaign("whispering_forest", "Easy") and campaign.gold == 1400 and campaign.capacity == 11 and campaign.lives == 7, "Combined Campaign economy")
 	_check(campaign.spins_remaining() == 10 and campaign.nudges_remaining() == 5 and campaign.spin_cost() == 70, "Combined spins, nudges and discount")
+	campaign.wave = 5
+	_check(Battle.new(campaign).units.back().art_id == "judgment", "Campaign Judgment remains Sentinel")
+	campaign.wave = campaign.wave_limit()
+	_check(Battle.new(campaign).units.back().art_id == "forest_guardian", "Campaign final boss remains Guardian")
+	campaign.wave = 1
 	var max_endless := Run.new(Profile.new(""), "", false)
 	max_endless.profile.research_ledger = combined
 	_check(max_endless.start_campaign("endless", "Easy") and max_endless.capacity == 11 and max_endless.lives == 7 and max_endless.spin_cost() == 70, "Combined Endless strength with its own rules")

@@ -327,7 +327,7 @@ static func _load_original_clip(actor: String, clip: String) -> Dictionary:
 		edges.append(duration)
 	return {"frames": frames, "edges": edges, "duration": duration, "loop": spec.loop, "cache": {},
 		"standing_height": manifest.get("standing_height", STANDING_HEIGHT.get(actor, 0.0)),
-		"baked_scale": manifest.get("baked_scale", 0.0), "faces_left": spec.get("faces_left", false)}
+		"baked_scale": spec.get("baked_scale", manifest.get("baked_scale", 0.0)), "faces_left": spec.get("faces_left", false)}
 
 static func _load_clip(actor: String, clip: String) -> Dictionary:
 	if ALLIES.has(actor) or actor.begins_with("jester/") or actor.begins_with(PRODUCTION):

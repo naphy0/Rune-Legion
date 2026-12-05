@@ -175,7 +175,7 @@ func _build_encounter(run: Run) -> void:
 		var id: String = roster[(run.wave - 1 + index * 2) % roster.size()]
 		var art_id: String = id
 		if leader:
-			art_id = chapter.boss if kind in ["Boss", "Final Boss"] else "judgment"
+			art_id = run.boss_id()
 		var definition: Dictionary = run.boss_definition() if leader else data.archetypes[id]
 		if leader and art_id == "forest_guardian" and run.difficulty == "Normal" and kind == "Final Boss":
 			definition = definition.duplicate()
@@ -391,7 +391,9 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		return
 	var origin: Vector2 = unit.position
 	var end: Vector2 = target.position
-	CombatAnimation.aim(unit, origin.direction_to(end))
+	var sentinel: bool = not unit.friendly and unit.get("art_id", "") == "judgment"
+	if not sentinel:
+		CombatAnimation.aim(unit, origin.direction_to(end))
 	var occupied := tactical.occupies_tower(unit)
 	var reach := float(unit.get("healing_range", unit.range) if healing else unit.range) * (1.0 + tactical.value("wooden_watchtower") if occupied else 1.0)
 	if origin.distance_to(end) > reach:
@@ -416,6 +418,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 		if unit.position != origin:
 			if not unit.friendly:
 				var displacement := origin.direction_to(unit.position)
+				if sentinel:
+					CombatAnimation.aim(unit, displacement)
 				unit.visual_walk_direction = displacement if absf(displacement.x) > 0.001 else CombatAnimation.direction(unit)
 			if elapsed - unit.get("visual_move_at", -INF) > CombatAnimation.MOVE_GRACE:
 				unit.visual_walk_started = elapsed
@@ -440,6 +444,8 @@ func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 				unit.visual_windup_at = elapsed
 				unit.visual_release_in = remaining
 		return
+	if sentinel:
+		CombatAnimation.aim(unit, origin.direction_to(end))
 	unit.cooldown = unit.period
 	if unit.friendly and relics.equipped.has("attack_speed"):
 		relics.emit(self, "attack_speed", origin, end, "trail")

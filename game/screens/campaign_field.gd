@@ -9,6 +9,7 @@ const NUMBER_FONT := preload("res://assets/fonts/LiberationSerif-Regular.ttf")
 var number_font := FontVariation.new()
 
 const TacticalArt := preload("res://game/components/tactical_art.gd")
+const STRUCTURE_LOOPS: Dictionary = preload("res://assets/visuals/animation/tactical_structures/a4c.json").data
 
 const Sprites := preload("res://game/components/unit_sprite.gd")
 const UI := preload("res://game/components/ui_kit.gd")
@@ -213,7 +214,8 @@ func celebrate(slot: int, tint: Color) -> void:
 	create_tween().tween_property(self, "pulse", 1.0, CELEBRATION_TIME)
 
 func animate(delta: float) -> void:
-	if Settings.decorative() and battle == null and visible and run != null and run.active:
+	if battle == null and visible and run != null and run.active and (
+			Settings.decorative() or (preview != null and not preview.tactical.structures.is_empty())):
 		visual_time += delta
 		if visual_time >= preview_frame:
 			preview_frame = visual_time + 1.0 / 30.0
@@ -639,7 +641,10 @@ func _draw() -> void:
 			_draw_added_warning(warning)
 			_draw_warning(warning)
 	if display != null:
-		_draw_structures(display)
+		var structure_time := visual_time if battle == null else battle.elapsed + finish_animation_time
+		_draw_structures(display, structure_time)
+		var tower: Variant = display.tactical.structure("wooden_watchtower")
+		var mounted := false
 		render_units.clear()
 		if battle != null:
 			var time := battle.elapsed + finish_animation_time
@@ -657,8 +662,13 @@ func _draw() -> void:
 			_draw_unit(unit, health_bars)
 			if not _tower_offset(unit).is_zero_approx():
 				_draw_tower_foreground()
+				if tower != null:
+					_draw_tower_torches(tower.position, structure_time)
+					mounted = true
 			if battle != null and unit.hp > 0:
 				RelicEffects.draw_states(self, battle, unit, ground_point(unit.position))
+		if tower != null and not mounted:
+			_draw_tower_torches(tower.position, structure_time)
 	if battle == null and not dragging and not preview_stats.is_empty() and preview != null:
 		var point := _hero_anchor(selected)
 		var feet := point + Vector2(0, 29)
@@ -707,6 +717,39 @@ func _draw_tower_foreground() -> void:
 	draw_texture_rect(TacticalArt.tower_foreground(),
 		_structure_bounds("wooden_watchtower", Run.FIXED_STRUCTURES.wooden_watchtower), false)
 
+static func _structure_loop_row(clip: Dictionary, time: float) -> Array:
+	var age := fposmod(time * 1000.0, float(clip.duration))
+	for row: Array in clip.frames:
+		age -= float(row[1])
+		if age < 0.0:
+			return row
+	return clip.frames.back()
+
+func _draw_structure_layer(row: Array, origin: Vector2, scale_px: Vector2) -> void:
+	var texture := structure_art.texture("res://assets/visuals/animation/tactical_structures/" + row[0])
+	if texture != null:
+		draw_texture_rect(texture, Rect2(origin + Vector2(row[2], row[3]) * scale_px,
+			Vector2(row[4], row[5]) * scale_px), false)
+
+func _draw_tower_torches(position: Vector2, time: float) -> void:
+	var origin := _structure_bounds("wooden_watchtower", position).position
+	var ratio := Vector2.ONE * (TOWER_ART_SCALE / 0.325)
+	for id: String in ["torch_left", "torch_right"]:
+		var clip: Dictionary = STRUCTURE_LOOPS[id]
+		var socket := origin + Vector2(clip.attach[0], clip.attach[1]) * TOWER_ART_SCALE
+		_draw_structure_layer(_structure_loop_row(clip, time),
+			socket - Vector2(clip.anchor[0], clip.anchor[1]) * ratio, ratio)
+
+func _draw_banner(point: Vector2, time: float) -> void:
+	var aura: Dictionary = STRUCTURE_LOOPS.range_aura
+	_draw_structure_layer(_structure_loop_row(aura, time),
+		point - Vector2(aura.anchor[0], aura.anchor[1]), Vector2.ONE)
+	var ratio := Vector2(220.0 / 215.0, 220.0 / 237.0)
+	var origin := point + STRUCTURE_FOOT_OFFSET - Vector2(110, 220)
+	_draw_structure_layer(STRUCTURE_LOOPS.banner_standard.frame, origin, ratio)
+	for id: String in ["cloth_wave", "buff_arrows"]:
+		_draw_structure_layer(_structure_loop_row(STRUCTURE_LOOPS[id], time), origin, ratio)
+
 func _structure_artwork(id: String, time: float, hit_at: float) -> Dictionary:
 	# Authored clips take the animation path. Dedicated static art is the
 	# fallback for structures with no compatible clip.
@@ -724,7 +767,15 @@ func _structure_artwork(id: String, time: float, hit_at: float) -> Dictionary:
 	return TacticalArt.structure_frame(id, time, hit_at)
 
 
-func _draw_structures(display: Battle) -> void:
+static func _structure_hit_active(id: String, time: float, hit_at: float) -> bool:
+	if id not in ["decoy_dummy", "reinforced_barricade"] or time < hit_at:
+		return false
+	var duration := 0.0
+	for ms in TacticalArt.STRUCTURES[id].duration_ms:
+		duration += float(ms)
+	return (time - hit_at) * 1000.0 < duration
+
+func _draw_structures(display: Battle, time: float) -> void:
 	for item: Dictionary in display.tactical.structures:
 		if item.hp <= 0.0:
 			continue
@@ -736,7 +787,6 @@ func _draw_structures(display: Battle) -> void:
 			draw_arc(Vector2.ZERO, radius, 0, TAU, 64, Color("#a9f8c4ae"), 2.5, true)
 			draw_set_transform(Vector2.ZERO)
 		var spec: Dictionary = Run.Shop.DATA.relics[item.id]
-		var time := visual_time if battle == null else battle.elapsed + finish_animation_time
 		var artwork := _structure_artwork(item.id, time, item.get("visual_hit_at", -INF))
 		var texture := TacticalArt.shop_icon(item.id, spec.icon) if artwork.is_empty() else null
 		if artwork.is_empty():
@@ -760,12 +810,22 @@ func _draw_structures(display: Battle) -> void:
 			bar_offset = bounds.position.y - point.y - 7.0
 			if item.id == "reinforced_barricade":
 				bar_offset += 306.0 * BARRICADE_ART_SCALE
-			if item.id == "decoy_dummy":
-				draw_set_transform(point, 0.0, Vector2(-1, 1))
-				draw_texture_rect(artwork.texture, Rect2(bounds.position - point, bounds.size), false)
-				draw_set_transform(Vector2.ZERO)
+			if item.id == "command_banner":
+				_draw_banner(point - STRUCTURE_FOOT_OFFSET, time)
 			else:
-				draw_texture_rect(artwork.texture, bounds, false)
+				var mirrored: bool = item.id == "decoy_dummy"
+				if mirrored:
+					draw_set_transform(point, 0.0, Vector2(-1, 1))
+					bounds.position -= point
+				if STRUCTURE_LOOPS.has(item.id) and not _structure_hit_active(item.id, time, item.get("visual_hit_at", -INF)):
+					var clip: Dictionary = STRUCTURE_LOOPS[item.id]
+					# Use the established box and ground pivot for both idle and impact artwork.
+					var scale_px := bounds.size / Vector2(clip.canvas[0], clip.canvas[1])
+					_draw_structure_layer(_structure_loop_row(clip, time), bounds.position, scale_px)
+				else:
+					draw_texture_rect(artwork.texture, bounds, false)
+				if mirrored:
+					draw_set_transform(Vector2.ZERO)
 		elif texture != null:
 			var icon_size := 124.0 if item.id == "guardian_totem" else 46.0
 			draw_texture_rect(texture, Rect2(point + Vector2(-icon_size * 0.5, -icon_size), Vector2.ONE * icon_size), false)
