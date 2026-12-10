@@ -9,9 +9,11 @@ const LEGACY_LESSONS := ["welcome", "summon", "formation", "nudge", "battle", "a
 const Profile := preload("res://game/progression/profile.gd")
 
 var profile: Profile
+var had_campaign: bool
 
 func _init(player: Profile, existing_campaign: bool) -> void:
 	profile = player
+	had_campaign = existing_campaign
 	if profile.tutorial.is_empty():
 		var skipped := ids().filter(func(id): return id not in CONTEXTUAL_LESSONS) if existing_campaign else []
 		profile.save_tutorial({
@@ -64,26 +66,42 @@ func next_lesson(facts: Dictionary) -> Dictionary:
 			best = lesson
 	return best
 
+func starter_opening_available() -> bool:
+	return not had_campaign and not profile.tutorial.get("campaign_started", false) \
+		and "campaign_select" not in profile.tutorial.get("completed", [])
+
 func event(action: String) -> void:
+	if action == "choose_campaign":
+		had_campaign = true
+		var next := profile.tutorial.duplicate(true)
+		if not next.is_empty():
+			next.campaign_started = true
+			if not is_done("campaign_select"):
+				next.completed.append("campaign_select")
+			profile.save_tutorial(next)
+		return
 	for lesson: Dictionary in LESSONS:
 		if lesson.get("action") == action:
 			resolve(lesson.id, false)
 			return
 
-func resolve(id: String, skipped: bool) -> void:
+func resolve(id: String, skipped: bool) -> bool:
 	if profile.tutorial.is_empty() or id not in ids() or is_done(id):
-		return
+		return false
 	var next := profile.tutorial.duplicate(true)
 	next["skipped" if skipped else "completed"].append(id)
-	profile.save_tutorial(next)
+	return profile.save_tutorial(next)
 
-func skip_all() -> void:
+func skip_all() -> bool:
 	if profile.tutorial.is_empty():
-		return
+		return false
 	var next := profile.tutorial.duplicate(true)
 	next.skip_all = true
 	next.skipped = ids().filter(func(id): return id not in next.completed)
-	profile.save_tutorial(next)
+	return profile.save_tutorial(next)
 
 func replay() -> bool:
-	return profile.save_tutorial({"completed": [], "skipped": [], "encountered": [], "skip_all": false})
+	return profile.save_tutorial({
+		"completed": [], "skipped": [], "encountered": [], "skip_all": false,
+		"campaign_started": not starter_opening_available()
+	})

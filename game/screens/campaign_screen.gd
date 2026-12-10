@@ -484,7 +484,7 @@ func _ready() -> void:
 	absorption_shade.hide()
 	absorption_shade.draw.connect(_draw_absorption_shade)
 	place(ui, absorption_shade, 0, 0, DESIGN.x, DESIGN.y)
-	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty())
+	tutorial = Tutorial.new(profile, run.resumed_checkpoint or run.unreadable_checkpoint or not profile.wave_receipts.is_empty() or not profile.campaign_records.is_empty())
 	guide = TutorialGuide.new(self, tutorial)
 	guide.z_index = 10
 	place(ui, guide, 0, 0, 1920, 1080)
@@ -1401,7 +1401,7 @@ func _cover_keyboard_focus() -> void:
 	field.cancel_pointer()
 	relic_shop_panel.hide_tooltip()
 	for item: Control in ui.find_children("*", "Control", true, false):
-		if item.focus_mode == Control.FOCUS_ALL:
+		if item.focus_mode == Control.FOCUS_ALL and (guide == null or not guide.is_ancestor_of(item)):
 			covered_focus.append(item)
 			item.focus_mode = Control.FOCUS_NONE
 
@@ -2695,7 +2695,7 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	if chapter is int:
 		started = run.start(chapter, difficulty) and run.save()
 	else:
-		started = run.start_campaign(chapter, difficulty, _tutorial_enabled() and not tutorial.is_done("campaign_select"))
+		started = run.start_campaign(chapter, difficulty, _tutorial_enabled() and tutorial.starter_opening_available())
 	if not started:
 		var card := _modal("Campaign unavailable", "The new campaign could not be started. Your previous checkpoint has been preserved.", true, _main_menu)
 		button(card, "Campaign Map", _campaign, 40, 175, 345)

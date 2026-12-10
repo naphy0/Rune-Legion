@@ -15,6 +15,8 @@ const CARD_POSITION := Vector2(1041, 444)
 var absorption_pair := Vector2i(-1, -1)
 var watchtower_archer := -1
 var skip_button: Button
+var skip_all_button: Button
+var skip_confirmation: ConfirmationDialog
 var targets: Array[Control] = []
 var readable: Array[Control] = []
 
@@ -37,9 +39,23 @@ func _ready() -> void:
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(card, body, 19, 62, 403, 105)
 	skip_button = UI.button("Skip", "secondary")
-	skip_button.pressed.connect(_skip_all)
+	skip_button.pressed.connect(_skip_lesson)
 	skip_button.custom_minimum_size.y = 44
-	screen.place(card, skip_button, 292, 169, 132, 44)
+	screen.place(card, skip_button, 152, 169, 132, 44)
+	skip_all_button = UI.button("Skip All", "secondary")
+	skip_all_button.pressed.connect(_confirm_skip_all)
+	screen.place(card, skip_all_button, 292, 169, 132, 44)
+	skip_button.focus_next = skip_button.get_path_to(skip_all_button)
+	skip_button.focus_previous = skip_button.focus_next
+	skip_all_button.focus_next = skip_all_button.get_path_to(skip_button)
+	skip_all_button.focus_previous = skip_all_button.focus_next
+	skip_confirmation = ConfirmationDialog.new()
+	skip_confirmation.title = "Skip all tutorial lessons?"
+	skip_confirmation.dialog_text = "This skips all remaining lessons. You can replay them from Help & Tutorials."
+	skip_confirmation.ok_button_text = "Skip All"
+	skip_confirmation.exclusive = true
+	skip_confirmation.confirmed.connect(_skip_all)
+	add_child(skip_confirmation)
 	set_process_input(false)
 
 func show_lesson(lesson: Dictionary, anchor: Control, allowed: Array[Control] = [], reading: Array[Control] = []) -> void:
@@ -56,6 +72,7 @@ func show_lesson(lesson: Dictionary, anchor: Control, allowed: Array[Control] = 
 	if lesson.get("id") != Tutorial.WATCHTOWER_LESSON:
 		watchtower_archer = -1
 	if not active:
+		skip_confirmation.hide()
 		absorption_pair = Vector2i(-1, -1)
 	if active:
 		get_parent().move_child(self, -1)
@@ -89,6 +106,14 @@ func _input(event: InputEvent) -> void:
 	if screen.absorption_shade.visible and event.is_action_pressed("ui_cancel"):
 		return
 	if event is InputEventKey or event is InputEventJoypadButton:
+		var focus := get_viewport().gui_get_focus_owner()
+		if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
+			if focus == skip_button or focus == skip_all_button:
+				return
+			var first := skip_all_button if event.is_action_pressed("ui_focus_prev") else skip_button
+			first.grab_focus()
+		elif (focus == skip_button or focus == skip_all_button) and event.is_action("ui_accept"):
+			return
 		get_viewport().set_input_as_handled()
 		return
 	# Preserve pointer capture for an in-progress field drag.
@@ -96,7 +121,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton or event is InputEventScreenTouch:
 		var point: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-		if Rect2(card.position + skip_button.position, skip_button.size).has_point(point):
+		if Rect2(card.position + skip_button.position, skip_button.size).has_point(point) \
+				or Rect2(card.position + skip_all_button.position, skip_all_button.size).has_point(point):
 			return
 		if not is_instance_valid(screen.overlay) and not screen.quit_button.disabled:
 			var quit_targets: Array[Control] = [screen.quit_button]
@@ -205,17 +231,25 @@ func _draw_rune() -> void:
 	card.draw_polyline(diamond, Color("#ffdf9b"), 2, true)
 	card.draw_circle(center, 3.0 + pulse * 1.8, UI.GOLD, true, -1, true)
 
-func _skip_all() -> void:
-	if current.get("id") == Tutorial.WATCHTOWER_LESSON:
-		model.resolve(Tutorial.WATCHTOWER_LESSON, true)
-		screen._update_tutorial()
+func _skip_lesson() -> void:
+	if current.get("feedback", false):
+		screen.tutorial_absorption_levels = 0
+	elif not model.resolve(current.get("id", ""), true):
 		return
-	model.skip_all()
+	_finish_skip()
+
+func _confirm_skip_all() -> void:
+	skip_confirmation.popup_centered()
+	skip_confirmation.get_cancel_button().grab_focus()
+
+func _skip_all() -> void:
+	if model.skip_all():
+		screen.tutorial_absorption_levels = 0
+		_finish_skip()
+
+func _finish_skip() -> void:
 	show_lesson({}, null)
-	if screen.absorption_mode and not screen.growth_dialog:
-		screen._stop_absorption()
-	else:
-		screen._update_tutorial()
+	screen._update_tutorial()
 
 func help(back := Callable()) -> void:
 	var panel: Panel = screen._modal("Help & Tutorials", "Read any lesson or replay context-sensitive guidance in your current campaign.", true, back, true)
