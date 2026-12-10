@@ -242,14 +242,18 @@ func _enemy_ability(unit: Dictionary) -> void:
 	var radius := 0.0
 	if ability in ["area", "curse", "sandstorm", "freeze"] or (ability == "phase" and phase > 0):
 		radius = 145.0 if ability == "area" else 210.0
-	var notice := {"ability": ability, "text": names[ability], "unit": unit, "phase": phase,
+	unit.ability_warning = {"ability": ability, "text": names[ability], "phase": phase,
 		"point": target.position if radius > 0 else unit.position, "radius": radius, "due": elapsed + CombatAnimation.ABILITY_WARNING_TIME}
-	# The event holds the caster for rendering; the caster's warning holds only cast data.
-	unit.ability_warning = notice.duplicate()
-	unit.ability_warning.erase("unit")
 	CombatAnimation.aim(unit, Vector2(unit.position).direction_to(target.position))
 	unit.visual_cast_direction = CombatAnimation.direction(unit)
-	ability_events.append(notice)
+	_show_ability_warning(unit)
+
+func _show_ability_warning(unit: Dictionary) -> void:
+	var pending: Dictionary = unit.get("ability_warning", {})
+	if pending.is_empty() or ability_events.any(func(event): return is_same(event.pending, pending)):
+		return
+	# Keep the exact queued payload identity without putting a caster reference inside it.
+	ability_events.append(pending.merged({"unit": unit, "pending": pending}))
 
 func _cast(unit: Dictionary, cast: Dictionary) -> void:
 	_audio("boss_impact")
@@ -270,6 +274,7 @@ func _cast(unit: Dictionary, cast: Dictionary) -> void:
 					other.hp = other.max_hp * 0.35
 					other.visual_revive_at = elapsed
 					other.enemy_revived = true
+					_show_ability_warning(other)
 					if unit.get("art_id") == "necromancer":
 						advanced_fx.add("necromancer_revive", elapsed, other.position, other)
 					break
@@ -326,10 +331,6 @@ func advance(dt: float) -> void:
 		return
 	elapsed += dt
 	advanced_fx.prune(elapsed)
-	for index in range(ability_events.size() - 1, -1, -1):
-		var warning := ability_events[index]
-		if elapsed > warning.due + 0.45 or warning.unit.hp <= 0:
-			ability_events.remove_at(index)
 	for index in range(effects.size() - 1, -1, -1):
 		effects[index].age += dt
 		if effects[index].age >= maxf(0.7, special_effect_end(effects[index])):
@@ -368,6 +369,15 @@ func advance(dt: float) -> void:
 	var foes := units.any(func(unit): return not unit.friendly and unit.hp > 0)
 	finished = (not allies or not foes or elapsed >= LIMIT) and relics.revivals.is_empty()
 	victory = finished and allies and not foes
+	if finished:
+		ability_events.clear()
+	else:
+		# A frozen caster can retain a valid payload past its original due tick.
+		for index in range(ability_events.size() - 1, -1, -1):
+			var warning := ability_events[index]
+			if warning.unit.hp <= 0.0 or not is_same(warning.pending, warning.unit.get("ability_warning")):
+				ability_events.remove_at(index)
+
 
 func _act(unit: Dictionary, dt: float, cooldown_rate := 1.0) -> void:
 	if unit.has("jester_cast"):

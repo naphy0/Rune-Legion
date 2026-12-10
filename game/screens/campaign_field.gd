@@ -512,7 +512,7 @@ func _draw_added_events(ground_layer: bool) -> void:
 				break
 
 func _draw_added_warning(warning: Dictionary) -> void:
-	if not Settings.decorative() or battle.elapsed >= warning.due or warning.unit.hp <= 0.0:
+	if not Settings.decorative():
 		return
 	var mapping := Battle.AdvancedEffects
 	var id := mapping.hostile(warning.unit, mapping.Cue.WARNING, warning.phase)
@@ -526,7 +526,11 @@ func _draw_added_warning(warning: Dictionary) -> void:
 	if spec.attachment != "area":
 		center = _body_point(point, warning.unit, Vector2(0, -116))
 		emphasis = 1.48
-	_draw_added_clip(id, center, age * 1000.0, 0.0, 0.0, emphasis)
+	# Hold the last frame of a non-looping warning if the cast is delayed.
+	var ms := age * 1000.0
+	if not spec.loop:
+		ms = minf(ms, float(spec.ms) - 1.0)
+	_draw_added_clip(id, center, ms, 0.0, 0.0, emphasis)
 
 func release_combat_art() -> void:
 	combat_art.clear()
@@ -1086,16 +1090,14 @@ func _draw_unit(unit: Dictionary, health_bars: Array[Dictionary]) -> void:
 		draw_string(font, plate.position + Vector2(0, 17), label, HORIZONTAL_ALIGNMENT_CENTER, width, 17, UI.IVORY)
 
 func _draw_warning(warning: Dictionary) -> void:
-	var active: bool = battle.elapsed < warning.due
 	var position_on_field := ground_point(warning.point)
 	var radius := maxf(43.0, warning.radius)
-	var tint := Color("#ed9c79") if active else Color("#d469d1")
+	var tint := Color("#ed9c79")
 	draw_set_transform(position_on_field + Vector2(0, 27), 0.0, GROUND_SCALE)
-	draw_circle(Vector2.ZERO, radius, Color(tint, 0.13 if active else 0.25))
+	draw_circle(Vector2.ZERO, radius, Color(tint, 0.13))
 	draw_arc(Vector2.ZERO, radius, 0.0, TAU, 48, tint, 3.0, true)
 	draw_set_transform(Vector2.ZERO)
-	if active:
-		draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
+	draw_string(UI.SERIF, position_on_field + Vector2(-120, -66), warning.text, HORIZONTAL_ALIGNMENT_CENTER, 240, 23, UI.GOLD)
 
 func _draw_skill_feedback() -> void:
 	var font := ThemeDB.fallback_font
