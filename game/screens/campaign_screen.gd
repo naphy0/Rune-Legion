@@ -76,6 +76,9 @@ var character_level_text: Label
 var character_native_text: Label
 var inspection_cards: Array[Dictionary] = []
 var imprint_panel: Panel
+var imprint_layout_pair := PackedStringArray()
+var imprint_layout_area := Rect2()
+var imprint_layout_pending := false
 var imprint_source: Label
 var imprint_levels: Label
 var imprint_research: Label
@@ -522,6 +525,8 @@ func _fit() -> void:
 	ui.scale = Vector2.ONE * ratio
 	ui.position = (size - DESIGN * ratio) * 0.5
 	ui.size = DESIGN
+	if is_instance_valid(imprint_panel):
+		_fit_absorption_preview.call_deferred()
 
 static func place(parent: Control, child: Control, x: float, y: float, w: float, h: float) -> void:
 	UI.place(parent, child, 0, 0, 0, 0, x, y, x + w, y + h)
@@ -969,7 +974,7 @@ func _build_imprint_panel() -> void:
 	place(character_stats, detail_scroll, 14, 10, 276, 325)
 	detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_scroll.add_child(detail)
-	imprint_panel = panel(stage_panel, 428, 193, 600, 300)
+	imprint_panel = panel(stage_panel, 0, 0, 600, 300)
 	imprint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	imprint_panel.hide()
 	var layout := UI.stack(true, 7)
@@ -1033,6 +1038,8 @@ func _refresh_character_panel(preparing: bool) -> void:
 	var slot := run.slot_for(recipient) if not review.is_empty() else selected
 	var hero := run.hero_at(slot)
 	imprint_panel.visible = not review.is_empty()
+	if review.is_empty():
+		imprint_layout_pair.clear()
 	progression_notice.visible = not growth_dialog and not imprint_panel.visible and not progression_notice.body.text.is_empty()
 	var overflow := run.overflow()
 	capacity_notice.visible = battle == null and overflow > 0 and not imprint_panel.visible
@@ -1122,19 +1129,104 @@ func _refresh_source_imprints(donor: Dictionary, review: Dictionary, pending: bo
 			button.tooltip_text = label + " · " + run.imprint_text(offered, option.rank)
 	imprint_scroll.mouse_filter = Control.MOUSE_FILTER_STOP if pending else Control.MOUSE_FILTER_IGNORE
 	imprint_convert.text = "Convert · +%d LV" % review.conversion_gain
+	var action_font := imprint_convert.get_theme_font("font")
+	var action_label_width := action_font.get_string_size(imprint_convert.text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, imprint_convert.get_theme_font_size("font_size")).x
+	var action_insets := imprint_convert.get_theme_stylebox("normal").get_minimum_size().x
+	imprint_convert.custom_minimum_size.x = ceilf(action_label_width + action_insets + 4.0)
 	imprint_convert.disabled = not pending
 	imprint_cancel.disabled = not pending
 	_fit_absorption_preview.call_deferred()
 
-func _fit_absorption_preview() -> void:
-	if not imprint_panel.is_visible_in_tree():
+func _absorption_bounds(control: Control, local_rect: Rect2) -> Rect2:
+	return stage_panel.get_global_transform_with_canvas().affine_inverse() * (
+		control.get_global_transform_with_canvas() * local_rect)
+
+func _fit_absorption_preview() -> bool:
+	if not imprint_panel.visible or not stage_panel.is_visible_in_tree():
+		return false
+	var pending := not absorb_target.is_empty()
+	var pair := PackedStringArray([source_key, absorb_target] if pending else [preview_source, preview_target])
+	var donor := run.slot_for(pair[0])
+	var recipient := run.slot_for(pair[1])
+	if donor < 0 or recipient < 0:
+		return false
+	var viewport := stage_panel.get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var area := _absorption_bounds(field, Rect2(Vector2.ZERO, field.size)).intersection(viewport).grow(-14.0)
+	var protected: Array[Rect2] = []
+	var other_heroes: Array[Rect2] = []
+	for slot in run.army.size():
+		if run.unit_key(slot).is_empty():
+			continue
+		var bounds := field.hero_guide_bounds(slot).grow(14.0)
+		if slot == donor and field.absorption_drop_slot == donor:
+			bounds.position += Field.ground_point(field.absorption_drop_position) - field._hero_anchor(slot)
+		var projected := _absorption_bounds(field, bounds)
+		if slot == donor or slot == recipient:
+			protected.append(projected)
+		else:
+			other_heroes.append(projected)
+	var preferred := (protected[0].get_center() + protected[1].get_center()) * 0.5
+	for control: Control in [absorb_banner, absorb_button, absorb_caption.get_parent(), wave_indicator.get_parent(),
+			boss_panel, summon_panel, core_panel.banner, wave_announcement]:
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			protected.append(_absorption_bounds(control, Rect2(Vector2.ZERO, control.size)).grow(8.0))
+	if pending == imprint_layout_pending and pair == imprint_layout_pair and area == imprint_layout_area and area.encloses(
+			Rect2(imprint_panel.position, imprint_panel.size)) and not protected.any(
+			func(rect: Rect2): return rect.intersects(Rect2(imprint_panel.position, imprint_panel.size))):
+		return true
+	var chrome := 40.0 + imprint_title.get_combined_minimum_size().y + imprint_footer.get_combined_minimum_size().y
+	var needed := maxf(300.0, ceilf(imprint_content.get_combined_minimum_size().y + chrome))
+	var full := Vector2(600.0, minf(needed, 420.0))
+	var compact := Vector2(maxf(360.0, imprint_footer.get_combined_minimum_size().x + 36.0), maxf(180.0, chrome + 72.0))
+	var bounds := _find_absorption_position(area, full, protected, other_heroes, preferred)
+	if not bounds.has_area():
+		bounds = _find_absorption_position(area, compact, protected, other_heroes, preferred)
+	if not bounds.has_area():
+		imprint_panel.hide()
+		if pending:
+			_refuse_absorption_layout.call_deferred(pair)
+		return false
+	imprint_panel.position = bounds.position
+	imprint_panel.size = bounds.size
+	imprint_layout_pair = pair
+	imprint_layout_area = area
+	imprint_layout_pending = pending
+	return true
+
+static func _find_absorption_position(area: Rect2, extent: Vector2, protected: Array[Rect2],
+		other_heroes: Array[Rect2], preferred: Vector2) -> Rect2:
+	if not area.has_area() or extent.x > area.size.x or extent.y > area.size.y:
+		return Rect2()
+	var limit := area.end - extent
+	var center := (preferred - extent * 0.5).clamp(area.position, limit)
+	var xs: Array[float] = [area.position.x, limit.x, center.x]
+	var ys: Array[float] = [area.position.y, limit.y, center.y]
+	for obstacle in protected + other_heroes:
+		xs.append(clampf(obstacle.position.x - extent.x, area.position.x, limit.x))
+		xs.append(clampf(obstacle.end.x, area.position.x, limit.x))
+		ys.append(clampf(obstacle.position.y - extent.y, area.position.y, limit.y))
+		ys.append(clampf(obstacle.end.y, area.position.y, limit.y))
+	var best := Rect2()
+	var best_score := INF
+	for x in xs:
+		for y in ys:
+			var candidate := Rect2(Vector2(x, y), extent)
+			if protected.any(func(rect: Rect2): return rect.intersects(candidate)):
+				continue
+			var score := candidate.get_center().distance_to(preferred)
+			for rect in other_heroes:
+				score += candidate.intersection(rect).get_area()
+			if score < best_score:
+				best_score = score
+				best = candidate
+	return best
+
+func _refuse_absorption_layout(pair: PackedStringArray) -> void:
+	if pair != PackedStringArray([source_key, absorb_target]):
 		return
-	var chrome := 36.0 + imprint_title.get_combined_minimum_size().y + imprint_footer.get_combined_minimum_size().y
-	var field_bottom := field.position.y + field.size.y * field.scale.y
-	# Keep the title below the active banner and use the field below it before scrolling.
-	var available := field_bottom - imprint_panel.position.y - 14.0
-	var needed := imprint_content.get_combined_minimum_size().y + chrome + 4.0
-	imprint_panel.size.y = clampf(ceilf(needed), 300.0, available)
+	_cancel_preview()
+	status("No clear space for the absorption preview. Move the characters apart and try again.")
 
 func _refresh_imprint_card(index: int, hero: Dictionary) -> void:
 	var row := inspection_cards[index]
@@ -1338,6 +1430,8 @@ func _show_absorb_preview(key: String) -> void:
 	if _tutorial_enabled() and not review.skill_options.is_empty() and not tutorial.is_done("imprint"):
 		tutorial.observe({"imprint": true})
 	refresh()
+	if not _fit_absorption_preview():
+		return
 	imprint_cancel.grab_focus()
 	var actions: Array[Control] = [imprint_cancel, absorb_button, imprint_scroll]
 	actions.append_array(imprint_transfer_buttons)

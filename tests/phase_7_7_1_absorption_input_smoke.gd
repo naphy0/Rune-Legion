@@ -22,12 +22,18 @@ func _verify() -> void:
 	if not check(DisplayServer.get_name() != "headless", "This smoke test requires a rendered window"):
 		quit(1)
 		return
+	var data_root := OS.get_environment("XDG_DATA_HOME")
+	if not check(not data_root.is_empty() and ProjectSettings.globalize_path("user://").begins_with(data_root + "/"),
+			"Use disposable Godot user data"):
+		quit(1)
+		return
 	root.size = Vector2i(1600, 900)
 	await scenario(true, true)
 	use_touch = true
 	await scenario(true, false)
 	use_touch = false
 	await scenario(false, false)
+	await layout_scenarios()
 	print("Phase 7.7.1 rendered absorption: ", "FAIL" if failed else "PASS")
 	quit(int(failed))
 
@@ -96,7 +102,7 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 				and not screen_bounds.intersects(screen.wave_indicator.get_global_rect())
 				and screen.field.get_global_rect().encloses(screen_bounds), "Preview stays within the field and below the messages")
 			if guided and not use_touch:
-				check(screen.imprint_panel.size == Vector2(600, 300), "Standard preview is a compact 600 × 300")
+				check(screen.imprint_panel.size.x == 600, "Standard preview uses the full-width layout")
 				await _capture("absorption-preview")
 			var dropped: Dictionary = screen.field.preparation_units().back()
 			check(dropped.slot == 0 and Vector2(dropped.position).is_equal_approx(run.deployment_position(1))
@@ -108,9 +114,8 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 				await process_frame
 				await process_frame
 				await process_frame
-				var normal_scroll: VScrollBar = screen.imprint_scroll.get_v_scroll_bar()
-				check(normal_scroll.max_value <= normal_scroll.page + 1.0,
-					"Wrapped research and replacement controls fit by expanding downward")
+				check(screen.imprint_panel.get_global_rect() == screen_bounds,
+					"Content changes keep the opened panel anchored")
 				await _capture("absorption-replacements")
 				screen.imprint_effect.text = ("A long wrapped native skill effect for the scrolling preview. ").repeat(22)
 				await process_frame
@@ -147,6 +152,87 @@ func scenario(guided: bool, inherit_skill: bool) -> void:
 		await click(screen.campaign_button)
 		check(not screen.battlefield_enabled and not screen.absorption_shade.visible
 			and not screen.absorb_vortex.is_processing(), "Leaving for Main Menu removes the dimming and stops the vortex")
+	screen.queue_free()
+	await process_frame
+
+func layout_scenarios() -> void:
+	var run := Run.new(Run.Profile.new(""), "", false)
+	run.start_campaign(Run.Campaign.CHAPTERS[0], "Easy", true)
+	var screen := Screen.instantiate()
+	screen.run = run
+	screen.profile = run.profile
+	root.add_child(screen)
+	await process_frame
+	for lesson: String in Tutorial.ids():
+		screen.tutorial.resolve(lesson, true)
+	screen._resume_campaign()
+	var donor := run.unit_key(0)
+	var recipient := run.unit_key(1)
+	for fixture: Array in [[0.05, 0.20, 0.15], [0.40, 0.60, 0.50], [0.80, 0.98, 0.05]]:
+		run.army[0].deployment = [fixture[0], fixture[2]]
+		run.army[1].deployment = [fixture[1], fixture[2]]
+		screen.manual_absorption = true
+		screen.refresh()
+		screen._drop_absorption(donor, recipient)
+		await process_frame
+		var card := Rect2(Vector2(screen.imprint_panel.position), Vector2(screen.imprint_panel.size))
+		for slot in [0, 1]:
+			var actor: Rect2 = screen._absorption_bounds(screen.field, screen.field.hero_guide_bounds(slot))
+			print("V03 layout ", fixture, " slot ", slot, " actor ", actor, " panel ", card)
+			check(screen.imprint_panel.visible and not card.intersects(actor), "Layout clears protected actor")
+		screen._hover_absorption(recipient, donor)
+		await process_frame
+		check(screen.absorb_target == recipient and screen.source_key == donor and
+			Rect2(screen.imprint_panel.position, screen.imprint_panel.size) == card, "Pointer changes cannot move or retarget open panel")
+		root.size = Vector2i(1280, 720)
+		await process_frame
+		await process_frame
+		check(screen.imprint_panel.visible and root.get_visible_rect().encloses(screen.imprint_panel.get_global_rect()),
+			"Viewport resize keeps preview in bounds")
+		screen._cancel_preview()
+		root.size = Vector2i(1600, 900)
+		await process_frame
+
+	# Keep the normal deployment and overflow rules in a crowded formation.
+	for slot in range(2, run.capacity + 1):
+		var extra := Run.new_recruit(run.pools["Knight:N"][0])
+		if slot >= run.army.size():
+			run.army.append(extra)
+		else:
+			run.army[slot] = extra
+		extra.deployment = [0.20 + slot * 0.09, 0.85]
+	screen.refresh()
+	screen._drop_absorption(donor, recipient)
+	await process_frame
+	check(run.overflow() > 0 and screen.forced_absorption and screen.imprint_panel.visible,
+		"Overflow formation preserves the absorption preview")
+	await _capture("absorption-overflow")
+	screen._cancel_preview()
+	# Isolate the pair again for the constrained-area fixture.
+	for slot in range(2, run.army.size()):
+		run.army[slot] = {}
+
+	# Constrain the drawable area after opening to exercise compact and no-fit recovery.
+	screen.field.size = Vector2(500, 270)
+	screen.refresh()
+	screen._drop_absorption(donor, recipient)
+	await process_frame
+	print("V03 compact ", screen.imprint_panel.get_global_rect())
+	check(screen.imprint_panel.visible and screen.imprint_panel.size.x < 600, "Compact layout used when full panel cannot fit")
+	check(screen.imprint_convert.size.x >= screen.imprint_convert.custom_minimum_size.x
+		and screen.imprint_panel.get_global_rect().encloses(screen.imprint_convert.get_global_rect()),
+		"Compact conversion action fits, including the advertised gain")
+	await _capture("absorption-compact")
+	var before := run.snapshot().duplicate(true)
+	screen.field.size = Vector2(80, 80)
+	screen._fit_absorption_preview()
+	await process_frame
+	await process_frame
+	print("V03 no-fit ", screen.status_label.text)
+	check(not screen.imprint_panel.visible and screen.absorb_target.is_empty()
+		and screen.status_label.text.contains("No clear space") and run.snapshot() == before,
+		"No-fit refuses without moving, consuming or awarding anything")
+	await _capture("absorption-no-fit")
 	screen.queue_free()
 	await process_frame
 
