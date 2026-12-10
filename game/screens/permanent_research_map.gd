@@ -28,6 +28,7 @@ func _ready() -> void:
 	center_view()
 
 func filter_branch(value: String) -> void:
+	dragging = false
 	branch = value
 	center_view()
 

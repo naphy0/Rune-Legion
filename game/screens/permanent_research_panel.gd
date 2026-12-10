@@ -12,7 +12,7 @@ const UI := preload("res://game/components/ui_kit.gd")
 var screen: Control
 var map: Map
 var return_to_defeat := false
-var selected := ""
+var selected := Research.ROOT
 var catalog: Dictionary = Research.DATA
 var active_branch := ""
 var tabs := {}
@@ -94,7 +94,7 @@ func open(confirm_reset := false) -> void:
 	description = UI.label("", 23, UI.IVORY)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(details, description, 24, 90, 500, 245)
-	buy = screen.button(details, "Purchase", _buy, 24, 353, 500, "gold")
+	buy = screen.button(details, "Purchase", _buy.bind(map), 24, 353, 500, "gold")
 	feedback = UI.label("", 19, UI.MUTED)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	screen.place(details, feedback, 24, 420, 500, 115)
@@ -103,8 +103,6 @@ func open(confirm_reset := false) -> void:
 	var center: Button = screen.button(card, "Center view", func(): map.center_view(), 369, 902, 202)
 	screen.place(card, UI.label("Drag to pan · Scroll to zoom · + Available · ✓ Purchased", 18, UI.MUTED), 35, 964, 630, 27)
 	reset = screen.button(card, "Reset research", open.bind(true), 1244, 902, 549)
-	if selected.is_empty():
-		selected = _first_node()
 	_filter(active_branch)
 	if catalog == Research.DATA and catalog.nodes.keys().any(func(id): return profile.research_blocker(id).is_empty()):
 		var allowed: Array[Control] = [map, buy, filter_row, zoom_out, zoom_in, center, card.get_node("ModalBack")]
@@ -123,12 +121,9 @@ func _switch(next: Dictionary) -> void:
 	if catalog == next:
 		return
 	catalog = next
-	selected = ""
+	selected = Research.ROOT if next == Research.DATA else ""
 	active_branch = ""
 	open()
-
-func _first_node() -> String:
-	return Research.ROOT if catalog == Research.DATA else catalog.nodes.keys()[0]
 
 func _filter(branch: String) -> void:
 	active_branch = branch
@@ -136,19 +131,37 @@ func _filter(branch: String) -> void:
 		tabs[id].set_pressed_no_signal(id == branch)
 		tabs[id].modulate = UI.GOLD if id == branch else Color.WHITE
 	map.filter_branch(branch)
-	if not map.positions.has(selected):
-		selected = _first_node()
-	_select(selected)
+	_refresh()
 
 func _select(id: String) -> void:
 	selected = id
-	map.selected = id
 	_refresh()
 
 func _refresh() -> void:
 	var profile = screen.profile
 	balance.text = "◆ %d Rune Crystals    ·    %d/%d nodes purchased" % [
 		profile.crystals, catalog.nodes.keys().filter(func(id): return profile.research_level(id) > 0).size(), catalog.nodes.size()]
+	if not map.positions.has(selected):
+		selected = ""
+	map.selected = selected
+	map.queue_redraw()
+	reset.disabled = profile.campaign_active or profile.research_ledger.is_empty()
+	reset.text = "Reset research · Refund %d ◆" % profile.research_refund()
+	_refresh_details()
+	if screen.guide.visible and screen.guide.current.get("id", "") == "research_tree":
+		screen.guide.target = _tutorial_anchor()
+
+func _refresh_details() -> void:
+	if selected.is_empty():
+		title.text = tr("Select a research node")
+		node_reward_icon.texture = null
+		description.text = ""
+		buy.text = tr("Purchase")
+		buy.disabled = true
+		buy.tooltip_text = ""
+		feedback.text = ""
+		return
+	var profile = screen.profile
 	var node: Dictionary = catalog.nodes[selected]
 	var owned: bool = profile.research_level(selected) > 0
 	title.text = node.name
@@ -185,13 +198,14 @@ func _refresh() -> void:
 	buy.text = "Purchased" if owned else "Purchase · %d ◆" % Research.cost(selected)
 	feedback.text = reason
 	buy.tooltip_text = reason
-	if screen.guide.visible and screen.guide.current.get("id", "") == "research_tree":
-		screen.guide.target = _tutorial_anchor()
-	reset.disabled = profile.campaign_active or profile.research_ledger.is_empty()
-	reset.text = "Reset research · Refund %d ◆" % profile.research_refund()
-	map.queue_redraw()
 
-func _buy() -> void:
+func _buy(source: Map) -> void:
+	if map != source or not map.is_visible_in_tree():
+		return
+	if not map.positions.has(selected) or map.selected != selected:
+		_select("")
+		return
+	# The profile rechecks prerequisites, funds and campaign state before spending.
 	var success: bool = screen.profile.buy_research(selected)
 	if success:
 		Audio.instance.sfx("progression/research")
