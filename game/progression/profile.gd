@@ -5,6 +5,9 @@ const DEFAULT_PATH := "user://legion_profile.json"
 const CONFIG := preload("res://game/data/progression.json").data
 const CATALOG := preload("res://game/data/legion.json").data
 const VERSION := 7
+const ACTIVE_RUN_PATH := "user://legion_active_run.json"
+const ACTIVE_RUN_VERSION := 14
+const NEWER_SAVE_NOTICE := "A newer game version made this save. No progress was changed."
 const Campaign := preload("res://game/progression/campaign_rules.gd")
 const Store := preload("res://game/progression/checkpoint_store.gd")
 const Research := preload("res://game/progression/permanent_research.gd")
@@ -30,12 +33,25 @@ var saved_profile := {}
 var unreadable := false
 var wave_receipts: Dictionary = {}
 var path: String
+var active_run_path: String
+var newer_save := false
 var notice := ""
 
-func _init(save_path := DEFAULT_PATH) -> void:
+func _init(save_path := DEFAULT_PATH, checkpoint: Variant = null) -> void:
 	path = save_path
+	# Callers using a custom pair supply its checkpoint before profile migration.
+	active_run_path = ACTIVE_RUN_PATH if path == DEFAULT_PATH else ""
+	if checkpoint != null:
+		active_run_path = String(checkpoint)
 	if not path.is_empty():
 		_load_profile()
+
+func progress_protected() -> bool:
+	if not newer_save:
+		newer_save = Store.has_newer_schema(path, VERSION) or Store.has_newer_schema(active_run_path, ACTIVE_RUN_VERSION)
+	if newer_save:
+		notice = NEWER_SAVE_NOTICE
+	return newer_save
 
 func level(id: String) -> int:
 	return int(levels.get(id, 0))
@@ -441,6 +457,8 @@ static func _valid_milestones(modes := Campaign.MODES) -> Array:
 	return keys
 
 func _load_profile() -> void:
+	if progress_protected():
+		return
 	for candidate in Store.candidates(path):
 		var data := _validate(candidate.data.duplicate(true))
 		if data.is_empty():
@@ -517,6 +535,9 @@ func _write_snapshot(target: String, data: Dictionary) -> bool:
 	return Store.write(target, data)
 
 func _commit(previous: Dictionary, clear_backup := false) -> bool:
+	if progress_protected():
+		_apply(previous)
+		return false
 	if path.is_empty():
 		return true
 	if not unreadable:

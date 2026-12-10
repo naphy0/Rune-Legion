@@ -1,13 +1,13 @@
 extends "res://game/progression/run.gd"
 
 const AdminSession := preload("res://game/admin/session.gd")
-const DEFAULT_PATH := "user://legion_active_run.json"
+const DEFAULT_PATH := Profile.ACTIVE_RUN_PATH
 const BALANCE := preload("res://game/data/phase_4_balance.json").data
 const Awakening := preload("res://game/progression/awakening.gd")
 const Growth := preload("res://game/progression/character_growth.gd")
 const Cores := preload("res://game/progression/rune_cores.gd")
 const Shop := preload("res://game/progression/relic_shop.gd")
-const SAVE_VERSION := 14
+const SAVE_VERSION := Profile.ACTIVE_RUN_VERSION
 const Jester := preload("res://game/progression/jester.gd")
 const Campaign := Profile.Campaign
 const Store := Profile.Store
@@ -58,6 +58,9 @@ func _init(player: Profile, checkpoint := DEFAULT_PATH, auto_start := true) -> v
 	for symbol: String in CATALOG.classes:
 		symbol_weights.append(float(BALANCE.symbol_weights[symbol]))
 	save_path = checkpoint
+	if progress_protected():
+		save_failed = true
+		return
 	var abandoned := _has_abandonment_marker()
 	if abandoned:
 		_finish_abandonment()
@@ -76,15 +79,23 @@ func _init(player: Profile, checkpoint := DEFAULT_PATH, auto_start := true) -> v
 			profile.campaign_active = false
 			shop.reset(false)
 
+func progress_protected() -> bool:
+	if not save_path.is_empty():
+		profile.active_run_path = save_path
+	return profile.progress_protected()
+
+func milestone_protected() -> bool:
+	return Store.has_newer_schema(milestone_path(save_path), SAVE_VERSION)
+
 func start(next_stage := 1, mode := "Easy") -> bool:
-	if not super.start(next_stage, mode):
+	if progress_protected() or not super.start(next_stage, mode):
 		return false
 	chapter_id = ""
 	_reset_campaign()
 	return true
 
 func start_campaign(chapter: String, mode: String, tutorial_opening := false) -> bool:
-	if unreadable_checkpoint or profile.unreadable or not Campaign.available(profile.campaign_records, chapter, mode):
+	if progress_protected() or unreadable_checkpoint or profile.unreadable or not Campaign.available(profile.campaign_records, chapter, mode):
 		return false
 	var before := snapshot().duplicate(true)
 	var was_active := active
@@ -1621,7 +1632,7 @@ func enemy_essence(leader: bool, elite: bool) -> int:
 	return int(Shop.LEGACY.rewards[reward])
 
 func settle_pending() -> bool:
-	if pending.is_empty():
+	if pending.is_empty() or progress_protected():
 		return false
 	var victory: bool = pending.victory
 	var before := snapshot().duplicate(true)
@@ -1775,7 +1786,7 @@ func speed_allowed(multiplier: int) -> bool:
 	return false
 
 func abandon_campaign() -> bool:
-	if not active or not pending.is_empty() or unreadable_checkpoint or profile.unreadable:
+	if progress_protected() or not active or not pending.is_empty() or unreadable_checkpoint or profile.unreadable:
 		return false
 	if not save_path.is_empty():
 		# Commit the abandonment before deleting any recoverable checkpoint copy.
@@ -1797,6 +1808,8 @@ func _has_abandonment_marker() -> bool:
 	return not save_path.is_empty() and FileAccess.file_exists(save_path + ".abandoned")
 
 func _finish_abandonment() -> Error:
+	if progress_protected():
+		return ERR_UNAUTHORIZED
 	return Store.finish_progress_reset(save_path + ".abandoned", PackedStringArray([save_path]))
 
 static func milestone_path(checkpoint: String) -> String:
@@ -1813,6 +1826,8 @@ func milestone_pending() -> bool:
 		and highest == wave - 1 and milestone_decided_wave != wave and pending.is_empty() and battle_id.is_empty()
 
 func saved_milestone() -> Dictionary:
+	if progress_protected() or milestone_protected():
+		return {}
 	var path := milestone_path(save_path)
 	for candidate in Store.candidates(path):
 		var data: Dictionary = candidate.data.duplicate(true)
@@ -1823,18 +1838,18 @@ func saved_milestone() -> Dictionary:
 	return {}
 
 func decide_milestone(write_checkpoint: bool, replace_higher := false) -> bool:
-	if not milestone_pending() or preparation_locked or profile.unreadable or unreadable_checkpoint:
+	if progress_protected() or not milestone_pending() or preparation_locked or profile.unreadable or unreadable_checkpoint:
 		return false
 	if write_checkpoint:
 		var path := milestone_path(save_path)
-		if path.is_empty():
+		if path.is_empty() or milestone_protected():
 			return false
 		var previous := saved_milestone()
 		if not replace_higher and int(previous.get("wave", 0)) > wave:
 			return false
 		var data := snapshot().duplicate(true)
 		data.milestone_decided_wave = wave
-		if Store.commit(path, data, previous).is_empty():
+		if progress_protected() or milestone_protected() or Store.commit(path, data, previous).is_empty():
 			return false
 	var before := milestone_decided_wave
 	milestone_decided_wave = wave
@@ -1877,7 +1892,7 @@ func restore_milestone() -> bool:
 	return false
 
 func save() -> bool:
-	save_failed = unreadable_checkpoint or profile.unreadable
+	save_failed = progress_protected() or unreadable_checkpoint or profile.unreadable
 	if not save_failed and _has_abandonment_marker():
 		save_failed = _finish_abandonment() != OK
 	if not save_failed and not save_path.is_empty():
@@ -1888,6 +1903,8 @@ func save() -> bool:
 	return not save_failed
 
 func load_run() -> bool:
+	if progress_protected():
+		return false
 	for candidate in Store.candidates(save_path):
 		var data: Dictionary = candidate.data.duplicate(true)
 		if not _validate_run(data):

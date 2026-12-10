@@ -1,5 +1,7 @@
 extends RefCounted
 
+const COPY_SUFFIXES := ["", ".recovery", ".bak"]
+
 static func read(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}
@@ -23,9 +25,8 @@ static func candidates(path: String) -> Array[Dictionary]:
 	var saves: Array[Dictionary] = []
 	if path.is_empty():
 		return saves
-	var suffixes := ["", ".recovery", ".bak"]
-	for index in suffixes.size():
-		var candidate: String = path + suffixes[index]
+	for index in COPY_SUFFIXES.size():
+		var candidate: String = path + COPY_SUFFIXES[index]
 		var data := read(candidate)
 		if not data.is_empty():
 			saves.append({"path": candidate, "data": data, "priority": index})
@@ -35,8 +36,19 @@ static func candidates(path: String) -> Array[Dictionary]:
 		return a.priority < b.priority if left == right else left > right)
 	return saves
 
+# Check all readable copies before choosing a supported payload. Revision orders
+# generations, while the schema determines whether this build can use them.
+static func has_newer_schema(path: String, supported_version: int) -> bool:
+	if path.is_empty():
+		return false
+	for suffix in COPY_SUFFIXES:
+		var version: Variant = read(path + suffix).get("version")
+		if (version is int or version is float) and is_finite(version) and version == floorf(version) and version > supported_version:
+			return true
+	return false
+
 static func exists(path: String) -> bool:
-	return not path.is_empty() and ["", ".recovery", ".bak"].any(
+	return not path.is_empty() and COPY_SUFFIXES.any(
 		func(suffix): return FileAccess.file_exists(path + suffix))
 
 static func write(path: String, data: Dictionary) -> bool:

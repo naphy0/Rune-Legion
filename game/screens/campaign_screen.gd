@@ -492,6 +492,8 @@ func _ready() -> void:
 		_show_reset_retry()
 	elif launch:
 		_main_menu()
+	elif run.progress_protected():
+		_main_menu()
 	elif run.active:
 		_resume_campaign()
 	elif not run.result.is_empty():
@@ -500,7 +502,7 @@ func _ready() -> void:
 	place(ui, admin_panel, 0, 0, DESIGN.x, DESIGN.y)
 
 func _new_profile_model(path: String) -> Profile:
-	return Profile.new(path)
+	return Profile.new(path, campaign_path if not path.is_empty() else "")
 
 func _new_campaign_model(checkpoint: String) -> Run:
 	return Run.new(profile, checkpoint, false)
@@ -2083,7 +2085,10 @@ func _main_menu(message := "") -> void:
 		notice = "Recovered the campaign from a backup."
 	if not message.is_empty():
 		notice = message
-	var can_resume := run.active and not run.unreadable_checkpoint and not profile.unreadable
+	var protected := run.progress_protected()
+	if protected:
+		notice = Profile.NEWER_SAVE_NOTICE
+	var can_resume := not protected and run.active and not run.unreadable_checkpoint and not profile.unreadable
 	var menu := _menu_overlay()
 	var art := Art.premium_texture("menu/main_menu.webp")
 	var backdrop := Art.image(art if art != null else Art.SANCTUM, true)
@@ -2094,15 +2099,17 @@ func _main_menu(message := "") -> void:
 	place(rail, Art.image(Art.premium_texture("branding/rune_legion_logo.png")), 18, 28, 474, 167)
 	var resume := _menu_button(rail, "Continue", _continue_from_menu, Rect2(38, 261, 434, 72), can_resume)
 	resume.disabled = not can_resume
-	var checkpoint := "%s · %s · Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if can_resume else "No resumable campaign"
+	var checkpoint := "%s · %s · Wave %d" % [run.chapter_name(), run.difficulty, run.wave] if can_resume else ("Progress unavailable" if protected else "No resumable campaign")
 	var summary := UI.label(checkpoint, 22, UI.IVORY, true)
 	summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	place(rail, summary, 24, 210, 462, 44)
 	var campaign_entry := _menu_button(rail, "Play", _play_selection, Rect2(38, 355, 434, 70), not can_resume)
-	_menu_button(rail, "Permanent Research", _research, Rect2(53, 449, 404, 60))
+	campaign_entry.disabled = protected
+	var research_entry := _menu_button(rail, "Permanent Research", _research, Rect2(53, 449, 404, 60))
+	research_entry.disabled = protected
 	_menu_button(rail, "Help & Tutorials", guide.help.bind(_main_menu), Rect2(53, 524, 404, 60))
 	_menu_button(rail, "Settings", _settings, Rect2(53, 599, 404, 60))
-	if not run.result.is_empty():
+	if not protected and not run.result.is_empty():
 		_menu_button(rail, "Run Results", _results, Rect2(53, 674, 404, 60))
 	if can_resume:
 		_menu_button(menu, "Back", _continue_from_menu, Rect2(1728, 56, 146, 58))
@@ -2110,10 +2117,13 @@ func _main_menu(message := "") -> void:
 		var message_label := UI.label(notice, 21, UI.IVORY)
 		message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		place(rail, message_label, 38, 767, 434, 155)
-	if not can_resume and not run.unreadable_checkpoint and not profile.unreadable:
+	if not protected and not can_resume and not run.unreadable_checkpoint and not profile.unreadable:
 		_guide_action("campaign_select", campaign_entry)
 
 func _continue_from_menu() -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
 		return
 	_enter_with_art(run.chapter_id, run.wave, run.wave_limit(), run.difficulty, _resume_campaign)
@@ -2269,7 +2279,15 @@ func _settings() -> void:
 		audio_feedback.text = "Audio defaults restored." if result == OK else "Audio settings could not be saved.",
 		Rect2(1050, 151, 365, 60))
 
+func _reset_protected() -> bool:
+	return (Run.Store.has_newer_schema(profile_path, Profile.VERSION)
+		or Run.Store.has_newer_schema(campaign_path, Run.SAVE_VERSION)
+		or Run.Store.has_newer_schema(Run.milestone_path(campaign_path), Run.SAVE_VERSION))
+
 func _reset_progress_prompt() -> void:
+	if _reset_protected():
+		_main_menu(Profile.NEWER_SAVE_NOTICE)
+		return
 	var card := _confirmation("Reset All Progress", "This permanently deletes your local campaign, unlocks, records and tutorial history.", Vector2(790, 465))
 	var instruction := UI.label("Type RESET, then confirm the permanent reset. Display preferences are preserved.", 24)
 	instruction.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2288,6 +2306,9 @@ func _reset_progress_prompt() -> void:
 		if rolling or battle != null:
 			feedback.text = "Finish the current action before resetting."
 			return
+		if _reset_protected():
+			feedback.text = Profile.NEWER_SAVE_NOTICE
+			return
 		if profile_path.is_empty() or not Run.Store.write(_reset_marker(), {"confirmed": true, "premium_owned": profile.speed_three_unlocked}):
 			feedback.text = "The reset could not start. Your saves are still available."
 			return
@@ -2304,12 +2325,14 @@ func _reset_progress_prompt() -> void:
 	phrase.grab_focus()
 
 func _erase_progress() -> Error:
+	if _reset_protected():
+		return ERR_UNAUTHORIZED
 	AdminSession.disable_cheats()
 	var marker := _reset_marker()
 	var record := Run.Store.read(marker)
 	# Older reset markers did not record entitlement. Recover it before deleting the profile.
 	if not record.has("premium_owned"):
-		record.premium_owned = Profile.new(profile_path).speed_three_unlocked
+		record.premium_owned = _new_profile_model(profile_path).speed_three_unlocked
 		if not Run.Store.write(marker, record):
 			return ERR_CANT_CREATE
 	var retained := {}
@@ -2320,7 +2343,8 @@ func _erase_progress() -> Error:
 	return Run.Store.finish_progress_reset(marker, PackedStringArray([profile_path, campaign_path, Run.milestone_path(campaign_path)]), retained)
 
 func _show_reset_retry() -> void:
-	var card := _modal("Finish Progress Reset", "The game could not remove every save file. Retry to finish the reset before starting a campaign.", true, _finish_progress_reset)
+	var message := Profile.NEWER_SAVE_NOTICE if _reset_protected() else "The game could not remove every save file. Retry to finish the reset before starting a campaign."
+	var card := _modal("Finish Progress Reset", message, true, _finish_progress_reset)
 	for item in card.get_children():
 		if item is Button and item.text == "Back":
 			item.hide()
@@ -2357,6 +2381,9 @@ func _finish_progress_reset() -> void:
 	_main_menu("All local progression has been reset.")
 
 func _resume_campaign() -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	if not run.active or run.unreadable_checkpoint or profile.unreadable:
 		return
 	battlefield_enabled = true
@@ -2380,6 +2407,9 @@ func _resume_campaign() -> void:
 		refresh()
 
 func _play_selection() -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	var card := _modal("Play", "Choose a mode.", true, _main_menu, true)
 	var campaign := _menu_button(card, "Campaign", _campaign, Rect2(255, 465, 600, 85), true)
 	place(card, Art.image(Art.premium_campaign_art(Campaign.CHAPTERS[0]), true), 255, 159, 600, 290)
@@ -2392,9 +2422,14 @@ func _play_selection() -> void:
 		_guide_action("campaign_select", campaign)
 
 func _endless_entry(from_defeat := false) -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	var data := run.saved_milestone()
 	var message := tr("Start a new Endless run to earn Rune Crystals at milestone waves.")
-	if not data.is_empty():
+	if run.milestone_protected():
+		message = Profile.NEWER_SAVE_NOTICE
+	elif not data.is_empty():
 		message = tr("Saved milestone · Wave %d\nArmy capacity %d   ·   Lives %d   ·   Gold %d") % [
 			int(data.wave), int(data.capacity), int(data.lives), int(data.gold)]
 	var card := _confirmation(tr("Endless Mode"), message, Vector2(790, 348))
@@ -2413,7 +2448,8 @@ func _request_milestone_restore() -> void:
 
 func _restore_endless_milestone() -> void:
 	if not run.restore_milestone():
-		var card := _confirmation(tr("Milestone unavailable"), tr("Your active run was kept. The milestone could not be restored."), Vector2(790, 240))
+		var message := Profile.NEWER_SAVE_NOTICE if run.progress_protected() or run.milestone_protected() else tr("Your active run was kept. The milestone could not be restored.")
+		var card := _confirmation(tr("Milestone unavailable"), message, Vector2(790, 240))
 		_menu_button(card, tr("Back"), _endless_entry, Rect2(32, 151, 245, 60))
 		return
 	manual_absorption = false
@@ -2430,7 +2466,12 @@ func _restore_endless_milestone() -> void:
 func _endless_milestone_prompt(confirm_lower := false) -> void:
 	var previous := run.saved_milestone()
 	var message := tr("Wave %d Completed\nSave now to resume from Wave %d. Saving replaces the previous Endless milestone.") % [run.wave - 1, run.wave]
-	if confirm_lower:
+	var protected := run.milestone_protected()
+	confirm_lower = confirm_lower and not previous.is_empty()
+	if protected:
+		confirm_lower = false
+		message = Profile.NEWER_SAVE_NOTICE
+	elif confirm_lower:
 		message = tr("Replace your Wave %d checkpoint with this Wave %d checkpoint?") % [int(previous.wave), run.wave]
 	var card := _confirmation(tr("Replace higher checkpoint?") if confirm_lower else tr("CHECKPOINT REACHED!"), message, Vector2(920, 330))
 	var notice := UI.label("", 22, UI.IVORY)
@@ -2440,10 +2481,11 @@ func _endless_milestone_prompt(confirm_lower := false) -> void:
 			_endless_milestone_prompt(true)
 			return
 		if not run.decide_milestone(write_checkpoint, confirm_lower):
-			notice.text = tr("Could not save your choice. Try again.")
+			notice.text = Profile.NEWER_SAVE_NOTICE if run.progress_protected() or run.milestone_protected() else tr("Could not save your choice. Try again.")
 			return
 		_resume_campaign()
-	_menu_button(card, tr("Replace & Continue") if confirm_lower else tr("Save Checkpoint & Continue"), choose.bind(true), Rect2(32, 222, 424, 62), true)
+	var save_choice := _menu_button(card, tr("Replace & Continue") if confirm_lower else tr("Save Checkpoint & Continue"), choose.bind(true), Rect2(32, 222, 424, 62), true)
+	save_choice.disabled = protected
 	_menu_button(card, tr("Back") if confirm_lower else tr("Continue Without Saving"),
 		_endless_milestone_prompt.bind(false) if confirm_lower else choose.bind(false), Rect2(475, 222, 407, 62))
 
@@ -2549,6 +2591,9 @@ func _start_from_map(chapter: String, difficulty: String, with_loading: bool) ->
 		_new_run(chapter, difficulty)
 
 func _new_run(chapter: Variant, difficulty: String) -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	manual_absorption = false
 	absorption_mode = false
 	tutorial_absorption_levels = 0
@@ -2577,6 +2622,9 @@ func _new_run(chapter: Variant, difficulty: String) -> void:
 	_show_machine()
 
 func _research(_focus := "rare", from_defeat := false) -> void:
+	if run.progress_protected():
+		_main_menu()
+		return
 	if run.earned + run.bonuses > 0 or profile.crystals > 0:
 		_tutorial_event("research")
 	permanent_research.return_to_defeat = from_defeat

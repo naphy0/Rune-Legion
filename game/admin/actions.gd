@@ -15,7 +15,7 @@ func _init(owner_screen: Control) -> void:
 	screen = owner_screen
 
 func ready_to_edit() -> bool:
-	return Session.unlocked and not screen.progress_reset_pending and not screen.loading_transition and not screen.rolling and not screen.profile.unreadable and not screen.run.unreadable_checkpoint and screen.run.pending.is_empty()
+	return Session.unlocked and not screen.progress_reset_pending and not screen.loading_transition and not screen.rolling and not screen.profile.unreadable and not screen.run.unreadable_checkpoint and screen.run.pending.is_empty() and not screen.run.progress_protected()
 
 func preparing() -> bool:
 	return ready_to_edit() and screen.battle == null and screen.run.can_manage_cores()
@@ -69,7 +69,9 @@ func restore(source := BACKUP) -> bool:
 	if checkpoint.is_empty():
 		restored = true
 		if Store.exists(run.save_path):
-			restored = Store.write(run.save_path + ".abandoned", {"abandoned": true}) and run._finish_abandonment() == OK
+			restored = (not run.progress_protected()
+				and Store.write(run.save_path + ".abandoned", {"abandoned": true})
+				and run._finish_abandonment() == OK)
 		if restored and not run.save_path.is_empty():
 			screen.run = Run.new(profile, run.save_path, false)
 			screen.field.run = screen.run
